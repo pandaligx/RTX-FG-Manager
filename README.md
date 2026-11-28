@@ -88,7 +88,7 @@ AppImage has its own automatic update channel. Windows-only GPU scheduling, driv
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 replaces the older Vulkan entry. Defaults to preset C, kernel mode 2 and 4X. You can select multiple entry DLLs. | Manager / INI |
 | **MFG-Unlocker · 1.7.2** | Choose one DLL for standalone installation. Games with OptiScaler 10 can also use plugin mode. Uninstalling restores the original host. | **Backspace** in standalone mode, OptiScaler menu in plugin mode |
 | **MFG-Unlocker · 1.6.1** | Compatibility fallback; XeMFG requires the existing OptiScaler plugin route. | **Backspace** standalone; OptiScaler menu in plugin mode |
-| **RTX Encore · 2.5.0** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
+| **RTX Encore · 2.5.1** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
 | **ANR FG · V.B20** | Includes OptiScaler and 23 model programs for different GPUs and output formats, including Blackwell and scRGB HDR. Choose one entry. Default cap is 6X. | **Insert (Ins)** or manager settings |
 | **OptiScaler-NR-PreSR-MFG · 0.9.97** | Choose one entry point. Adjust neural rendering, the model and frame generation in the manager’s presets. | **Insert** opens the Simplified Chinese in-game menu |
 
@@ -102,7 +102,7 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | 0.4.2 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Supported |
 | 0.3.5 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Not supported |
 | MFG-Unlocker · 1.7.2 / 1.6.1 | Supported | Supported | Supported | Supported |
-| RTX Encore · 2.5.0 | Supported | Supported | Supported | Supported |
+| RTX Encore · 2.5.1 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
 | OptiScaler-NR-PreSR-MFG · 0.9.97 | Supported | Supported | Supported | Supported |
 
@@ -143,11 +143,11 @@ Close the game before configuration changes or removal. Upgrade a managed suppor
 </details>
 
 <details>
-<summary><b>Encore 2.5.0 components and existing settings</b></summary>
+<summary><b>Encore 2.5.1 components and existing settings</b></summary>
 
 Select components in **DLSS / XeSS runtimes** and enable features in **Preset parameters**. Encore can experimentally add features to games without native DLSS / FG; these are not enabled for you by default. Added DLSS-G / Streamline and Intel components follow the installation's requirements; owned originals are backed up and restored.
 
-MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.0/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.0/docs/GAMES-WITHOUT-DLSS.md)
+MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/GAMES-WITHOUT-DLSS.md)
 
 </details>
 

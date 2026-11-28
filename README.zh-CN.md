@@ -88,7 +88,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
 | **MFG-Unlocker · 1.7.2** | 普通安装选一个 DLL。游戏已有 OptiScaler 10 时也可选插件模式，卸载会还原主文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
 | **MFG-Unlocker · 1.6.1** | 兼容备用版本；XeMFG 仅用于已有 OptiScaler 的插件模式。 | 独立模式 **Backspace**；插件模式用 OptiScaler 菜单 |
-| **RTX Encore · 2.5.0** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
+| **RTX Encore · 2.5.1** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
 | **ANR FG · V.B20** | 包含 OptiScaler 和 23 个模型程序，支持 scRGB HDR 和 Blackwell 显卡。选一个入口，默认最高 6X。 | **Insert（Ins）** 或管理器预设 |
 | **OptiScaler-NR-PreSR-MFG · 0.9.97** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
 
@@ -102,7 +102,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | 0.4.2 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 支持 |
 | 0.3.5 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 不支持 |
 | MFG-Unlocker · 1.7.2 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
-| RTX Encore · 2.5.0 | 支持 | 支持 | 支持 | 支持 |
+| RTX Encore · 2.5.1 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
 | OptiScaler-NR-PreSR-MFG · 0.9.97 | 支持 | 支持 | 支持 | 支持 |
 
@@ -143,11 +143,11 @@ Dlssg_for_sm86 的 XeSS 引擎使用自身 CUDA 后端，不等于通用 Intel X
 </details>
 
 <details>
-<summary><b>Encore 2.5.0 的组件选择与配置保留</b></summary>
+<summary><b>Encore 2.5.1 的组件选择与配置保留</b></summary>
 
 在 **DLSS / XeSS 运行库** 中按需选择组件，在 **预设参数** 中启用功能。若游戏没有原生 DLSS / 帧生成，可选择 Encore 的对应实验功能；默认不替用户启用。额外 DLSS-G / Streamline 与 Intel 组件按安装条件部署，已有组件按归属备份和恢复。
 
-MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.0/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.0/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
+MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
 
 </details>
 

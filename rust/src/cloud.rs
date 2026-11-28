@@ -1065,7 +1065,7 @@ fn cached_at(root: &Path) -> Catalog {
             let pipo = crate::upstream040::PIPO_SCHEME;
             // The preceding client persisted its filtered view of this same index.
             // A genuinely newer index still controls its own compatibility rules.
-            if c.revision == baseline.revision
+            if (c.revision == baseline.revision || c.revision == "bundles-331fa0797a23b5e1e2d2")
                 && baseline.is_installable(pipo)
                 && c.skipped_schemes.remove(pipo).is_some()
             {
@@ -1749,7 +1749,7 @@ mod tests {
         // Before OptiScaler was registered, the cached index had no entry for it.
         // Use that predecessor's revision when exercising the offline migration.
         let mut predecessor = old;
-        predecessor.revision = bundled().revision;
+        predecessor.revision = "bundles-331fa0797a23b5e1e2d2".into();
         predecessor
             .skipped_schemes
             .remove(crate::optiscaler_nr::SCHEME);

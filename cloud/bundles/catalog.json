@@ -2,11 +2,11 @@
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
     "bytes": 183563,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-e67815bf2348da23d600.json",
-    "sha256": "ae08403dd7bbb28f8e030f72fd0e1c79198fabd573b3b575c2b15932891ddd10",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-e67815bf2348da23d600.json"
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-d15aeef2d71a8e48d524.json",
+    "sha256": "8e216875cdf0d7b3775f178c6be540c430a3fba7c6708ad67bc129906fd4c705",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-d15aeef2d71a8e48d524.json"
   },
-  "revision": "bundles-e67815bf2348da23d600",
+  "revision": "bundles-d15aeef2d71a8e48d524",
   "schema": 3,
   "schemes": [
     {
@@ -314,16 +314,16 @@
       "profile": "rtx_encore_json_v4",
       "release": {
         "archives": [
-          "rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+          "rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
         ],
         "min_manager_version": "4.3.37",
-        "name": "RTX Encore · 2.5.0",
+        "name": "RTX Encore · 2.5.1",
         "names": {
-          "en": "RTX Encore · 2.5.0",
-          "ja": "RTX Encore · 2.5.0",
-          "ko": "RTX Encore · 2.5.0",
-          "ru": "RTX Encore · 2.5.0",
-          "zh": "RTX Encore · 2.5.0"
+          "en": "RTX Encore · 2.5.1",
+          "ja": "RTX Encore · 2.5.1",
+          "ko": "RTX Encore · 2.5.1",
+          "ru": "RTX Encore · 2.5.1",
+          "zh": "RTX Encore · 2.5.1"
         }
       },
       "source_url": "https://github.com/SilyNoMeta/rtx-encore"

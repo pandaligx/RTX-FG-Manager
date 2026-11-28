@@ -947,23 +947,23 @@
       "version": "1.7.2"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-winhttp-dll-0f6f0c23409c",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-winhttp-dll-21239ff1d710",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47750552,
+          "bytes": 47753144,
           "name": "winhttp.dll",
-          "sha256": "0f6f0c23409c7ff0c93140a25c0c5a1b63dfa3e73f6cfef855d6caf8a29a1b3a"
+          "sha256": "21239ff1d7107d761ca1c23ea72cdaebe43fb65773aa96634cc7e741c0742e4f"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -995,43 +995,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-winhttp-dll-0f6f0c23409c",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-winhttp-dll-21239ff1d710",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "winhttp.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-version-dll-d9df99fe9b15",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-version-dll-132ea93350e4",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47507344,
+          "bytes": 47509392,
           "name": "version.dll",
-          "sha256": "d9df99fe9b157708b2c60aa710ef2d88454c48a31c6e49b8c456830535ff52fd"
+          "sha256": "132ea93350e41e52664e42a63807015f174b259584708d73f29e78fe8708ade5"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -1063,43 +1063,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-version-dll-d9df99fe9b15",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-version-dll-132ea93350e4",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "version.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-winmm-dll-4481e97fb914",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-winmm-dll-d326d25684c7",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47511480,
+          "bytes": 47514040,
           "name": "winmm.dll",
-          "sha256": "4481e97fb914bcd6d5585ad2e667fca964a4d5653b4ce59722f05333ded9ebc9"
+          "sha256": "d326d25684c7e5c8bfd1112e0eca4e1a9214be89abe0075e67e917171143a9fc"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -1131,43 +1131,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-winmm-dll-4481e97fb914",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-winmm-dll-d326d25684c7",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "winmm.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-dxgi-dll-2433f8fba072",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-dxgi-dll-47a9e0220bde",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47507856,
+          "bytes": 47509904,
           "name": "dxgi.dll",
-          "sha256": "2433f8fba07216493c2320f416a2d7c3fb32e248fc200190ffb091d990f4fc7c"
+          "sha256": "47a9e0220bde46f3a11d926f246a1b96a51787251e7ed1f29e2e2c6b41b0925f"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -1199,43 +1199,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-dxgi-dll-2433f8fba072",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-dxgi-dll-47a9e0220bde",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-dinput8-dll-b7904cbbfb9e",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-dinput8-dll-16a944174440",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47506832,
+          "bytes": 47509392,
           "name": "dinput8.dll",
-          "sha256": "b7904cbbfb9e4a60ee19497bd0d9971bd1021e47b7601f976339087ba3ba2656"
+          "sha256": "16a94417444008f0bfa00d70edfe33cb0a827eb8b1b7d4c8d4513e2cb822990a"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -1267,43 +1267,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-dinput8-dll-b7904cbbfb9e",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-dinput8-dll-16a944174440",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
-      "archive": "rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-      "archive_prefix": "rtx-encore-2.5.0-rtx-encore-asi-63c6f05393ca",
+      "archive": "rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+      "archive_prefix": "rtx-encore-2.5.1-rtx-encore-asi-500499f84d55",
       "backends": [
         "encore"
       ],
-      "bytes": 268402322,
+      "bytes": 268399927,
       "component": false,
       "files": [
         {
-          "bytes": 47500584,
+          "bytes": 47503216,
           "name": "rtx-encore.asi",
-          "sha256": "63c6f05393ca848d73d7bb72120201b6430df95ca82d64b4a7ec8ea3a2dd8c5a"
+          "sha256": "500499f84d55cbb162a7218a229fbb5d79d541bd84f199d2d8dcccb9a613808d"
         },
         {
-          "bytes": 34367,
+          "bytes": 34375,
           "name": "rtx-encore.jsonc",
-          "sha256": "a609f74c95234ee1719c8979938a37b5b91f95bd9b7ac95da2624296c475ec1f"
+          "sha256": "bd0ec28a5b62c3b01834c287e7c551e051ad23099738fc8a6c4975ba3e34db68"
         },
         {
           "bytes": 29109,
@@ -1335,24 +1335,24 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.5.0-rtx-encore-asi-63c6f05393ca",
-      "label": "RTX Encore · 2.5.0",
+      "id": "rtx-encore-2.5.1-rtx-encore-asi-500499f84d55",
+      "label": "RTX Encore · 2.5.1",
       "labels": {
-        "en": "RTX Encore · 2.5.0",
-        "ja": "RTX Encore · 2.5.0",
-        "ko": "RTX Encore · 2.5.0",
-        "ru": "RTX Encore · 2.5.0",
-        "zh": "RTX Encore · 2.5.0"
+        "en": "RTX Encore · 2.5.1",
+        "ja": "RTX Encore · 2.5.1",
+        "ko": "RTX Encore · 2.5.1",
+        "ru": "RTX Encore · 2.5.1",
+        "zh": "RTX Encore · 2.5.1"
       },
       "proxy": "rtx-encore.asi",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "91bd6b9244b9332f07b3db661ff4c9167de8d0bdfd0a08b6000125a440b690e4",
-      "upstream_version": "2.5.0",
+      "sha256": "f70e9ff705b39d5310e2dd28384e597cf61350644e47001aab3c200c6404ebc0",
+      "upstream_version": "2.5.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.0-complete-91bd6b9244b9.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.5.1-complete-f70e9ff705b3.zip"
       },
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
       "archive": "mfg-unlocker-1.6.1-complete-5c17c0d90b07.zip",
@@ -2747,7 +2747,7 @@
       "version": "0.9.97"
     }
   ],
-  "revision": "bundles-331fa0797a23b5e1e2d2",
+  "revision": "bundles-d15aeef2d71a8e48d524",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {
