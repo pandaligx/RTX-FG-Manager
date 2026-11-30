@@ -38,6 +38,8 @@ export function httpServer(api,{origin,trustProxy=false,assets=new Map()}={}) {
       if(!(error instanceof ApiError)) console.error('request_failed'); // Never log payload, email, token or OTP.
     }
   });
-  server.requestTimeout=30000; server.headersTimeout=10000; server.keepAliveTimeout=5000; server.maxHeadersCount=32;
+  server.requestTimeout=30000; server.headersTimeout=10000; server.keepAliveTimeout=5000;
+  // Leave room for desktop feature headers, authentication and proxy forwarding together.
+  server.maxHeadersCount=64;
   return server;
 }

@@ -530,7 +530,7 @@ function fixture(t,extra={}) {
   const api=createApi(db,{secret:'unit-test-'.repeat(5),now:()=>clock,sendCode:async(email,code)=>mail.push({email,code}),adminEmail:'admin@example.com',...extra});
   const call=(method,path,body,token,ip='test-ip',feedback=false,extraHeaders={})=>api({method,url:new URL(path,'http://localhost'),body,headers:{...extraHeaders,...(token?{authorization:'Bearer '+token}:{}),...(feedback?{'x-rtxfg-feedback':feedback===true?'2':String(feedback)}:{})},ip});
   const login=async(email='player@example.com')=>{const c=await call('POST','/v1/auth/code',{email});const m=mail.at(-1);return call('POST','/v1/auth/verify',{challenge:c.challenge,code:m.code});};
-  return {db,mail,call,login,tick:s=>{clock+=s;}};
+  return {db,mail,call,login,api,tick:s=>{clock+=s;}};
 }
 const reject=(promise,code)=>assert.rejects(promise,e=>e.message===code);
 test('Historical dates are recovered only when the first revision is still present',t=>{
@@ -692,6 +692,36 @@ test('Version-one database upgrade preserves accounts, recipes and positive feed
   db=openStore(file);assert.equal(db.prepare('SELECT COUNT(*) n FROM likes').get().n,1);assert.equal(db.prepare('SELECT COUNT(*) n FROM users').get().n,2);db.close();
   db=openStore(file);assert.equal(db.prepare('SELECT COUNT(*) n FROM recipes').get().n,1);assert.equal(db.prepare('SELECT COUNT(*) n FROM dislikes').get().n,0);db.close();
 });
+test('4.3.47 can publish and edit through a forwarding proxy', async t => {
+  const f = fixture(t), user = await f.login();
+  const server = httpServer(f.api, {origin:'https://recommend.example.com', trustProxy:true});
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port + '/v1/recipes';
+  const features = ['delta041','delta6','mfg171','mfg172','creator-links','author-name','encore240',
+    'encore250','pipo042','native-streamline','yanyun-nr','recipe-installs','anr','optiscaler-nr','optiscaler-sl'];
+  const headers = {
+    ...Object.fromEntries(features.map(name => ['x-rtxfg-' + name, '1'])),
+    'x-rtxfg-feedback':'16', 'user-agent':'RTXFG/4.3.47', accept:'application/json', 'cache-control':'no-cache',
+    'content-type':'application/json', 'x-real-ip':'127.0.0.1', 'x-forwarded-for':'127.0.0.1',
+    'x-forwarded-proto':'https', 'x-forwarded-host':'recommend.example.com', 'x-forwarded-port':'443',
+    'x-request-id':randomUUID(), via:'1.1 edge', 'accept-language':'zh-CN', authorization:'Bearer ' + user.token,
+  };
+  const share = {submission:randomUUID(), content:content()};
+  const post = async (url, method, body) => {
+    const response = await fetch(url, {method, headers, body:JSON.stringify(body)});
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^application\/json/);
+    return response.json();
+  };
+  const posted = await post(base, 'POST', share);
+  assert.equal((await post(base, 'POST', share)).id, posted.id);
+  const edited = await post(base + '/' + posted.id, 'PUT',
+    {revision:posted.revision, content:{...share.content, notes:'Updated after restart'}});
+  assert.equal(edited.content.notes, 'Updated after restart');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM recipes').get().n, 1);
+});
+
 test('HTTP rejects oversized bodies and foreign origins, does not leak backend errors',async t=>{
   const f=fixture(t),server=httpServer(f.call?async args=>{if(args.url.pathname==='/v1/fail')throw Error('secret');return {ok:true};}:null,{origin:'https://recommend.example.com'});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());const base='http://127.0.0.1:'+server.address().port;
