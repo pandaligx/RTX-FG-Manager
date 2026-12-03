@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.48 — 2026-12-03
+
+- RTX Encore 2.5.2 recognizes NVIDIA driver 621.47 for Smooth Motion and fixes Neural Rendering in No Man's Sky when using Vulkan with ReShade 6.8.
+- OptiScaler 0.9.98 keeps the Simplified Chinese menu. It warns when hardware-accelerated GPU scheduling prevents DLSS frame generation and can free VRAM under memory pressure after Neural Rendering is turned off. The upstream release also fixes DLSS frame generation in some RTX 20/30 games under Proton.
+- If the connection drops briefly while you share a new setup, the manager can retry the same submission without creating a duplicate.
+- Updated the interface to GPUI Kit 0.12.0 and GPUI Fast 0.1.20. The Windows build now checks the startup manifest required by the new framework.
+
 ## 4.3.47 — 2026-11-28
 
 - Added OptiScaler-NR-PreSR-MFG 0.9.97 with a Simplified Chinese in-game menu. The manager installs the private Streamline 2.14.16 plugins automatically. Press `Insert` and choose **Save Settings** to keep changes after restarting the game. DLSS Neural Rendering 310.9.16 is optional and off by default.

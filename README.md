@@ -19,14 +19,14 @@
 
 [Download](#download) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.47/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.48/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
 ---
 
-> **4.3.47 · Portable Windows x64 / experimental Linux x86_64. Choose the EXE or AppImage for your system. The manager and its patches have separate release versions.**
+> **4.3.48 · Portable Windows x64 / experimental Linux x86_64. Choose the EXE or AppImage for your system. The manager and its patches have separate release versions.**
 
 ![RTX-FG-Manager game library](docs/screenshot-home.png)
 
@@ -46,35 +46,35 @@
 
 ## Download
 
-**Version 4.3.47** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.48** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Download | Purpose |
 | :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.47 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.47) | Default domestic source |
-| **GitHub** | [Open 4.3.47 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.47) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage) | Linux x86_64 download |
+| **GitCode** | [Open 4.3.48 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.48) | Default domestic source |
+| **GitHub** | [Open 4.3.48 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.48) | Primary project and fallback |
+| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage) | Linux x86_64 domestic mirror |
+| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage) | Linux x86_64 download |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.47-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.48-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.47-x86_64.AppImage
-./RTXManager-4.3.47-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.48-x86_64.AppImage
+./RTXManager-4.3.48-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
 Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. Releases include a separate `SHA256SUMS-linux.txt`; see the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
-## 4.3.47 highlights
+## 4.3.48 highlights
 
-- Added OptiScaler-NR-PreSR-MFG 0.9.97 with a Simplified Chinese in-game menu. The manager installs the private Streamline 2.14.16 plugins automatically. Press `Insert` and choose **Save Settings** to keep changes after restarting the game. DLSS Neural Rendering 310.9.16 is optional and off by default.
-- Shared RTX Encore setups install the runtimes the author selected, including frame generation components for games that ship without them. Choose the patch alone to skip optional runtimes.
-- Opening player setups for a manually added game such as AzurPromilia now shows its matching public setups immediately.
+- RTX Encore 2.5.2 recognizes NVIDIA driver 621.47 for Smooth Motion and fixes Neural Rendering in No Man's Sky when using Vulkan with ReShade 6.8.
+- OptiScaler 0.9.98 keeps the Simplified Chinese menu. It warns when hardware-accelerated GPU scheduling prevents DLSS frame generation and can free VRAM under memory pressure after Neural Rendering is turned off. The upstream release also fixes DLSS frame generation in some RTX 20/30 games under Proton.
+- If the connection drops briefly while you share a new setup, the manager can retry the same submission without creating a duplicate.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -88,9 +88,9 @@ AppImage has its own automatic update channel. Windows-only GPU scheduling, driv
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 replaces the older Vulkan entry. Defaults to preset C, kernel mode 2 and 4X. You can select multiple entry DLLs. | Manager / INI |
 | **MFG-Unlocker · 1.7.2** | Choose one DLL for standalone installation. Games with OptiScaler 10 can also use plugin mode. Uninstalling restores the original host. | **Backspace** in standalone mode, OptiScaler menu in plugin mode |
 | **MFG-Unlocker · 1.6.1** | Compatibility fallback; XeMFG requires the existing OptiScaler plugin route. | **Backspace** standalone; OptiScaler menu in plugin mode |
-| **RTX Encore · 2.5.1** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
+| **RTX Encore · 2.5.2** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
 | **ANR FG · V.B20** | Includes OptiScaler and 23 model programs for different GPUs and output formats, including Blackwell and scRGB HDR. Choose one entry. Default cap is 6X. | **Insert (Ins)** or manager settings |
-| **OptiScaler-NR-PreSR-MFG · 0.9.97** | Choose one entry point. Adjust neural rendering, the model and frame generation in the manager’s presets. | **Insert** opens the Simplified Chinese in-game menu |
+| **OptiScaler-NR-PreSR-MFG · 0.9.98** | Choose one entry point. Adjust neural rendering, the model and frame generation in the manager’s presets. | **Insert** opens the Simplified Chinese in-game menu |
 
 GPU detection provides information, not an installation gate. Each upstream patch still has its own hardware, driver, graphics API and game requirements. A selectable scheme does not guarantee compatibility.
 
@@ -102,9 +102,9 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | 0.4.2 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Supported |
 | 0.3.5 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Not supported |
 | MFG-Unlocker · 1.7.2 / 1.6.1 | Supported | Supported | Supported | Supported |
-| RTX Encore · 2.5.1 | Supported | Supported | Supported | Supported |
+| RTX Encore · 2.5.2 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
-| OptiScaler-NR-PreSR-MFG · 0.9.97 | Supported | Supported | Supported | Supported |
+| OptiScaler-NR-PreSR-MFG · 0.9.98 | Supported | Supported | Supported | Supported |
 
 The Pipo author tested the DX12 build on an RTX 3070. RTX 20 support is unconfirmed. If a game has the older Pipo Vulkan build, use **Uninstall and restore** before switching it to DX12. [sm86-10 release](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10)
 
@@ -143,11 +143,11 @@ Close the game before configuration changes or removal. Upgrade a managed suppor
 </details>
 
 <details>
-<summary><b>Encore 2.5.1 components and existing settings</b></summary>
+<summary><b>Encore 2.5.2 components and existing settings</b></summary>
 
 Select components in **DLSS / XeSS runtimes** and enable features in **Preset parameters**. Encore can experimentally add features to games without native DLSS / FG; these are not enabled for you by default. Added DLSS-G / Streamline and Intel components follow the installation's requirements; owned originals are backed up and restored.
 
-MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/GAMES-WITHOUT-DLSS.md)
+MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/GAMES-WITHOUT-DLSS.md)
 
 </details>
 

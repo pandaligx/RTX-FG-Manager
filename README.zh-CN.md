@@ -19,14 +19,14 @@
 
 [下载软件](#下载) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.47/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.48/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
 ---
 
-> **4.3.47 · Windows x64 便携版 / Linux x86_64 实验版。按系统选择 EXE 或 AppImage。管理器与各补丁的版本分别管理。**
+> **4.3.48 · Windows x64 便携版 / Linux x86_64 实验版。按系统选择 EXE 或 AppImage。管理器与各补丁的版本分别管理。**
 
 ![RTX-FG-Manager 游戏库](docs/screenshot-home-zh.png)
 
@@ -46,35 +46,35 @@
 
 ## 下载
 
-**版本 4.3.47** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.48** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 来源 | 下载入口 | 用途 |
 | :--- | :--- | :--- |
-| **GitCode** | [打开 4.3.47 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.47) | 国内默认下载源 |
-| **GitHub** | [打开 4.3.47 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.47) | 主项目与备用源 |
-| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage) | Linux x86_64 国内下载 |
-| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.47/RTXManager-4.3.47-x86_64.AppImage) | Linux x86_64 备用下载 |
+| **GitCode** | [打开 4.3.48 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.48) | 国内默认下载源 |
+| **GitHub** | [打开 4.3.48 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.48) | 主项目与备用源 |
+| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage) | Linux x86_64 国内下载 |
+| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-x86_64.AppImage) | Linux x86_64 备用下载 |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.47-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.48-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.47-x86_64.AppImage
-./RTXManager-4.3.47-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.48-x86_64.AppImage
+./RTXManager-4.3.48-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
 将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。发行页提供独立的 `SHA256SUMS-linux.txt`；依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
-## 4.3.47 更新亮点
+## 4.3.48 更新亮点
 
-- 新增 OptiScaler-NR-PreSR-MFG 0.9.97 和简体中文游戏菜单。安装时会自动配齐专用的 Streamline 2.14.16 插件，无需手动下载 ZIP。游戏内按 `Insert` 调整帧生成后，点**保存设置**即可在重启后保留。DLSS 神经渲染 310.9.16 可选装，默认关闭。
-- 从玩家分享安装 RTX Encore 时，会跟随分享者选择的运行库。即使游戏原本没有帧生成，也能安装对方选择的配套组件。选择「仅安装补丁」可跳过可选运行库。
-- 手动添加的游戏现在也能直接显示同名的公开玩家方案，修复了 AzurPromilia 需要再次查找的问题。
+- RTX Encore 2.5.2 支持在 NVIDIA 621.47 驱动上识别平滑运动，修复了《无人深空》同时使用 Vulkan 和 ReShade 6.8 时无法启用神经渲染的问题。
+- OptiScaler 0.9.98 保留简体中文菜单。硬件加速 GPU 调度影响 DLSS 帧生成时，菜单会提示原因。关闭神经渲染后，如果显存紧张，补丁可释放显存。上游也修复了部分 RTX 20／30 系显卡在 Proton 游戏中的 DLSS 帧生成。
+- 分享新方案时遇到短暂断线，管理器可以自动重试同一次提交，避免重复发布。
 
 [查看完整更新日志 →](CHANGELOG.zh-CN.md)
 
@@ -88,9 +88,9 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
 | **MFG-Unlocker · 1.7.2** | 普通安装选一个 DLL。游戏已有 OptiScaler 10 时也可选插件模式，卸载会还原主文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
 | **MFG-Unlocker · 1.6.1** | 兼容备用版本；XeMFG 仅用于已有 OptiScaler 的插件模式。 | 独立模式 **Backspace**；插件模式用 OptiScaler 菜单 |
-| **RTX Encore · 2.5.1** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
+| **RTX Encore · 2.5.2** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
 | **ANR FG · V.B20** | 包含 OptiScaler 和 23 个模型程序，支持 scRGB HDR 和 Blackwell 显卡。选一个入口，默认最高 6X。 | **Insert（Ins）** 或管理器预设 |
-| **OptiScaler-NR-PreSR-MFG · 0.9.97** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
+| **OptiScaler-NR-PreSR-MFG · 0.9.98** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
 
 显卡检测仅供参考，不限制方案安装。各补丁仍受上游硬件、驱动、图形 API 和游戏要求约束，能选择不等于必定兼容。
 
@@ -102,9 +102,9 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | 0.4.2 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 支持 |
 | 0.3.5 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 不支持 |
 | MFG-Unlocker · 1.7.2 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
-| RTX Encore · 2.5.1 | 支持 | 支持 | 支持 | 支持 |
+| RTX Encore · 2.5.2 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
-| OptiScaler-NR-PreSR-MFG · 0.9.97 | 支持 | 支持 | 支持 | 支持 |
+| OptiScaler-NR-PreSR-MFG · 0.9.98 | 支持 | 支持 | 支持 | 支持 |
 
 Pipo 作者使用 RTX 3070 测试 DX12 版，RTX 20 的兼容性仍待确认。游戏已装旧版 Pipo Vulkan 时，先点「卸载并恢复」，再切换到 DX12。[sm86-10 发布说明](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10)
 
@@ -143,11 +143,11 @@ Dlssg_for_sm86 的 XeSS 引擎使用自身 CUDA 后端，不等于通用 Intel X
 </details>
 
 <details>
-<summary><b>Encore 2.5.1 的组件选择与配置保留</b></summary>
+<summary><b>Encore 2.5.2 的组件选择与配置保留</b></summary>
 
 在 **DLSS / XeSS 运行库** 中按需选择组件，在 **预设参数** 中启用功能。若游戏没有原生 DLSS / 帧生成，可选择 Encore 的对应实验功能；默认不替用户启用。额外 DLSS-G / Streamline 与 Intel 组件按安装条件部署，已有组件按归属备份和恢复。
 
-MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.1/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
+MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
 
 </details>
 

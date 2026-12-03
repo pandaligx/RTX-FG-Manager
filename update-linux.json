@@ -1,14 +1,11 @@
 {
   "schema": 3,
-  "version": "4.3.47",
-  "file": "RTXManager-4.3.47-x86_64.AppImage",
-  "bytes": 23538168,
-  "sha256": "19adc5ac90b94a65a229c69b09ad338d46f2e4550a5619a84a0856876c8c263d",
+  "version": "4.3.48",
+  "file": "RTXManager-4.3.48-x86_64.AppImage",
+  "bytes": 23878136,
+  "sha256": "8e189042708e05b65d99df5c234d3fbffd565252a1be77987abe5da6d9b18d42",
   "notes": {
-    "zh-CN": "## 本次更新\n- 新增独立方案 OptiScaler-NR-PreSR-MFG 0.9.97。安装时选一个 DLL 入口。游戏内按 `Insert` 打开简体中文菜单，调整神经渲染、画质和帧生成倍率。安装时会自动配齐 Streamline 2.14.16。DLSS 神经渲染 310.9.16 按需勾选，默认关闭。\n- 选装神经渲染时，管理器会将运行库放在游戏主程序旁。游戏已有相同文件时直接复用，卸载时保留原文件。\n- 从玩家分享安装 RTX Encore 时，会跟随分享者选择的运行库。即使游戏原本没有帧生成，也能安装对方选择的配套组件。选择「仅安装补丁」可跳过可选运行库。\n- 手动添加的游戏现在也能直接显示同名的公开玩家方案，修复了 AzurPromilia 需要再次查找的问题。",
-    "en": "## What's new\n- Added OptiScaler-NR-PreSR-MFG 0.9.97 as a standalone scheme. Choose one DLL entry point. Press `Insert` to adjust neural rendering, image quality and frame generation in the Simplified Chinese menu. Setup automatically installs the private Streamline 2.14.16 files. DLSS Neural Rendering 310.9.16 is optional and off by default.\n- When selected, the Neural Rendering runtime is installed beside the game executable. If the game already has an identical file, the manager reuses it and keeps it on uninstall.\n- Shared RTX Encore setups install the runtimes the author selected, including frame generation components for games that ship without them. Choose the patch alone to skip optional runtimes.\n- Opening player setups for a manually added game such as AzurPromilia now shows its matching public setups immediately.",
-    "ru": "## Что нового\n- Добавлена схема OptiScaler-NR-PreSR-MFG 0.9.97. Выберите одну точку входа DLL. Клавиша Insert открывает игровое меню на упрощённом китайском.\n- Streamline 2.14.16 устанавливается автоматически. Нейрорендеринг DLSS 310.9.16 можно выбрать отдельно, по умолчанию он выключен.\n- При установке схемы RTX Encore другого игрока можно установить выбранные автором компоненты, в том числе для игр без встроенной генерации кадров.\n- Для игр, добавленных вручную, например AzurPromilia, общедоступные схемы с точно совпадающим названием теперь открываются без повторного поиска.",
-    "ja": "## 更新内容\n- OptiScaler-NR-PreSR-MFG 0.9.97 を追加しました。DLL の読み込み方法を一つ選びます。ゲーム内で Insert キーを押すと簡体字中国語のメニューが開きます。\n- 専用の Streamline 2.14.16 は自動でインストールされます。DLSS ニューラルレンダリング 310.9.16 は任意で、初期設定はオフです。\n- RTX Encore の共有設定から、投稿者が選んだランタイムもインストールできます。フレーム生成を標準搭載していないゲームにも対応します。\n- AzurPromilia など手動で追加したゲームで、タイトルが一致する公開設定を再検索せずに表示できるようになりました。",
-    "ko": "## 변경 사항\n- OptiScaler-NR-PreSR-MFG 0.9.97을 추가했습니다. DLL 로딩 방식을 하나 선택하세요. 게임에서 Insert 키를 누르면 중국어 간체 메뉴가 열립니다.\n- 전용 Streamline 2.14.16 파일은 자동으로 설치됩니다. DLSS 뉴럴 렌더링 310.9.16은 선택 사항이며 기본값은 꺼짐입니다.\n- 다른 플레이어의 RTX Encore 설정을 설치할 때 작성자가 선택한 런타임도 함께 설치할 수 있습니다. 기본 프레임 생성 기능이 없는 게임도 지원합니다.\n- AzurPromilia처럼 직접 추가한 게임에서도 이름이 일치하는 공개 설정을 다시 검색하지 않고 볼 수 있습니다."
+    "zh-CN": "## 本次更新\n\n- RTX Encore 2.5.2 支持在 NVIDIA 621.47 驱动上识别平滑运动，修复了《无人深空》同时使用 Vulkan 和 ReShade 6.8 时无法启用神经渲染的问题。\n- OptiScaler 0.9.98 保留简体中文菜单。硬件加速 GPU 调度影响 DLSS 帧生成时，菜单会提示原因。关闭神经渲染后，如果显存紧张，补丁可释放显存。上游也修复了部分 RTX 20／30 系显卡在 Proton 游戏中的 DLSS 帧生成。\n- 分享新方案时遇到短暂断线，管理器可以自动重试同一次提交，避免重复发布。\n- 界面升级到 GPUI Kit 0.12.0 和 GPUI Fast 0.1.20。Windows 构建会检查新版框架要求的启动清单。",
+    "en": "## What's new\n\n- RTX Encore 2.5.2 recognizes NVIDIA driver 621.47 for Smooth Motion and fixes Neural Rendering in No Man's Sky when using Vulkan with ReShade 6.8.\n- OptiScaler 0.9.98 keeps the Simplified Chinese menu. It warns when hardware-accelerated GPU scheduling prevents DLSS frame generation and can free VRAM under memory pressure after Neural Rendering is turned off. The upstream release also fixes DLSS frame generation in some RTX 20/30 games under Proton.\n- If the connection drops briefly while you share a new setup, the manager can retry the same submission without creating a duplicate.\n- Updated the interface to GPUI Kit 0.12.0 and GPUI Fast 0.1.20. The Windows build now checks the startup manifest required by the new framework."
   }
 }
