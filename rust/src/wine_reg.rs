@@ -329,8 +329,8 @@ impl RegFile {
     // ---- internals -------------------------------------------------------
 
     fn next_header_after(&self, idx: usize) -> usize {
-        for i in (idx + 1)..self.lines.len() {
-            if parse_header_key(content(&self.lines[i])).is_some() {
+        for (i, line) in self.lines.iter().enumerate().skip(idx + 1) {
+            if parse_header_key(content(line)).is_some() {
                 return i;
             }
         }
