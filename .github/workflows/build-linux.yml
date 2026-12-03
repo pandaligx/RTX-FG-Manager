@@ -13,6 +13,10 @@ on:
         description: Build the Linux release package without the full CI suite
         type: boolean
         default: false
+      repack_published:
+        description: Package the existing Linux channel executable after verifying its AppImage
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,6 +92,7 @@ jobs:
         run: cargo clippy --locked --lib --bin RTXManager --target x86_64-unknown-linux-gnu -- -D warnings
 
       - name: Build release
+        if: ${{ !inputs.repack_published }}
         # --target is required: .cargo/config.toml pins the Windows triple, and
         # only the CLI flag overrides it (documented Cargo precedence).
         run: cargo build --locked --release --target x86_64-unknown-linux-gnu
@@ -105,7 +110,25 @@ jobs:
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool
           # GitHub runners do not permit FUSE inside containers.
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: packaging/build-appimage.sh
+          REPACK_PUBLISHED: ${{ inputs.repack_published }}
+        run: |
+          args=()
+          if [[ "$REPACK_PUBLISHED" == true ]]; then
+            version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+            file="RTXManager-$version-x86_64.AppImage"
+            digest=$(jq -er --arg v "$version" --arg f "$file" 'select(.schema == 3 and .version == $v and .file == $f) | .sha256 | select(test("^[0-9a-f]{64}$"))' update-linux.json)
+            mkdir "$RUNNER_TEMP/original"
+            (
+              cd "$RUNNER_TEMP/original"
+              curl --fail --silent --show-error --location --retry 3 \
+                "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$file" -o original.AppImage
+              echo "$digest  original.AppImage" | sha256sum -c -
+              chmod +x original.AppImage
+              ./original.AppImage --appimage-extract >/dev/null
+            )
+            args=(--binary "$RUNNER_TEMP/original/squashfs-root/usr/bin/RTXManager")
+          fi
+          packaging/build-appimage.sh "${args[@]}"
 
       - name: Smoke-test the AppImage
         run: |
@@ -129,6 +152,14 @@ jobs:
           xvfb-run -a vulkaninfo --summary
           xvfb-run -a glxinfo -B
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/test_linux_update.py dist/*.AppImage
+
+      - name: Open the AppImage offline without host XKB libraries
+        run: |
+          docker build -t rtxfg-offline - < packaging/offline-runtime.Dockerfile
+          docker run --rm --network none --user 65534:65534 \
+            --mount "type=bind,source=$PWD/dist,target=/dist,readonly" \
+            --mount "type=bind,source=$PWD/packaging/test-appimage-offline.sh,target=/test.sh,readonly" \
+            rtxfg-offline bash -ec 'xvfb-run -a -s "-screen 0 1280x800x24" bash /test.sh /dist/*.AppImage'
 
       - uses: actions/upload-artifact@v4
         with:

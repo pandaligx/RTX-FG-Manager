@@ -36,6 +36,8 @@ class ClientAssetRoutingTests(unittest.TestCase):
     def test_linux_executable_stays_local_and_windows_channels_are_preserved(self):
         names = [('RTXManager.exe', 48_000_000),
                  ('RTXManager-4.3.31-x86_64.AppImage', 24_000_000),
+                 ('RTXManager-4.3.31-2-x86_64.AppImage', 24_500_000),
+                 ('RTXManager-4.3.31-2-x86_64.AppImage.sha256', 110),
                  ('SHA256SUMS-linux.txt', 120), ('update.json', 2400), ('update-v2.json', 5100)]
         self.assertEqual(self.run_release(names),
                          ['SHA256SUMS-linux.txt', 'update.json', 'update-v2.json'])

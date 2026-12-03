@@ -26,6 +26,7 @@ API='https://gitee.com/api/v5/repos/'+REPO
 ALLOWED = {
     '.github/workflows/build-linux.yml', 'packaging/AppRun',
     'packaging/build-appimage.sh', 'packaging/rtx-fg-manager.desktop',
+    'packaging/test-appimage-offline.sh', 'packaging/offline-runtime.Dockerfile',
     'packaging/rtx-fg-manager.png',
     'tools/package_optiscaler_nr.py',
     'packaging/optiscaler-menu-zh-CN/README.md',

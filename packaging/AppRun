@@ -7,6 +7,9 @@ HERE=${SELF%/*}
 # Prefer bundled binaries/libs, then the host.
 export PATH="${HERE}/usr/bin:${HERE}/bin${PATH:+:$PATH}"
 export LD_LIBRARY_PATH="${HERE}/usr/lib:${HERE}/usr/lib/x86_64-linux-gnu:${HERE}/lib:${HERE}/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -z "${XKB_CONFIG_ROOT:-}" ] && [ ! -r /usr/share/X11/xkb/rules/evdev ]; then
+    export XKB_CONFIG_ROOT="${HERE}/usr/share/X11/xkb"
+fi
 
 # Required for the bundled .desktop + hicolor icon to be found by the desktop
 # environment / desktop-integration tools.

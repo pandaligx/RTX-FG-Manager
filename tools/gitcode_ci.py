@@ -39,7 +39,16 @@ def main():
                     continue
                 # Linux executables are also published locally from a verified
                 # tag build; they must not enter the Windows metadata pipeline.
-                if not payload and name == f'RTXManager-{tag.removeprefix("v")}-x86_64.AppImage':
+                version = re.escape(tag.removeprefix('v'))
+                if not payload and re.fullmatch(
+                    rf'RTXManager-{version}(?:-[1-9][0-9]{{0,3}})?-x86_64\.AppImage', name
+                ):
+                    continue
+                # The publisher also verifies and uploads a packaging revision's
+                # detached checksum locally. Never promote it to an update channel.
+                if not payload and re.fullmatch(
+                    rf'RTXManager-{version}-[1-9][0-9]{{0,3}}-x86_64\.AppImage\.sha256', name
+                ):
                     continue
                 if not re.fullmatch(r'[A-Za-z0-9._-]{1,160}', name):
                     raise RuntimeError('Unsafe release asset name')

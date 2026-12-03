@@ -4,13 +4,8 @@
 # Usage:
 #   packaging/build-appimage.sh [--binary <path>] [--out <dir>]
 #
-# The AppImage is assembled from the manual AppDir layout, deliberately WITHOUT
-# bundling shared libraries. Verified DT_NEEDED closure of the GUI stack is only
-# libxkbcommon, libxcb, libfontconfig, libfreetype and glibc/libgcc; everything
-# else (Vulkan, EGL, Wayland, D-Bus, portals) is dlopen'd at runtime. The
-# AppImage excludelist forbids redistributing glibc, libgcc_s, libstdc++ and the
-# graphics-driver libraries, and lists libxcb/libfontconfig too, so `usr/lib`
-# stays empty and the host supplies them. Never bundle a Vulkan ICD.
+# Ship the XKB client libraries together. The host supplies the base desktop
+# ABI (including libxcb), glibc and graphics drivers.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -51,6 +46,23 @@ mkdir -p "$appdir/usr/bin" \
          "$appdir/usr/lib"
 
 install -m 755 "$binary" "$appdir/usr/bin/RTXManager"
+bundle_notice() {
+  install -Dm644 "/usr/share/doc/$1/copyright" "$appdir/usr/share/doc/$1/copyright"
+}
+bundle_library() {
+  local package=$1 soname=$2 path
+  path=$(dpkg-query -L "${package}:amd64" | awk -F/ -v name="$soname" '$NF == name')
+  test -f "$path" || { echo "Missing $soname from $package" >&2; exit 1; }
+  install -m644 "$path" "$appdir/usr/lib/$soname"
+  bundle_notice "$package"
+}
+bundle_library libxkbcommon0 libxkbcommon.so.0
+bundle_library libxkbcommon-x11-0 libxkbcommon-x11.so.0
+bundle_library libxcb-xkb1 libxcb-xkb.so.1
+mkdir -p "$appdir/usr/share/X11"
+cp -a /usr/share/X11/xkb "$appdir/usr/share/X11/"
+bundle_notice xkb-data
+test -s "$appdir/usr/share/X11/xkb/rules/evdev"
 install -m 755 "$root/packaging/AppRun" "$appdir/AppRun"
 install -m 644 "$root/packaging/rtx-fg-manager.desktop" "$appdir/rtx-fg-manager.desktop"
 install -m 644 "$root/packaging/rtx-fg-manager.desktop" \
