@@ -12,8 +12,8 @@ The package does not bundle a driver or Wine/Proton. Use the game's existing pre
 若系统没有 FUSE，可解包后运行 / If FUSE is unavailable:
 
 ```sh
-chmod +x RTXManager-4.3.48-3-x86_64.AppImage
-./RTXManager-4.3.48-3-x86_64.AppImage --appimage-extract
+chmod +x RTXManager-4.3.48-4-x86_64.AppImage
+./RTXManager-4.3.48-4-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
 ```
 
@@ -50,7 +50,9 @@ The Linux workflow produces a temporary CI artifact only. A maintainer separatel
 publishes the tested artifact as a permanent AppImage attachment. To repair the
 packaging of an existing release, `repack_published` reuses the Linux executable
 from the AppImage identified by the release channel's SHA-256. Both build paths
-open a real window in an offline runtime container without the host XKB libraries.
+open the manager offline without the host XKB libraries and read visible controls
+from the X11 window. On a software-only X11 desktop, the renderer prefers OpenGL
+over software Vulkan. Hardware adapters keep their normal priority.
 The workflow never signs or publishes a release and cannot modify
 update manifests. Windows regressions still run independently in `build.yml`;
 do not skip them when maintaining this port.
