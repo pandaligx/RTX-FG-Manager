@@ -92,3 +92,4 @@ undocumented_unsafe_blocks = "warn"
 
 [patch.crates-io]
 gpui-fast-windows = { path = "vendor/gpui_fast_windows" }
+gpui-fast-wgpu = { path = "vendor/gpui_fast_wgpu" }

@@ -24,7 +24,7 @@ grep -F 'libxkbcommon-x11.so.0 => not found' without-bundle
 LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" ldd "$binary" >with-bundle
 if grep -F 'not found' with-bundle; then exit 1; fi
 
-export APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=x11 DISPLAY=:42
+export APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=x11 DISPLAY=:42 LC_ALL=C.UTF-8
 Xvfb "$DISPLAY" -screen 0 1280x800x24 -nolisten tcp -ac >display.log 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; cat display.log' EXIT
@@ -68,5 +68,20 @@ pid=$(xprop -id "$window" _NET_WM_PID | awk '{print $NF}')
 for lib in "${libs[@]}"; do
     grep -F "/usr/lib/$lib" "/proc/$pid/maps" | head -n1
 done
-sleep 12
+# A mapped GPU window can still present solid black. Read the client area so a
+# desktop title or window decoration cannot pass for the game library.
+width=$(awk '/Width:/ {print $2}' window.txt)
+height=$(awk '/Height:/ {print $2}' window.txt)
+until_time=$((SECONDS + 45))
+while ((SECONDS < until_time)); do
+    kill -0 "$launcher"
+    import -window "$window" -crop "${width}x$((height-45))+0+45" +repage -alpha off -resize 150% client.png
+    tesseract client.png stdout -l eng --psm 11 >client.txt 2>/dev/null
+    if grep -Eiq '\b(game(s)?|library|scan|settings|search)\b' client.txt; then
+        cat client.txt
+        break
+    fi
+    sleep 2
+done
+grep -Eiq '\b(game(s)?|library|scan|settings|search)\b' client.txt
 xwininfo -id "$window" | grep -F 'Map State: IsViewable'

@@ -73,6 +73,8 @@ foreach ($name in @(
     'vendor/gpui_fast_windows/Cargo.toml', 'vendor/gpui_fast_windows/Cargo.toml.orig',
     'vendor/gpui_fast_windows/build.rs', 'vendor/gpui_fast_windows/LICENSE',
     'vendor/gpui_fast_windows/README.md', 'vendor/gpui_fast_windows/LOCAL_CHANGES.md',
+    'vendor/gpui_fast_wgpu/Cargo.toml', 'vendor/gpui_fast_wgpu/LICENSE',
+    'vendor/gpui_fast_wgpu/README.md', 'vendor/gpui_fast_wgpu/LOCAL_CHANGES.md',
     'rust/assets/themes/LICENSE-APACHE'
 )) { Add-File $name }
 foreach ($name in @('README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'CHANGELOG.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/encore-1.1.0.md', 'docs/encore-1.1.0.zh-CN.md')) { Add-File $name $false }
@@ -123,6 +125,7 @@ Add-Tree 'recommendations/tests' @('.mjs')
 Add-File 'recommendations/NODEMAILER-LICENSE'
 Add-Tree 'rust/assets' @('.json', '.jsonc', '.svg', '.png', '.ico', '.txt', '.md')
 Add-Tree 'vendor/gpui_fast_windows/src' @('.rs', '.hlsl')
+Add-Tree 'vendor/gpui_fast_wgpu/src' @('.rs', '.wgsl')
 Add-Tree 'vendor/gpui_fast_windows/resources' @('.rc', '.xml', '.manifest', '.ico')
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $root 'tests') -File -Filter '*.rs') { Add-File "tests/$($item.Name)" }
 Add-Tree 'tests/fixtures/catalog041' @('.ini')
