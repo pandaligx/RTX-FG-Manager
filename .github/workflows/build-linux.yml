@@ -156,12 +156,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/test_linux_update.py dist/*.AppImage
 
       - name: Open the AppImage offline without host XKB libraries
+        timeout-minutes: 8
         run: |
           docker build -t rtxfg-offline - < packaging/offline-runtime.Dockerfile
-          docker run --rm --network none --user 65534:65534 \
+          docker run --rm --init --network none --user 65534:65534 \
             --mount "type=bind,source=$PWD/dist,target=/dist,readonly" \
             --mount "type=bind,source=$PWD/packaging/test-appimage-offline.sh,target=/test.sh,readonly" \
-            rtxfg-offline bash -ec 'xvfb-run -a -s "-screen 0 1280x800x24" bash /test.sh /dist/*.AppImage'
+            rtxfg-offline bash -ec 'bash /test.sh /dist/*.AppImage'
 
       - uses: actions/upload-artifact@v4
         with:

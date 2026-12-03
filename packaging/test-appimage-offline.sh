@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Run under Xvfb inside the runtime-only container, with Docker networking off.
+# Start a private X server inside the runtime-only container with networking off.
 set -euo pipefail
 export HOME=/tmp/rtxfg-home XDG_RUNTIME_DIR=/tmp/rtxfg-runtime
 mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
 cd "$HOME"
 test "$(ls /sys/class/net)" = lo
+echo "Offline runtime: only loopback is present"
 image=$1
 "$image" --appimage-extract >/dev/null
 libs=(libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1)
@@ -15,6 +16,7 @@ for lib in "${libs[@]}"; do
         exit 1
     fi
     test -s "squashfs-root/usr/lib/$lib"
+    echo "Host lacks $lib; bundle contains it"
 done
 binary=squashfs-root/usr/bin/RTXManager
 ldd "$binary" >without-bundle
@@ -22,10 +24,20 @@ grep -F 'libxkbcommon-x11.so.0 => not found' without-bundle
 LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" ldd "$binary" >with-bundle
 if grep -F 'not found' with-bundle; then exit 1; fi
 
-export APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=x11
+export APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=x11 DISPLAY=:42
+Xvfb "$DISPLAY" -screen 0 1280x800x24 -nolisten tcp -ac >display.log 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; cat display.log' EXIT
+for ((i=0; i<20; i++)); do
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    kill -0 "$server"
+    sleep 1
+done
+xdpyinfo >/dev/null
+echo "X11 display ready; launching the AppImage"
 "$image" >startup.log 2>&1 &
 launcher=$!
-trap 'kill "$launcher" 2>/dev/null || true; cat startup.log' EXIT
+trap 'kill "$launcher" "$server" 2>/dev/null || true; cat startup.log display.log' EXIT
 window=
 for ((i=0; i<60; i++)); do
     kill -0 "$launcher"
