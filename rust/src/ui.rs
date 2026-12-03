@@ -4800,6 +4800,8 @@ pub fn run(data: PathBuf, smoke: Option<PathBuf>) -> Result<()> {
             }
             let window_size = bounds.size;
             let options = WindowOptions {
+                #[cfg(target_os = "linux")]
+                app_id: Some("rtx-fg-manager".into()),
                 titlebar: Some(TitlebarOptions {
                     title: Some("RTX-FG-Manager".into()),
                     appears_transparent: true,

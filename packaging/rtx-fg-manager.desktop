@@ -12,5 +12,5 @@ Terminal=false
 Categories=Settings;HardwareSettings;
 Keywords=nvidia;dlss;frame;generation;gpu;
 StartupNotify=true
-StartupWMClass=RTXManager
+StartupWMClass=rtx-fg-manager
 X-AppImage-Name=RTXFrameGenerationManager

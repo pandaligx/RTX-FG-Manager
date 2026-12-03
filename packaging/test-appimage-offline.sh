@@ -58,6 +58,9 @@ test -n "$window"
 kill -0 "$launcher"
 xwininfo -id "$window" | tee window.txt
 grep -F 'Map State: IsViewable' window.txt
+class=$(sed -n 's/^StartupWMClass=//p' squashfs-root/rtx-fg-manager.desktop | tr -d '\r')
+test -n "$class"
+xprop -id "$window" WM_CLASS | grep -F "\"$class\", \"$class\""
 awk '/Width:/ {w=$2} /Height:/ {h=$2} END {exit !(w>=400 && h>=250)}' window.txt
 # Prove these libraries belong to the process that owns the mapped window.
 pid=$(xprop -id "$window" _NET_WM_PID | awk '{print $NF}')
