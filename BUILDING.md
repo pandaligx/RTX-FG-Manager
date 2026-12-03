@@ -2,17 +2,18 @@
 
 ## Linux AppImage (experimental / 实验性)
 
-Prebuilt 4.3.31 AppImage / 已构建下载：[GitHub](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.31/RTXManager-4.3.31-x86_64.AppImage) · [GitCode](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.31/RTXManager-4.3.31-x86_64.AppImage). The release has a separate `SHA256SUMS-linux.txt`.
+Download the current AppImage and checksum from the [English README](README.md). 国内下载和校验文件见[中文说明](README.zh-CN.md)。
 
 Requires x86_64 and glibc 2.35 or newer. The host must provide Vulkan-capable graphics
-drivers and the X11/Wayland, FreeType, Fontconfig, xcb and xkbcommon libraries.
+drivers and the X11/Wayland, FreeType, Fontconfig and base xcb libraries.
+The AppImage includes xkbcommon, its X11 and XCB keyboard dependencies, and XKB keymaps.
 The package does not bundle a driver or Wine/Proton. Use the game's existing prefix.
 无需编译；先赋予 AppImage 执行权限，并使用游戏已有的 Wine/Proton 前缀。
 若系统没有 FUSE，可解包后运行 / If FUSE is unavailable:
 
 ```sh
-chmod +x RTXManager-4.3.31-x86_64.AppImage
-./RTXManager-4.3.31-x86_64.AppImage --appimage-extract
+chmod +x RTXManager-4.3.48-2-x86_64.AppImage
+./RTXManager-4.3.48-2-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
 ```
 
@@ -29,7 +30,6 @@ APPIMAGETOOL=/absolute/path/to/appimagetool packaging/build-appimage.sh
 Use an explicit Wine/Proton prefix (`WINEPREFIX` or `--wine-prefix`) and add the
 game's Windows EXE or set `RTXFG_ROOTS` to its host installation directory.
 This does not install DLLs into native ELF games or configure Proton launch options.
-The host supplies Vulkan drivers, X11/Wayland, FreeType, Fontconfig and xkbcommon.
 Windows updates, HAGS, native GPU probes, DPAPI login storage and Windows-only
 leftover/handle repair are unavailable. Linux never offers a Windows EXE update
 or claims Windows Authenticode trust. Keep recovery files when an operation is
@@ -47,8 +47,11 @@ Existing 4.3.31 Linux users must download a new AppImage once to gain this updat
 See [client update channels](docs/client-updates.md#linux-appimage-channel--独立更新通道).
 
 The Linux workflow produces a temporary CI artifact only. A maintainer separately
-publishes the tested artifact from the exact release tag as a permanent AppImage
-attachment. The workflow never signs or publishes a release and cannot modify
+publishes the tested artifact as a permanent AppImage attachment. To repair the
+packaging of an existing release, `repack_published` reuses the Linux executable
+from the AppImage identified by the release channel's SHA-256. Both build paths
+open a real window in an offline runtime container without the host XKB libraries.
+The workflow never signs or publishes a release and cannot modify
 update manifests. Windows regressions still run independently in `build.yml`;
 do not skip them when maintaining this port.
 

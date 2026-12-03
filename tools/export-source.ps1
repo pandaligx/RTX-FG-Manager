@@ -102,6 +102,8 @@ Add-Tree 'rust/src' @('.rs')
 Add-File '.github/workflows/build-linux.yml'
 Add-File 'packaging/AppRun'
 Add-File 'packaging/build-appimage.sh'
+Add-File 'packaging/test-appimage-offline.sh'
+Add-File 'packaging/offline-runtime.Dockerfile'
 Add-File 'packaging/rtx-fg-manager.desktop'
 Add-File 'packaging/rtx-fg-manager.png'
 Add-Tree 'help' @('.html', '.css', '.js')
