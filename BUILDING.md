@@ -12,8 +12,8 @@ The package does not bundle a driver or Wine/Proton. Use the game's existing pre
 若系统没有 FUSE，可解包后运行 / If FUSE is unavailable:
 
 ```sh
-chmod +x RTXManager-4.3.48-2-x86_64.AppImage
-./RTXManager-4.3.48-2-x86_64.AppImage --appimage-extract
+chmod +x RTXManager-4.3.48-3-x86_64.AppImage
+./RTXManager-4.3.48-3-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
 ```
 
