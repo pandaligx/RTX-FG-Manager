@@ -26,13 +26,23 @@ export APPIMAGE_EXTRACT_AND_RUN=1 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=x11
 "$image" >startup.log 2>&1 &
 launcher=$!
 trap 'kill "$launcher" 2>/dev/null || true; cat startup.log' EXIT
-window=$(timeout 60 xdotool search --sync --onlyvisible --name 'RTX.*Manager' | head -n1)
+window=
+for ((i=0; i<60; i++)); do
+    kill -0 "$launcher"
+    window=$(xwininfo -root -tree | awk '/"RTX-FG-Manager"/ && !id {id=$1} END {print id}')
+    if [[ -n "$window" ]] && xwininfo -id "$window" | grep -Fq 'Map State: IsViewable'; then
+        break
+    fi
+    sleep 1
+done
+test -n "$window"
 kill -0 "$launcher"
 xwininfo -id "$window" | tee window.txt
 grep -F 'Map State: IsViewable' window.txt
 awk '/Width:/ {w=$2} /Height:/ {h=$2} END {exit !(w>=400 && h>=250)}' window.txt
 # Prove these libraries belong to the process that owns the mapped window.
-pid=$(xdotool getwindowpid "$window")
+pid=$(xprop -id "$window" _NET_WM_PID | awk '{print $NF}')
+[[ "$pid" =~ ^[0-9]+$ ]]
 for lib in "${libs[@]}"; do
     grep -F "/usr/lib/$lib" "/proc/$pid/maps" | head -n1
 done
