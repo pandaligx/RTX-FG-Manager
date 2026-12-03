@@ -75,7 +75,8 @@ height=$(awk '/Height:/ {print $2}' window.txt)
 until_time=$((SECONDS + 45))
 while ((SECONDS < until_time)); do
     kill -0 "$launcher"
-    import -window "$window" -crop "${width}x$((height-45))+0+45" +repage -alpha off -resize 150% client.png
+    import -window "$window" client-window.png
+    convert client-window.png -crop "${width}x$((height-45))+0+45" +repage -alpha off -resize 150% client.png
     tesseract client.png stdout -l eng --psm 11 >client.txt 2>/dev/null
     if grep -Eiq '\b(game(s)?|library|scan|settings|search)\b' client.txt; then
         cat client.txt
