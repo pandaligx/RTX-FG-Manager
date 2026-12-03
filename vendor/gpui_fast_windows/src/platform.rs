@@ -44,6 +44,9 @@ struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
     fast_frame_request: Arc<crate::fast::frame_schedule::FrameRequest>,
+    /// Whether the window was presentable at the last vsync. Only the vsync
+    /// thread uses it.
+    presentable: AtomicBool,
 }
 
 impl TrackedWindow {
@@ -462,7 +465,7 @@ impl WindowsPlatform {
                     &directx_device.device,
                 );
                 while crate::fast::frame_schedule::Worker::wait(&fast_worker, &stop) {
-                    let signal_source = vsync_provider.wait_for_vsync();
+                    let signal_source = crate::fast::frame_schedule::next(&vsync_provider);
                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
@@ -487,23 +490,34 @@ impl WindowsPlatform {
                         break;
                     };
                     for hwnd in all_windows.read().iter() {
+                        let presentable = is_window_presentable(hwnd.as_raw());
+                        if hwnd.presentable.swap(presentable, Ordering::Relaxed) != presentable {
+                            unsafe {
+                                PostMessageW(
+                                    Some(hwnd.as_raw()),
+                                    WM_GPUI_PRESENTABILITY_CHANGED,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                            }
+                            .log_err();
+                        }
                         if !crate::fast::frame_schedule::take_request(
                             hwnd.as_raw(),
                             &hwnd.fast_frame_request,
                         ) {
                             continue;
                         }
-                        unsafe {
-                            if let Some(signal_at) = signal_at {
-                                if IsWindowVisible(hwnd.as_raw()).as_bool()
-                                    && !IsIconic(hwnd.as_raw()).as_bool()
-                                {
-                                    hwnd.frame_signal.record(signal_at, signal_source);
-                                } else {
-                                    // Hidden windows may not consume WM_PAINT until shown again.
-                                    hwnd.frame_signal.take();
-                                }
+                        if let Some(signal_at) = signal_at {
+                            if presentable {
+                                hwnd.frame_signal.record(signal_at, signal_source);
+                            } else {
+                                // Hidden, minimized or cloaked windows may not
+                                // paint until shown, so don't latch a signal.
+                                hwnd.frame_signal.take();
                             }
+                        }
+                        unsafe {
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
                                 .ok()
                                 .log_err();
@@ -786,6 +800,7 @@ impl Platform for WindowsPlatform {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             fast_frame_request: Arc::clone(&window.state.fast_frame_request),
+            presentable: AtomicBool::new(false),
         });
         crate::fast::frame_schedule::FrameRequest::start(&window.state.fast_frame_request);
 

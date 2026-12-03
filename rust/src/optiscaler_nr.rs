@@ -250,9 +250,11 @@ fn generated_opti_log(path: &Path) -> Result<bool> {
     let mut header = Vec::new();
     fs::File::open(path)?.take(16384).read_to_end(&mut header)?;
     Ok(header.is_empty()
-        || String::from_utf8_lossy(&header)
-            .lines()
-            .any(|l| l.contains("OptiScaler v0.9.97") || l.contains("OptiScaler working as")))
+        || String::from_utf8_lossy(&header).lines().any(|l| {
+            l.contains("OptiScaler v0.9.97")
+                || l.contains("OptiScaler v0.9.98")
+                || l.contains("OptiScaler working as")
+        }))
 }
 fn rotated_log(name: &str) -> bool {
     name.strip_prefix("OptiScaler_")

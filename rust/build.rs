@@ -86,14 +86,15 @@ fn main() {
     fs::write(out.join("embedded.rs"), code).unwrap();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=rust/assets/manager.ico");
+        println!("cargo:rerun-if-changed=rust/assets/manager.manifest");
         println!("cargo:rustc-link-arg-bin=RTXManager=/NOIMPLIB");
         println!("cargo:rustc-link-arg-bin=RTXManager=/NOEXP");
-        // Retain GPUI's single asInvoker / PerMonitorV2 manifest. The GUI and
-        // update installer request UAC in elevation::ensure_admin; a manifest
-        // requiring admin would break CreateProcess in pre-4.2.6 updaters.
+        // GPUI Kit expects the host to provide its manifest. Keep asInvoker
+        // so existing updaters can launch the manager before it requests UAC.
         let mut resource = winres::WindowsResource::new();
         resource
             .set_icon("rust/assets/manager.ico")
+            .set_manifest_file("rust/assets/manager.manifest")
             .set("InternalName", "RTXManager")
             .set("FileDescription", "RTX Frame Generation Manager by 小南瓜")
             .set("ProductName", "RTX Frame Generation Manager")

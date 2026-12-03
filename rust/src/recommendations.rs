@@ -1209,6 +1209,16 @@ impl Client {
         // Avoid paying the same failed-route timeouts on every refresh/window.
         // Each route still rebuilds its transport and observes current settings.
         let network = *self.network.lock().unwrap_or_else(|e| e.into_inner());
+        // The service deduplicates new shares by author and submission UUID in a transaction.
+        // Keep both the original session and the exact payload when switching routes.
+        let can_retry = method == Method::GET
+            || (method == Method::POST
+                && route == "/v1/recipes"
+                && session.is_some()
+                && body
+                    .as_ref()
+                    .and_then(|b| b["submission"].as_str())
+                    .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok()));
         let started = std::time::Instant::now();
         let mut result = self.request_once(
             method.clone(),
@@ -1226,7 +1236,7 @@ impl Client {
         .into_iter()
         .filter(|r| *r != network)
         {
-            let retry = method == Method::GET
+            let retry = can_retry
                 && result.as_ref().err().is_some_and(|error| {
                     matches!(
                         error.downcast_ref::<ServiceError>(),
@@ -1322,8 +1332,7 @@ impl Client {
             .header("Accept", "application/json")
             .header("Cache-Control", "no-cache");
         if method == Method::GET {
-            // Three read routes remain bounded. Writes retain the former 15 s
-            // timeout for SMTP/API work and are never replayed automatically.
+            // Bound each read attempt. Writes keep the longer timeout for SMTP/API work.
             request = request.timeout(Duration::from_secs(8));
         }
         if let Some(s) = &session {
@@ -1382,8 +1391,7 @@ impl Client {
             .into());
         }
         let value = serde_json::from_slice(&bytes).context("推荐服务返回格式无效")?;
-        // Writes use the last route that actually returned valid service data,
-        // but are never replayed after an ambiguous failure (email/votes/shares).
+        // Later requests start on the last route that returned valid service data.
         *self.network.lock().unwrap_or_else(|e| e.into_inner()) = network;
         Ok(value)
     }
@@ -1932,6 +1940,37 @@ mod tests {
                 .contains("x-rtxfg-feedback: 16")
         );
     }
+    #[cfg(windows)]
+    #[test]
+    fn share_retries_with_the_same_submission_and_session_after_an_edge_failure() {
+        let data = tempfile::tempdir().unwrap();
+        let token = "s".repeat(43);
+        save_test_session(data.path(), &token, chrono::Utc::now().timestamp() + 3600);
+        let (origin, server) = mock_service(vec![
+            (403, json!("<html>edge error</html>")),
+            (0, Value::Null),
+            (200, json!({"id":"one-card"})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let share = json!({"submission": uuid::Uuid::new_v4().to_string(), "content": {}});
+        let result: Value = client
+            .request(Method::POST, "/v1/recipes", Some(share.clone()), true)
+            .unwrap();
+        assert_eq!(result["id"], "one-card");
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 3);
+        for request in requests {
+            let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+            assert!(headers.starts_with("POST /v1/recipes "));
+            assert!(
+                headers
+                    .to_ascii_lowercase()
+                    .contains(&format!("authorization: bearer {token}"))
+            );
+            assert_eq!(serde_json::from_str::<Value>(body).unwrap(), share);
+        }
+    }
+
     #[test]
     fn recommendation_read_recovers_from_unreachable_proxy() {
         let data = tempfile::tempdir().unwrap();

@@ -7,19 +7,32 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import tempfile
 import zipfile
 from client_release import PUBLISHER
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE_SHA = '25c09f79741f7ffc2f1e4c8dcfd20394e67572cfc178b7b93b19de315a7daf4f'
+VERSION = '0.9.98'
+ARCHIVE_SHA = '00a7bc773ea7ca3cee8e71237de265ef81eb3d36c05bcda3f1f6725c9e6b5196'
 SCHEME = 'optiscaler-nr-presr-mfg'
 SIGNED = {'OptiScaler.dll', 'OptiScaler/nvsmooth30.dll', 'OptiScaler/dlssg_sm86/dlssg_sm86.dll',
           'OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll',
-          'OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll'}
+          'OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll',
+          'OptiScaler/nvfp4/hybrid/expansion/params_builder.dll',
+          'OptiScaler/nvfp4/hybrid/candidate/split-half/params_builder.dll'}
 NOTICE = 'OptiScaler/licenses/THIRD-PARTY-NOTICES.txt'
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def verify_signature(path, name, publisher=None):
+    script = "$s=Get-AuthenticodeSignature -LiteralPath $env:RTXFG_SIGNED_DLL; Write-Output ($s.Status.ToString() + ' ' + $s.SignerCertificate.Thumbprint)"
+    shell = shutil.which('pwsh.exe') or 'powershell.exe'
+    result = subprocess.check_output([shell, '-NoProfile', '-NonInteractive', '-Command', script],
+        env={**os.environ, 'RTXFG_SIGNED_DLL': str(path.resolve())}, text=True, timeout=60).strip().split()
+    if len(result) != 2 or result[0] != 'Valid' or (publisher and result[1] != publisher):
+        raise ValueError(f'Invalid publisher signature: {name}')
 
 def image(data):
     """Ignore only PE Authenticode fields and its trailing certificate table."""
@@ -56,9 +69,9 @@ def main():
         raise ValueError('Unexpected upstream ZIP')
     components = (ROOT/'rust/assets/optiscaler-nr-files.txt').read_text().splitlines()
     args.output.mkdir(parents=True, exist_ok=True)
-    staged = args.output/'optiscaler-nr-0.9.97.tmp'
+    staged = args.output/f'optiscaler-nr-{VERSION}.tmp'
     files = []
-    with zipfile.ZipFile(args.upstream) as source, zipfile.ZipFile(staged,'w') as archive:
+    with tempfile.TemporaryDirectory(dir=args.output) as verification_dir, zipfile.ZipFile(args.upstream) as source, zipfile.ZipFile(staged,'w') as archive:
         sl_manifest = json.loads(source.read('redist/streamline/manifest.json'))
         sl_hashes = {f['name']: f['sha256'].lower() for f in sl_manifest['files'] if f['name'].endswith('.dll')}
         if sl_manifest['version'] != '2.14.16' or set(sl_hashes) != {
@@ -86,6 +99,11 @@ def main():
                 data = source.read(name)
             if name.startswith('OptiScaler/streamline/') and sha(data) != sl_hashes[Path(name).name]:
                 raise ValueError(f'Private Streamline DLL differs from the NVIDIA manifest: {name}')
+            if name.lower().endswith('.dll') and name not in SIGNED:
+                # Check the exact upstream bytes, including the private Streamline set.
+                vendor_dll = Path(verification_dir) / Path(name).name
+                vendor_dll.write_bytes(data)
+                verify_signature(vendor_dll, name)
             if name.startswith('OptiScaler/streamline/'):
                 continue
             if name in SIGNED and (name != 'OptiScaler.dll' or args.signed_entry):
@@ -93,26 +111,21 @@ def main():
                 signed = path.read_bytes()
                 if image(signed) != image(data) or signed == data:
                     raise ValueError(f'Signed PE differs from original: {name}')
-                script = "$s=Get-AuthenticodeSignature -LiteralPath $env:RTXFG_SIGNED_DLL; Write-Output ($s.Status.ToString() + ' ' + $s.SignerCertificate.Thumbprint)"
-                shell = shutil.which('pwsh.exe') or 'powershell.exe'
-                result = subprocess.check_output([shell,'-NoProfile','-NonInteractive','-Command',script],
-                    env={**os.environ,'RTXFG_SIGNED_DLL':str(path.resolve())},text=True,timeout=60)
-                if result.strip() != f'Valid {PUBLISHER}':
-                    raise ValueError(f'Invalid publisher signature: {name}')
+                verify_signature(path, name, PUBLISHER)
                 data = signed
             files.append(dict(name=dest, bytes=len(data), sha256=sha(data)))
             archive.writestr(zipfile.ZipInfo(dest, (2026, 1, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_DEFLATED)
     digest = sha(staged.read_bytes())
-    archive = f'optiscaler-nr-0.9.97-base-{digest[:12]}.zip'
+    archive = f'optiscaler-nr-{VERSION}-base-{digest[:12]}.zip'
     staged.replace(args.output/archive)
     catalog = json.loads(catalog_path.read_bytes())
     catalog['packages'] = [p for p in catalog['packages'] if p['scheme_id'] != SCHEME]
-    label = 'OptiScaler-NR-PreSR-MFG · 0.9.97'
+    label = f'OptiScaler-NR-PreSR-MFG · {VERSION}'
     reference = next(p for p in catalog['packages'] if p['scheme_id'] == 'anr-fg')
     pkg = dict(archive=archive, archive_prefix='', backends=['optiscaler_nr'], bytes=(args.output/archive).stat().st_size,
-               component=False, files=files, id=f'optiscaler-nr-0.9.97-{digest[:12]}', label=label,
+               component=False, files=files, id=f'optiscaler-nr-{VERSION}-{digest[:12]}', label=label,
                labels={lang: label for lang in reference['labels']}, proxy='dxgi.dll', scheme_id=SCHEME,
-               sha256=digest, upstream_version='0.9.97',version='0.9.97',
+               sha256=digest, upstream_version=VERSION,version=VERSION,
                urls={k:v.rsplit('/',1)[0]+'/'+archive for k,v in reference['urls'].items()})
     catalog['packages'].append(pkg)
     catalog['scheme_policies'][SCHEME] = dict(parameter_profile='optiscaler_nr_ini', ini_policy='optiscaler_nr',

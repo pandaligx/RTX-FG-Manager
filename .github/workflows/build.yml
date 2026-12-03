@@ -51,6 +51,23 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Build release
         run: cargo build --locked --release
+      - name: Verify the Windows executable manifest
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          $exe = (Resolve-Path 'target/x86_64-pc-windows-msvc/release/RTXManager.exe').Path
+          $xml = Join-Path $env:RUNNER_TEMP 'manager.manifest'
+          & $sdk.FullName -nologo "-inputresource:$exe;#1" "-out:$xml"
+          if ($LASTEXITCODE -ne 0) { throw 'Missing Windows application manifest' }
+          [xml]$manifest = Get-Content -Raw -LiteralPath $xml
+          $required = @(
+            "//*[local-name()='assemblyIdentity'][@name='Microsoft.Windows.Common-Controls' and @version='6.0.0.0']"
+            "//*[local-name()='requestedExecutionLevel'][@level='asInvoker']"
+            "//*[local-name()='dpiAwareness'][text()='PerMonitorV2']"
+          )
+          foreach ($xpath in $required) {
+            if (-not $manifest.SelectSingleNode($xpath)) { throw "Missing Windows manifest setting: $xpath" }
+          }
       - name: Prepare optional signed-binary fixtures
         if: github.event_name == 'workflow_dispatch' && inputs.binary_regression
         shell: pwsh

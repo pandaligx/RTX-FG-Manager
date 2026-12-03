@@ -71,7 +71,7 @@ impl RenderOnce for SplitButton {
 }
 
 /// Keep dialog close buttons on the same input-modality policy as their body.
-pub fn dialog_title(title: SharedString, cx: &App) -> impl IntoElement {
+pub fn dialog_title(title: SharedString, cx: &App) -> gpui::Div {
     use gpui::component::button::ButtonVariants;
     let keyboard = visible(cx);
     div()

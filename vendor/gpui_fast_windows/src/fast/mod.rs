@@ -34,3 +34,4 @@ pub(crate) mod color_glyphs;
 pub(crate) mod font_loader;
 pub(crate) mod startup;
 pub(crate) mod synthetic_italic;
+pub(crate) mod teardown;

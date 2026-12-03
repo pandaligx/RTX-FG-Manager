@@ -252,6 +252,10 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
         let with_nr = index % 4 < 2;
         let entries = vec![entry.to_owned()];
         let p = cloud::prepare_with_progress(&catalog, opti::SCHEME, 1, &entries, &stop, |_| {})?;
+        let version = p
+            .upstream_version
+            .as_deref()
+            .context("missing OptiScaler version")?;
         let queue = cloud::download_files(&catalog, opti::SCHEME, 1, &entries)?;
         ensure!(
             p.files.len() == 39
@@ -270,10 +274,10 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
                 &entries,
                 None,
                 p.files.clone(),
-                Some("0.9.97"),
+                Some(version),
                 Some(&context),
                 None,
-                Some("0.9.97"),
+                Some(version),
             )
         };
         if entry == "dxgi.dll" {
@@ -422,7 +426,7 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
         fs::write(logs.join("frames_123.jsonl"), b"test")?;
         fs::write(
             scratch.path().join("OptiScaler_123456.log"),
-            b"DLSS Unlocked - OptiScaler v0.9.97 loaded",
+            format!("DLSS Unlocked - OptiScaler v{version} loaded"),
         )?;
         fs::write(scratch.path().join("keep.txt"), b"user")?;
         cleanup::clean_at(&target)?;
