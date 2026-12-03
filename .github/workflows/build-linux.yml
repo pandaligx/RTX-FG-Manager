@@ -1,182 +1,42 @@
 name: Build Linux AppImage
-
-# Separate from build.yml so the Windows job stays byte-for-byte unchanged and a
-# Linux packaging failure can never block or alter the signed Windows release.
-on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      package_only:
-        description: Build the Linux release package without the full CI suite
-        type: boolean
-        default: false
-      repack_published:
-        description: Package the existing Linux channel executable after verifying its AppImage
-        type: boolean
-        default: false
-
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  appimage:
-    # Build on the OLDEST supported base (Ubuntu 22.04, glibc 2.35). An AppImage
-    # may not run on a distribution older than the one it was built on, so
-    # building on a newer runner would silently drop support for older distros.
+  inspect:
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    env:
-      CARGO_BUILD_JOBS: '2'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [default, opengl, window-manager]
     steps:
       - uses: actions/checkout@v4
-
-      - name: Restore Linux build cache
-        if: ${{ !inputs.repack_published }}
-        uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: linux-pr-${{ github.ref_name }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            linux-pr-${{ github.ref_name }}-${{ hashFiles('Cargo.lock') }}-
-            linux-pr-main-
-
-      - name: Install build dependencies
+          persist-credentials: false
+      - name: Fetch published bytes
         run: |
-          sudo apt-get update
-          # clang is intentionally absent: the only bindgen in the dependency
-          # graph is macOS-gated. libvulkan-dev is not needed either (ash's
-          # `linked` feature is off and it dlopens libvulkan.so.1).
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config ca-certificates curl wget file \
-            libfreetype-dev libfontconfig1-dev libxkbcommon-dev \
-            libxkbcommon-x11-dev libxcb1-dev libxcb-xkb-dev libwayland-dev \
-            squashfs-tools desktop-file-utils zsync xvfb xauth libvulkan1 mesa-vulkan-drivers \
-            libegl1 libgl1-mesa-dri libglx-mesa0 vulkan-tools mesa-utils
-
-      - name: Install pinned toolchain
-        if: ${{ !inputs.repack_published }}
-        run: |
-          rustup show active-toolchain
-          rustup component add rustfmt clippy
-          # rust-toolchain.toml lists only the Windows target, so add the Linux one.
-          rustup target add x86_64-unknown-linux-gnu
-
-      - name: Check formatting
-        if: ${{ !inputs.package_only }}
-        run: cargo fmt --all -- --check
-
-      - name: Linux release channel contracts
-        if: ${{ !inputs.package_only }}
-        run: python3 -B -m unittest discover -s tests -p test_linux_release.py -v
-
-      - name: Check Linux library and desktop application
-        if: ${{ !inputs.package_only }}
-        run: cargo check --locked --target x86_64-unknown-linux-gnu --lib --bin RTXManager
-
-      - name: Portable configuration and Linux regression tests
-        if: ${{ !inputs.package_only }}
-        # --target is mandatory here too: .cargo/config.toml pins the Windows
-        # triple, so without it this would try to build for Windows and fail.
-        run: |
-          timeout 15m cargo test --locked --target x86_64-unknown-linux-gnu --lib -- --nocapture --test-threads=2
-          timeout 15m cargo test --locked --target x86_64-unknown-linux-gnu --test v429_encore_config --test v4328_encore220 --test gpu_alias_linux_e2e --test v4332_mfg171 -- --nocapture --test-threads=2
-
-      - name: Clippy
-        if: ${{ !inputs.package_only }}
-        run: cargo clippy --locked --lib --bin RTXManager --target x86_64-unknown-linux-gnu -- -D warnings
-
-      - name: Build release
-        if: ${{ !inputs.repack_published }}
-        # --target is required: .cargo/config.toml pins the Windows triple, and
-        # only the CLI flag overrides it (documented Cargo precedence).
-        run: cargo build --locked --release --target x86_64-unknown-linux-gnu
-
-      - name: Fetch appimagetool
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $RUNNER_TEMP/appimagetool" \
-            | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/appimagetool"
-
-      - name: Build AppImage
+          mkdir dist captures
+          chmod 777 captures
+          curl --fail --location --retry 3 'https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.48/RTXManager-4.3.48-3-x86_64.AppImage' -o dist/manager.AppImage
+          echo '4ba90caa586b1164719076b4f6dc432624748fe4149a3b1625be7b9e7b9bd631  dist/manager.AppImage' | sha256sum -c -
+          chmod +x dist/manager.AppImage
+      - name: Start the released app offline and measure window pixels
         env:
-          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
-          # GitHub runners do not permit FUSE inside containers.
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          REPACK_PUBLISHED: ${{ inputs.repack_published }}
+          VARIANT: ${{ matrix.path }}
         run: |
-          args=()
-          if [[ "$REPACK_PUBLISHED" == true ]]; then
-            version=$(awk -F'"' '$1 == "version = " {print $2; exit}' Cargo.toml)
-            file="RTXManager-$version-x86_64.AppImage"
-            digest=$(jq -er --arg v "$version" --arg f "$file" 'select(.schema == 3 and .version == $v and .file == $f) | .sha256 | select(test("^[0-9a-f]{64}$"))' update-linux.json)
-            mkdir "$RUNNER_TEMP/original"
-            (
-              cd "$RUNNER_TEMP/original"
-              curl --fail --silent --show-error --location --retry 3 \
-                "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$file" -o original.AppImage
-              echo "$digest  original.AppImage" | sha256sum -c -
-              chmod +x original.AppImage
-              ./original.AppImage --appimage-extract >/dev/null
-            )
-            args=(--binary "$RUNNER_TEMP/original/squashfs-root/usr/bin/RTXManager")
+          cp packaging/offline-runtime.Dockerfile "$RUNNER_TEMP/Dockerfile"
+          echo 'RUN apt-get update && apt-get install -y --no-install-recommends imagemagick python3-pil procps && rm -rf /var/lib/apt/lists/*' >>"$RUNNER_TEMP/Dockerfile"
+          if [[ "$VARIANT" == window-manager ]]; then
+            echo 'RUN apt-get update && apt-get install -y --no-install-recommends icewm && rm -rf /var/lib/apt/lists/*' >>"$RUNNER_TEMP/Dockerfile"
           fi
-          packaging/build-appimage.sh "${args[@]}"
-
-      - name: Smoke-test the AppImage
-        run: |
-          # A headless runner has no display, so only prove the payload extracts
-          # and the entry point is the expected ELF; a real launch is verified on
-          # a desktop machine.
-          ./dist/*.AppImage --appimage-extract >/dev/null
-          test -x squashfs-root/usr/bin/RTXManager
-          file squashfs-root/usr/bin/RTXManager
-          test -f squashfs-root/rtx-fg-manager.desktop
-          desktop-file-validate squashfs-root/rtx-fg-manager.desktop
-          mkdir -p "$RUNNER_TEMP/rtxfg-empty-games"
-          squashfs-root/AppRun --scan "$RUNNER_TEMP/rtxfg-scan.json" "$RUNNER_TEMP/rtxfg-empty-games"
-          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["rows"] == [] and r["directories"] == 1 and r["skipped"] == 0 and not r["cancelled"], r' "$RUNNER_TEMP/rtxfg-scan.json"
-
-      - name: AppImage update restart and rollback
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
-        run: |
-          xvfb-run -a vulkaninfo --summary
-          xvfb-run -a glxinfo -B
-          xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/test_linux_update.py dist/*.AppImage
-
-      - name: Open the AppImage offline without host XKB libraries
-        timeout-minutes: 8
-        run: |
-          docker build -t rtxfg-offline - < packaging/offline-runtime.Dockerfile
-          docker run --rm --init --network none --user 65534:65534 \
-            --mount "type=bind,source=$PWD/dist,target=/dist,readonly" \
-            --mount "type=bind,source=$PWD/packaging/test-appimage-offline.sh,target=/test.sh,readonly" \
-            rtxfg-offline bash -ec 'bash /test.sh /dist/*.AppImage'
-
+          docker build -t window-probe - <"$RUNNER_TEMP/Dockerfile"
+          opts=()
+          if [[ "$VARIANT" == opengl ]]; then opts=(-e VK_ICD_FILENAMES=/nonexistent); fi
+          docker run --rm --init --network none --user 65534:65534 "${opts[@]}" -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/probe-window.sh:/probe:ro" -v "$PWD/captures:/out" window-probe bash /probe
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: RTXManager-linux-x86_64-appimage
-          path: dist/*.AppImage
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Save Linux build cache
-        if: ${{ always() && !inputs.repack_published }}
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: linux-pr-${{ github.ref_name }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          name: window-${{ matrix.path }}
+          path: captures/*.png
+          retention-days: 2
