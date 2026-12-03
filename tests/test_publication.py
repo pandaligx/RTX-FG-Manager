@@ -26,7 +26,7 @@ def current_source_export_files():
         files.update(re.findall(r"'([^']+)'", group))
     files.update(re.findall(r"Add-File '([^']+)'", script))
     trees = re.findall(r"Add-Tree '([^']+)' @\(([^)]*)\)", script)
-    if len(trees) != 18:
+    if len(trees) != 19:
         raise AssertionError('Review the source exporter Add-Tree structure')
     for directory, group in trees:
         extensions = set(re.findall(r"'([^']+)'", group))
@@ -98,6 +98,10 @@ class SourceAllowlistTests(unittest.TestCase):
                          'vendor/gpui_fast_windows/LICENSE',
                          'vendor/gpui_fast_windows/src/fast/layers/composite.rs',
                          'vendor/gpui_fast_windows/src/shaders.hlsl',
+                         'vendor/gpui_fast_wgpu/Cargo.toml', 'vendor/gpui_fast_wgpu/LICENSE',
+                         'vendor/gpui_fast_wgpu/src/wgpu_context.rs',
+                         'vendor/gpui_fast_wgpu/src/fast/wgpu_context.rs',
+                         'vendor/gpui_fast_wgpu/src/shaders.wgsl',
                          'rust/assets/themes/catppuccin.json',
                          'rust/assets/themes/LICENSE-APACHE',
                          'rust/assets/licenses/GPUI-FAST-LICENSE',
