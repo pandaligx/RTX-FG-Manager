@@ -37,6 +37,8 @@ ALLOWED = {
     'packaging/optiscaler-menu-zh-CN/upstream-zh-CN.txt',
     'packaging/optiscaler-menu-zh-CN/verify_menu.cpp',
     'packaging/optiscaler-menu-zh-CN/optiscaler-0.9.97.patch',
+    'packaging/optiscaler-menu-zh-CN/optiscaler-0.9.98.patch',
+    'rust/assets/manager.manifest',
     'recommendations/package.json', 'recommendations/pnpm-lock.yaml', 'recommendations/.gitignore',
     'recommendations/.dockerignore', 'recommendations/Dockerfile', 'recommendations/compose.yaml',
     'recommendations/config.example', 'recommendations/nginx-location.conf', 'recommendations/README.md',
