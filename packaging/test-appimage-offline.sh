@@ -41,12 +41,19 @@ trap 'kill "$launcher" "$server" 2>/dev/null || true; cat startup.log display.lo
 window=
 for ((i=0; i<60; i++)); do
     kill -0 "$launcher"
-    window=$(xwininfo -root -tree | awk '/"RTX-FG-Manager"/ && !id {id=$1} END {print id}')
-    if [[ -n "$window" ]] && xwininfo -id "$window" | grep -Fq 'Map State: IsViewable'; then
-        break
-    fi
+    xwininfo -root -tree >windows.txt
+    while read -r id; do
+        pid=$(xprop -id "$id" _NET_WM_PID 2>/dev/null | awk '{print $NF}') || continue
+        [[ "$pid" =~ ^[0-9]+$ ]] || continue
+        [[ "$(readlink "/proc/$pid/exe")" == */usr/bin/RTXManager ]] || continue
+        if xwininfo -id "$id" | grep -Fq 'Map State: IsViewable'; then
+            window=$id
+            break 2
+        fi
+    done < <(awk '$1 ~ /^0x[[:xdigit:]]+$/ {print $1}' windows.txt)
     sleep 1
 done
+cat windows.txt
 test -n "$window"
 kill -0 "$launcher"
 xwininfo -id "$window" | tee window.txt
@@ -58,5 +65,5 @@ pid=$(xprop -id "$window" _NET_WM_PID | awk '{print $NF}')
 for lib in "${libs[@]}"; do
     grep -F "/usr/lib/$lib" "/proc/$pid/maps" | head -n1
 done
-sleep 2
+sleep 12
 xwininfo -id "$window" | grep -F 'Map State: IsViewable'
