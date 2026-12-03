@@ -13,7 +13,7 @@ fi
 
 # Required for the bundled .desktop + hicolor icon to be found by the desktop
 # environment / desktop-integration tools.
-export XDG_DATA_DIRS="${HERE}/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 # GTK-module/GSettings safety (harmless when absent).
 export GSETTINGS_SCHEMA_DIR="${HERE}/usr/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
