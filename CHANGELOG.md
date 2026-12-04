@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.3.49 — 2026-12-04
+
+- Updated stock Dlssg_for_sm86 and the Delta Force DX12/Vulkan scheme to 0.4.3. The default is DLSS 4X, with up to 6X for DLSS and 4X for XeSS. Super Resolution and Ray Reconstruction start off and can be enabled in presets.
+- MFG Unlocker 1.7.3 fixes XeMFG getting stuck at 2X in some games.
+- OptiScaler 0.10.0 retains the Simplified Chinese menu and adopts the new Wine / Proton defaults.
+
 ## 4.3.48 — 2026-12-03
 
 - RTX Encore 2.5.2 recognizes NVIDIA driver 621.47 for Smooth Motion and fixes Neural Rendering in No Man's Sky when using Vulkan with ReShade 6.8.

@@ -1,11 +1,11 @@
 {
   "schema": 2,
-  "version": "4.3.48",
+  "version": "4.3.49",
   "file": "RTXManager.exe",
-  "sha256": "18602a68d7a54fc4923fa8f28dcd7fd34dc2216eacec34a3f748940e7e6661ad",
-  "bytes": 51973896,
+  "sha256": "69f69d62d52a4909f0914338f723bdaf82477b7359179dfe8b4ef878b331f090",
+  "bytes": 51995576,
   "notes": {
-    "zh-CN": "## 本次更新\n\n- RTX Encore 2.5.2 支持在 NVIDIA 621.47 驱动上识别平滑运动，修复了《无人深空》同时使用 Vulkan 和 ReShade 6.8 时无法启用神经渲染的问题。\n- OptiScaler 0.9.98 保留简体中文菜单。硬件加速 GPU 调度影响 DLSS 帧生成时，菜单会提示原因。关闭神经渲染后，如果显存紧张，补丁可释放显存。上游也修复了部分 RTX 20／30 系显卡在 Proton 游戏中的 DLSS 帧生成。\n- 分享新方案时遇到短暂断线，管理器可以自动重试同一次提交，避免重复发布。\n- 界面升级到 GPUI Kit 0.12.0 和 GPUI Fast 0.1.20。Windows 构建会检查新版框架要求的启动清单。",
-    "en": "## What's new\n\n- RTX Encore 2.5.2 recognizes NVIDIA driver 621.47 for Smooth Motion and fixes Neural Rendering in No Man's Sky when using Vulkan with ReShade 6.8.\n- OptiScaler 0.9.98 keeps the Simplified Chinese menu. It warns when hardware-accelerated GPU scheduling prevents DLSS frame generation and can free VRAM under memory pressure after Neural Rendering is turned off. The upstream release also fixes DLSS frame generation in some RTX 20/30 games under Proton.\n- If the connection drops briefly while you share a new setup, the manager can retry the same submission without creating a duplicate.\n- Updated the interface to GPUI Kit 0.12.0 and GPUI Fast 0.1.20. The Windows build now checks the startup manifest required by the new framework."
+    "zh-CN": "## 本次更新\n\n- Dlssg_for_sm86 原版和三角洲 DX12/Vulkan 方案升级到 0.4.3。默认 DLSS 4X，DLSS 最高 6X，XeSS 最高 4X。超分辨率和光线重建默认关闭，可在预设中调整。\n- MFG Unlocker 升级到 1.7.3，修复部分游戏使用 XeMFG 时倍率停在 2X 的问题。\n- OptiScaler 升级到 0.10.0，保留简体中文菜单，采用新版 Wine / Proton 默认配置。",
+    "en": "## What's new\n\n- Updated stock Dlssg_for_sm86 and the Delta Force DX12/Vulkan scheme to 0.4.3. The default is DLSS 4X, with up to 6X for DLSS and 4X for XeSS. Super Resolution and Ray Reconstruction start off and can be enabled in presets.\n- MFG Unlocker 1.7.3 fixes XeMFG getting stuck at 2X in some games.\n- OptiScaler 0.10.0 retains the Simplified Chinese menu and adopts the new Wine / Proton defaults."
   }
 }
