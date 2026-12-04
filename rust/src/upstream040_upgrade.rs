@@ -410,7 +410,12 @@ pub fn upgrade_locked(
     if new.scheme_id.as_deref() == Some(crate::cloud::DELTA_041_SCHEME) {
         let context = presets::Context {
             scheme: crate::cloud::DELTA_041_SCHEME.into(),
-            profile: upstream040::PROFILE_041.into(),
+            profile: upstream040::profile_for_version(
+                new.upstream_version
+                    .as_deref()
+                    .or(new.payload_version.as_deref()),
+            )
+            .into(),
             delta: crate::delta::is_game(&target.game_exe),
             delta_capable: true,
             delta_six: new

@@ -421,314 +421,314 @@
       "version": "0.2.6"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-version-07a964d7e7fa",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-version-71122da43e04",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 830176,
+          "bytes": 893176,
           "name": "version.dll",
-          "sha256": "12c0c4368062049ef2c6182a98cfed13a6e7f3c06655b25b1fe02815dc077d12"
+          "sha256": "4f0c77856f902fcb704eee4fcd58327244e3a00b4736a515614806d82c631f86"
         }
       ],
-      "id": "dlssg-0.4.2-entry-version-07a964d7e7fa",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-version-71122da43e04",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-winmm-be23ea23600e",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-winmm-c660ce3e368b",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 841032,
+          "bytes": 904552,
           "name": "winmm.dll",
-          "sha256": "e2828163ed2164475284423766c1a584bf3960c2eedfafa57f89a0732407c28b"
+          "sha256": "1a41c5cfd3989e348bf2620f851f1ee17234e68d53ea410939d7b42504d40d6a"
         }
       ],
-      "id": "dlssg-0.4.2-entry-winmm-be23ea23600e",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-winmm-c660ce3e368b",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "winmm.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-dbghelp-23b2244133ab",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-dbghelp-5d1d8dfa6242",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 847728,
+          "bytes": 911280,
           "name": "dbghelp.dll",
-          "sha256": "efc5dcf842fb431ee0dc815ca0f9b28ec1d15ce4d58a9fb5662f2793a70f799b"
+          "sha256": "5433bfcbe1f4e5c58115d3bec842144388e96729cb416f75f25cd46cffec51a9"
         },
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.2-entry-dbghelp-23b2244133ab",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-dbghelp-5d1d8dfa6242",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "dbghelp.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-dinput8-3d79ee835d1a",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-dinput8-f1de9edab2cc",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 829112,
+          "bytes": 892592,
           "name": "dinput8.dll",
-          "sha256": "88fd4144029b00470572d5c8957e234f9755024e1e36a2ef0a524b18443c8e0d"
+          "sha256": "8349d535d3476a3e0d5a314f3532159daa2420948b0a256dbe3b44d0978f3875"
         },
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.2-entry-dinput8-3d79ee835d1a",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-dinput8-f1de9edab2cc",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-dxgi-b4e39daa4e27",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-dxgi-4fab55c3f43e",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 830688,
+          "bytes": 893688,
           "name": "dxgi.dll",
-          "sha256": "ed35e3bb33e759025c3cf640ef490f20dc67a8c9219a22bce741ba98f80f9b3c"
+          "sha256": "c079e4de54347336884e6e67be11ea53f61fbcee53cb146375a81af0e3cac9e3"
         }
       ],
-      "id": "dlssg-0.4.2-entry-dxgi-b4e39daa4e27",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-dxgi-4fab55c3f43e",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-entry-d3d12-0be323c4aa41",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-entry-d3d12-807749472fec",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": false,
       "files": [
         {
-          "bytes": 830688,
+          "bytes": 893688,
           "name": "d3d12.dll",
-          "sha256": "4eb60600d85befe1b468d98891ae95b87bd265afcd9cf2a2017c93f6efb49fad"
+          "sha256": "c677974a8bf10a2e1a98d5ad0bdb8e75064424b24276ee27f3ce4f1492b79a67"
         },
         {
-          "bytes": 10480,
+          "bytes": 2497,
           "name": "dlssg_sm86.ini",
-          "sha256": "f87c375e80f8992d5988f4fd3434b39e7bd09f1650fffc3e64be90c43812c191"
+          "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.2-entry-d3d12-0be323c4aa41",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-entry-d3d12-807749472fec",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "d3d12.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-backend-sm86_backend-4e445fb822e8",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-backend-sm86_backend-9d66a7646e89",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
-          "bytes": 2356416,
+          "bytes": 2809880,
           "name": "dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "4e445fb822e8af37212933fb9b1ace01eb82db0f64896359a7711b3fe5db7349"
+          "sha256": "9d66a7646e89b4948f6f14a977cd73ddcb7c3393ae072da6407906b94dc862b6"
         }
       ],
-      "id": "dlssg-0.4.2-component-backend-sm86_backend-4e445fb822e8",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-backend-sm86_backend-9d66a7646e89",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-kernels-fg_kernels-1ebd50b74ac8",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-kernels-fg_kernels-7e5ed15282bb",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
-          "bytes": 11987504,
+          "bytes": 20179728,
           "name": "dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "1ebd50b74ac8583299fd902208487e7f71b6bfb8d44ccee224cd2372a22c35a7"
+          "sha256": "7e5ed15282bbe7b4199182ad8bc3d27ee66401f8b02929a132622d746eb788fa"
         }
       ],
-      "id": "dlssg-0.4.2-component-kernels-fg_kernels-1ebd50b74ac8",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-kernels-fg_kernels-7e5ed15282bb",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-runtime-nvngx_dlssg-cadee1aa6db3",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
@@ -737,66 +737,66 @@
           "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"
         }
       ],
-      "id": "dlssg-0.4.2-component-runtime-nvngx_dlssg-cadee1aa6db3",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-xefg-xefg_kernels-605f2bc5e7f3",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-xefg-xefg_kernels-5cbcac4f219d",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
-          "bytes": 17447416,
+          "bytes": 24585464,
           "name": "dlssg_sm86/xefg/xefg_kernels.dll",
-          "sha256": "605f2bc5e7f3affe3136fd8b71555cfc1c189240ab3a35913bd7c5b5fecc162d"
+          "sha256": "5cbcac4f219d0599e80cfbf08fb3dbcca299a3946df68f81f352ce4eab5c59ec"
         }
       ],
-      "id": "dlssg-0.4.2-component-xefg-xefg_kernels-605f2bc5e7f3",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-xefg-xefg_kernels-5cbcac4f219d",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-sr-nvngx_dlss-858ccff96360",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-sr-nvngx_dlss-858ccff96360",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
@@ -805,66 +805,66 @@
           "sha256": "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2"
         }
       ],
-      "id": "dlssg-0.4.2-component-sr-nvngx_dlss-858ccff96360",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-sr-nvngx_dlss-858ccff96360",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-component-sr-sr_kernels-b0b82c6e55b1",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-sr-sr_kernels-cc52d5902184",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
-          "bytes": 107514704,
+          "bytes": 24672744,
           "name": "dlssg_sm86/sr/sr_kernels.dll",
-          "sha256": "b0b82c6e55b12cee49ff44257ee7121c45dedd6b2f78f6bacdcec6f724a8886c"
+          "sha256": "cc52d59021845103e430092670fdd47d7adfcf7af70c6694144d5a6a9b888cd4"
         }
       ],
-      "id": "dlssg-0.4.2-component-sr-sr_kernels-b0b82c6e55b1",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-component-sr-sr_kernels-cc52d5902184",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.2-complete-190c404e6796.zip",
-      "archive_prefix": "dlssg-0.4.2-notices-c94738231fdd",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-notices-66773cdb6c4a",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90795780,
+      "bytes": 146136775,
       "component": true,
       "files": [
         {
@@ -873,43 +873,111 @@
           "sha256": "7537220f50c6430d953eda8bff01f0817014e604cb3607f3b62c786d070d8570"
         },
         {
-          "bytes": 10517,
+          "bytes": 11299,
           "name": "dlssg_sm86/THIRD_PARTY_NOTICES.txt",
-          "sha256": "6729e527a07ae224904e824bfdcdda52b6e1e80a0c5d23246d69b3804f241184"
+          "sha256": "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9"
         }
       ],
-      "id": "dlssg-0.4.2-notices-c94738231fdd",
-      "label": "Dlssg_for_sm86 · 0.4.2",
+      "id": "dlssg-0.4.3-notices-66773cdb6c4a",
+      "label": "Dlssg_for_sm86 · 0.4.3",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2",
-        "ja": "Dlssg_for_sm86 · 0.4.2",
-        "ko": "Dlssg_for_sm86 · 0.4.2",
-        "ru": "Dlssg_for_sm86 · 0.4.2",
-        "zh": "Dlssg_for_sm86 · 0.4.2"
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "190c404e679629bb40ca52e296fe52d21c5705e065ab01c37b584bfd2ecee7ab",
-      "upstream_version": "0.4.2",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.2-complete-190c404e6796.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "mfg-unlocker-1.7.2-complete-522358ba8834.zip",
-      "archive_prefix": "mfg-unlocker-1.7.2-universal",
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 146136775,
+      "component": true,
+      "files": [
+        {
+          "bytes": 79669360,
+          "name": "dlssg_sm86/rr/nvngx_dlssd.dll",
+          "sha256": "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf"
+        }
+      ],
+      "id": "dlssg-0.4.3-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "label": "Dlssg_for_sm86 · 0.4.3",
+      "labels": {
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "upstream-0.3.5-310-9",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+      },
+      "version": "0.4.3"
+    },
+    {
+      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
+      "archive_prefix": "dlssg-0.4.3-component-rr-rr_kernels-42ef7cad2637",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 146136775,
+      "component": true,
+      "files": [
+        {
+          "bytes": 7959832,
+          "name": "dlssg_sm86/rr/rr_kernels.dll",
+          "sha256": "42ef7cad2637b5e6955b4d7ac35495bc26be7e8a3e69e0422d21b19a92d6aec8"
+        }
+      ],
+      "id": "dlssg-0.4.3-component-rr-rr_kernels-42ef7cad2637",
+      "label": "Dlssg_for_sm86 · 0.4.3",
+      "labels": {
+        "en": "Dlssg_for_sm86 · 0.4.3",
+        "ja": "Dlssg_for_sm86 · 0.4.3",
+        "ko": "Dlssg_for_sm86 · 0.4.3",
+        "ru": "Dlssg_for_sm86 · 0.4.3",
+        "zh": "Dlssg_for_sm86 · 0.4.3"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "upstream-0.3.5-310-9",
+      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
+      "upstream_version": "0.4.3",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+      },
+      "version": "0.4.3"
+    },
+    {
+      "archive": "mfg-unlocker-1.7.3-complete-a10dce994a83.zip",
+      "archive_prefix": "mfg-unlocker-1.7.3-universal-2047341bb613",
       "backends": [
         "rtx40mfg"
       ],
-      "bytes": 12974973,
+      "bytes": 13006244,
       "component": false,
       "files": [
         {
-          "bytes": 15936712,
+          "bytes": 16035840,
           "name": "version.dll",
-          "sha256": "e0fd9fa55d08b2dc62a3ea95f5149dd4d57fbac3e00eb9293e8b83c9fbf16f34"
+          "sha256": "9a35c903c0e06638a36e90aff236f3d9f025033f6b35ef168b610d471a78c795"
         },
         {
           "bytes": 28620960,
@@ -922,29 +990,29 @@
           "sha256": "e9fdd691bc81bca1cf7972c69affaefef210cccef5e49fc81ebdba2c67c06a31"
         },
         {
-          "bytes": 37522,
+          "bytes": 37531,
           "name": "MFG-Unlocker-NOTICES.txt",
-          "sha256": "dc33dc3739916129d79335d3a7434c783b4638e4e1a91254c4ad436b9db1326d"
+          "sha256": "604f3740d8bbc80eece5004630237c500a01c77175e77908ceb3dc8c7531698d"
         }
       ],
-      "id": "mfg-unlocker-1.7.2-universal",
-      "label": "MFG Unlocker · 1.7.2",
+      "id": "mfg-unlocker-1.7.3-universal-2047341bb613",
+      "label": "MFG Unlocker · 1.7.3",
       "labels": {
-        "en": "MFG Unlocker · 1.7.2",
-        "ja": "MFG Unlocker · 1.7.2",
-        "ko": "MFG Unlocker · 1.7.2",
-        "ru": "MFG Unlocker · 1.7.2",
-        "zh": "MFG Unlocker · 1.7.2"
+        "en": "MFG Unlocker · 1.7.3",
+        "ja": "MFG Unlocker · 1.7.3",
+        "ko": "MFG Unlocker · 1.7.3",
+        "ru": "MFG Unlocker · 1.7.3",
+        "zh": "MFG Unlocker · 1.7.3"
       },
       "proxy": "version.dll",
       "scheme_id": "rtx40mfg-1.3.3-hf2",
-      "sha256": "522358ba88344a0b65ce6e060ef822ad40f489776e5d86252ef3acbc566164c0",
-      "upstream_version": "1.7.2",
+      "sha256": "a10dce994a83c3f47fbbed6f61c913136587ccfff3c4f9fc68344ca4e48869d7",
+      "upstream_version": "1.7.3",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlocker-1.7.2-complete-522358ba8834.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlocker-1.7.2-complete-522358ba8834.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlocker-1.7.3-complete-a10dce994a83.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlocker-1.7.3-complete-a10dce994a83.zip"
       },
-      "version": "1.7.2"
+      "version": "1.7.3"
     },
     {
       "archive": "rtx-encore-2.5.2-complete-3369f5d460c4.zip",
@@ -1599,314 +1667,314 @@
       "version": "0.0.20"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-version-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-version-c858f1e7aae6",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         },
         {
-          "bytes": 5737640,
+          "bytes": 5802728,
           "name": "version.dll",
-          "sha256": "2e13a11d05f5b9e1979181226750e1b0927907644fc040a1902da3e81f306cd0"
+          "sha256": "a934055cc70200168e7436b3ef2e1a6372a5f3a80fe8c204b4b7da5b865b9f09"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-version-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-version-c858f1e7aae6",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-winmm-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-winmm-f67f58f1b847",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         },
         {
-          "bytes": 5749008,
+          "bytes": 5814096,
           "name": "winmm.dll",
-          "sha256": "fef428864c99da454355e48f4f066314ce83e383450a75069cdaabd17d4b6240"
+          "sha256": "61d0f8de65b69622357992b0465ad90cda02185356ae6f56b3aa8760ed759f15"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-winmm-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-winmm-f67f58f1b847",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "winmm.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dbghelp-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dbghelp-22b166592aa5",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 5755704,
+          "bytes": 5821336,
           "name": "dbghelp.dll",
-          "sha256": "e740cfc64bc97e4fc3230c8d6562a55b2acbeeb49d99520e0fec463b6e35e47d"
+          "sha256": "cdd75c281617ed5d216e4cd09362f040b3e4a21bb865940b954eef1f4857ce2d"
         },
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dbghelp-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dbghelp-22b166592aa5",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "dbghelp.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dinput8-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dinput8-f61160dcadd9",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 5736576,
+          "bytes": 5802144,
           "name": "dinput8.dll",
-          "sha256": "aa53e6f108d134585ac462375e33044a77aba663325ce935fc6321c8b7dc3a73"
+          "sha256": "6a1e728290b67cede544014035167f34b78f52984ef0cae620f68d6c14152647"
         },
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dinput8-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dinput8-f61160dcadd9",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dxgi-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dxgi-ce72bef5c177",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         },
         {
-          "bytes": 5738152,
+          "bytes": 5803240,
           "name": "dxgi.dll",
-          "sha256": "bf4ff346fb1a25dfd611a914f38b39f2994fe3e7b8bd0c64c52cbe32ba6c2313"
+          "sha256": "73c84c4de078d48e03e7d8430ac427a98f9e177458d9c9bebb26ca15638db6a3"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dxgi-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-dxgi-ce72bef5c177",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-d3d12-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-entry-d3d12-9374b8e8584b",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": false,
       "files": [
         {
-          "bytes": 5738152,
+          "bytes": 5803240,
           "name": "d3d12.dll",
-          "sha256": "c4b8f8f3f690707828df4d85be6dc260b1b62542ab18d5195bf0ed9dcd576386"
+          "sha256": "9479184d8ef32461f7c4682e1bf5dfdc12075011855984fb270c0902add59de7"
         },
         {
-          "bytes": 10883,
+          "bytes": 2576,
           "name": "dlssg_sm86.ini",
-          "sha256": "bf4b0844a4752aa339c234913a921ff80c5fb28657309eb3f8d4e0647bff4fc9"
+          "sha256": "25ad1063a251c72929784d37242c188fa72bd2e7eeb0d348c63164261b7326ef"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-d3d12-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-entry-d3d12-9374b8e8584b",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "d3d12.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-backend-sm86_backend-7d197846fdc1-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-backend-sm86_backend-9d66a7646e89",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
-          "bytes": 2356416,
+          "bytes": 2809880,
           "name": "dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "4e445fb822e8af37212933fb9b1ace01eb82db0f64896359a7711b3fe5db7349"
+          "sha256": "9d66a7646e89b4948f6f14a977cd73ddcb7c3393ae072da6407906b94dc862b6"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-backend-sm86_backend-7d197846fdc1-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-backend-sm86_backend-9d66a7646e89",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-kernels-fg_kernels-17a73896d03e-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-kernels-fg_kernels-7e5ed15282bb",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
-          "bytes": 11987504,
+          "bytes": 20179728,
           "name": "dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "1ebd50b74ac8583299fd902208487e7f71b6bfb8d44ccee224cd2372a22c35a7"
+          "sha256": "7e5ed15282bbe7b4199182ad8bc3d27ee66401f8b02929a132622d746eb788fa"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-kernels-fg_kernels-17a73896d03e-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-kernels-fg_kernels-7e5ed15282bb",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-runtime-nvngx_dlssg-18c596ffc0da-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-runtime-nvngx_dlssg-cadee1aa6db3",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
@@ -1915,66 +1983,66 @@
           "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-runtime-nvngx_dlssg-18c596ffc0da-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-xefg-xefg_kernels-55ce3841ceda-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-xefg-xefg_kernels-5cbcac4f219d",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
-          "bytes": 17447416,
+          "bytes": 24585464,
           "name": "dlssg_sm86/xefg/xefg_kernels.dll",
-          "sha256": "605f2bc5e7f3affe3136fd8b71555cfc1c189240ab3a35913bd7c5b5fecc162d"
+          "sha256": "5cbcac4f219d0599e80cfbf08fb3dbcca299a3946df68f81f352ce4eab5c59ec"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-xefg-xefg_kernels-55ce3841ceda-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-xefg-xefg_kernels-5cbcac4f219d",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-sr-nvngx_dlss-79af3944d8b4-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-sr-nvngx_dlss-858ccff96360",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
@@ -1983,66 +2051,66 @@
           "sha256": "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-sr-nvngx_dlss-79af3944d8b4-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-sr-nvngx_dlss-858ccff96360",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-sr-sr_kernels-48ad972f0c93-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-sr-sr_kernels-cc52d5902184",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
-          "bytes": 107514704,
+          "bytes": 24672744,
           "name": "dlssg_sm86/sr/sr_kernels.dll",
-          "sha256": "b0b82c6e55b12cee49ff44257ee7121c45dedd6b2f78f6bacdcec6f724a8886c"
+          "sha256": "cc52d59021845103e430092670fdd47d7adfcf7af70c6694144d5a6a9b888cd4"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-component-sr-sr_kernels-48ad972f0c93-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-sr-sr_kernels-cc52d5902184",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
     },
     {
-      "archive": "rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-      "archive_prefix": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-notices-1057b99a4210-r3",
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-notices-2cc7ced4a237",
       "backends": [
         "upstream040"
       ],
-      "bytes": 103072631,
+      "bytes": 158415184,
       "component": true,
       "files": [
         {
@@ -2051,29 +2119,97 @@
           "sha256": "7537220f50c6430d953eda8bff01f0817014e604cb3607f3b62c786d070d8570"
         },
         {
-          "bytes": 59514,
+          "bytes": 59968,
           "name": "dlssg_sm86/THIRD_PARTY_NOTICES.txt",
-          "sha256": "908f1bc3a6fe9a85b44e86bdc649e242b06e9ce85d81b88bb014191070d34c48"
+          "sha256": "537a096f7bcc94b95de3796f9e864c59423ecb81d52fe0d776e48a155ecaf269"
         }
       ],
-      "id": "rtxfg-0.4.2-dx12-vulkan-dlssg-0.4.2-notices-1057b99a4210-r3",
-      "label": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-notices-2cc7ced4a237",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 R3 · Delta Force support · DX12/Vulkan",
-        "ja": "Dlssg_for_sm86 · 0.4.2 R3 · デルタフォース対応 · DX12/Vulkan",
-        "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
-        "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
-        "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
       },
       "proxy": "version.dll",
       "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
-      "sha256": "1663111a8681b1f143a0788d26e2658595efd66116433bd8d5bc11b61870dcbc",
-      "upstream_version": "0.4.2+rtxfg.3",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.2-dx12-vulkan-r3-complete-1663111a8681.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.3"
+    },
+    {
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 158415184,
+      "component": true,
+      "files": [
+        {
+          "bytes": 79669360,
+          "name": "dlssg_sm86/rr/nvngx_dlssd.dll",
+          "sha256": "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf"
+        }
+      ],
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "labels": {
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
+      },
+      "version": "0.4.3"
+    },
+    {
+      "archive": "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+      "archive_prefix": "rtxfg-0.4.3-dx12-vulkan-r1-component-rr-rr_kernels-42ef7cad2637",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 158415184,
+      "component": true,
+      "files": [
+        {
+          "bytes": 7959832,
+          "name": "dlssg_sm86/rr/rr_kernels.dll",
+          "sha256": "42ef7cad2637b5e6955b4d7ac35495bc26be7e8a3e69e0422d21b19a92d6aec8"
+        }
+      ],
+      "id": "rtxfg-0.4.3-dx12-vulkan-r1-component-rr-rr_kernels-42ef7cad2637",
+      "label": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
+      "labels": {
+        "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+        "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+        "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+        "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+        "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "rtxfg-0.4.1-dx12-vulkan",
+      "sha256": "4e1f085339326bb0c58cee3beea711213c22b32b5c5d1b2aa5d539332d97fc5c",
+      "upstream_version": "0.4.3+rtxfg.1",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
+      },
+      "version": "0.4.3"
     },
     {
       "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
@@ -2553,23 +2689,23 @@
       "version": "0.4.2"
     },
     {
-      "archive": "optiscaler-nr-0.9.98-base-1175528dbdc7.zip",
+      "archive": "optiscaler-nr-0.10.0-base-5f3016a8998d.zip",
       "archive_prefix": "",
       "backends": [
         "optiscaler_nr"
       ],
-      "bytes": 175547824,
+      "bytes": 175551372,
       "component": false,
       "files": [
         {
-          "bytes": 27841040,
+          "bytes": 27845720,
           "name": "dxgi.dll",
-          "sha256": "00bd34e721816e2f9ac33a459d5a620601a7f448a1eb715ced409f6842b6fbeb"
+          "sha256": "1333e83de72258da8787299975aafe7a2a99ac1840de960ca0924ebff6ee1bb8"
         },
         {
-          "bytes": 79950,
+          "bytes": 80470,
           "name": "OptiScaler.ini",
-          "sha256": "e58a5ac75ab3edb1a9366ab4ede3ca6725e0450ca5eae83007094599ff337285"
+          "sha256": "df67fef6a6a07ce0a509ef42a6ed6fed9743fc045b6afa3a69d22930b3f9aee2"
         },
         {
           "bytes": 40085776,
@@ -2599,7 +2735,7 @@
         {
           "bytes": 830176,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86.dll",
-          "sha256": "4a6d903d631cd0e651dcbc337151e4e586f7dc2a05c9eef5d33abd4f97bb2104"
+          "sha256": "0a2ec83ca6e99551cc061331c988a6072c857a0339d41f390bc10575069989a6"
         },
         {
           "bytes": 10593,
@@ -2609,12 +2745,12 @@
         {
           "bytes": 2356416,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "90afcb2e894d5f13dcf906354b796929dbaa5694a6649cf645b797085673abf9"
+          "sha256": "51c9a4087e807fa409e7473db4a5f7365f084225773994dd4a43e2a90fe6a414"
         },
         {
           "bytes": 11987504,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "9fa1d455c4c25b99594c9b5ff4163199b0200194ce45123506ed93eb3a5eaf78"
+          "sha256": "9dcd67453c28b072be3925c9d86cca09216ab8fb0c457f5471de807130249e69"
         },
         {
           "bytes": 7506544,
@@ -2649,7 +2785,7 @@
         {
           "bytes": 71896,
           "name": "OptiScaler/nvfp4/hybrid/candidate/split-half/params_builder.dll",
-          "sha256": "dada8eaf84d8e98ea5d139486640367052640cd1bcd6758fea925a4cd45c137a"
+          "sha256": "920cb0bd9639447726d833a70a76b3ecba9a5acc65cf2317783a353583c9c71a"
         },
         {
           "bytes": 591,
@@ -2694,7 +2830,7 @@
         {
           "bytes": 71384,
           "name": "OptiScaler/nvfp4/hybrid/expansion/params_builder.dll",
-          "sha256": "6377f55267d17864636ac5bc587f2ec6d32edf42395e3048138d76ef0a0e2eb0"
+          "sha256": "2c0bdd4b00048e6f51b62f85aadc62564e0a6abc2ce3c66fb6d006cb2327e815"
         },
         {
           "bytes": 82712,
@@ -2719,7 +2855,7 @@
         {
           "bytes": 111608,
           "name": "OptiScaler/nvsmooth30.dll",
-          "sha256": "1d433aec6a21a4e8bcbf7d6dd93498100fba7556d1f6806b50122379be7cce00"
+          "sha256": "a6c5d7afff203c0d7284bee6e07a9fb0c465040dfe0aaa9a51decb5c57628cca"
         },
         {
           "bytes": 236969,
@@ -2727,27 +2863,27 @@
           "sha256": "9408cd3b993dde6d9e10491478396f97c9059a2e8258e12ed033719f9cdec43c"
         }
       ],
-      "id": "optiscaler-nr-0.9.98-1175528dbdc7",
-      "label": "OptiScaler-NR-PreSR-MFG · 0.9.98",
+      "id": "optiscaler-nr-0.10.0-5f3016a8998d",
+      "label": "OptiScaler-NR-PreSR-MFG · 0.10.0",
       "labels": {
-        "en": "OptiScaler-NR-PreSR-MFG · 0.9.98",
-        "ja": "OptiScaler-NR-PreSR-MFG · 0.9.98",
-        "ko": "OptiScaler-NR-PreSR-MFG · 0.9.98",
-        "ru": "OptiScaler-NR-PreSR-MFG · 0.9.98",
-        "zh": "OptiScaler-NR-PreSR-MFG · 0.9.98"
+        "en": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.0"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "optiscaler-nr-presr-mfg",
-      "sha256": "1175528dbdc789faf0a1007c09da64cac67c1da0edf6ce8099e0dd141dc00518",
-      "upstream_version": "0.9.98",
+      "sha256": "5f3016a8998dadfe65414eacd749291a85ec786e712cac72601aaa16def2b096",
+      "upstream_version": "0.10.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.9.98-base-1175528dbdc7.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.9.98-base-1175528dbdc7.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.0-base-5f3016a8998d.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.0-base-5f3016a8998d.zip"
       },
-      "version": "0.9.98"
+      "version": "0.10.0"
     }
   ],
-  "revision": "bundles-30891a4cd59d35819698",
+  "revision": "bundles-62ea2115578edf64657a",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {
@@ -3011,7 +3147,7 @@
       ],
       "ini_policy": "upstream040",
       "max_selected_proxies": 1,
-      "parameter_profile": "upstream041"
+      "parameter_profile": "upstream043"
     },
     "upstream-0.3.5-310-9": {
       "capabilities": [],
@@ -3022,7 +3158,7 @@
       ],
       "ini_policy": "upstream040",
       "max_selected_proxies": 1,
-      "parameter_profile": "upstream041"
+      "parameter_profile": "upstream043"
     }
   },
   "sources": {

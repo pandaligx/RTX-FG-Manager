@@ -113,8 +113,8 @@ export function recipe(input) {
   need(input.platform===undefined || ['unknown','steam','epic','ea','gog','ubisoft','xbox','battlenet','wegame','hoyo','cube','sonkwo','standalone'].includes(input.platform),'invalid_platform');
   const runtimes=input.runtimes===undefined?undefined:runtimeSnapshot(input.runtimes);
   if (hasYanyunKit(runtimes)) {
-    const supported = (input.scheme==='upstream-0.3.5-310-9' && input.patchVersion==='0.4.2')
-      || (input.scheme==='rtxfg-0.4.1-dx12-vulkan' && input.patchVersion==='0.4.2+rtxfg.3');
+    const supported = (input.scheme==='upstream-0.3.5-310-9' && ['0.4.2','0.4.3'].includes(input.patchVersion))
+      || (input.scheme==='rtxfg-0.4.1-dx12-vulkan' && ['0.4.2+rtxfg.3','0.4.3+rtxfg.1'].includes(input.patchVersion));
     need(supported && input.entries.length===1 && input.entries[0]==='version.dll' && input.neuralRuntime==='none',
       'unsupported_runtime_for_scheme');
   }

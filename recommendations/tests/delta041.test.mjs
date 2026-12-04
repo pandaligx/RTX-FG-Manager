@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {recipe} from '../src/contracts.mjs';
-import {presetMetadata} from '../src/presets.mjs';
+import {presetMetadata, presetSnapshot} from '../src/presets.mjs';
 
 test('custom Delta 041 is separate from legacy and accepts only public parameters',()=>{
   const c={schema:1,game:{id:'steam:2507950',name:'Delta Force'},title:'4X',notes:'',
@@ -26,4 +26,16 @@ test('custom Delta 041 is separate from legacy and accepts only public parameter
   assert.throws(()=>recipe(excessive));
   assert.equal(presetMetadata()['rtxfg-0.3.5-dx12-vulkan'].profile,'upstream035');
   assert.equal(presetMetadata()['upstream-0.3.5-310-9'].from_041.profile,'upstream041');
+});
+
+test('0.4.3 ray reconstruction is shared only with compatible scheme revisions',()=>{
+  const snap={schema:1,profile:'upstream043',values:{rr_mode:'Mixed'},defaults:{rr_mode:'Off'}};
+  for(const scheme of ['upstream-0.3.5-310-9','rtxfg-0.4.1-dx12-vulkan']){
+    assert.deepEqual(presetSnapshot(snap,scheme,'0.4.3'),snap);
+    assert.throws(()=>presetSnapshot(snap,scheme,'0.4.2+rtxfg.3'));
+    const excessive={...snap,values:{fg_engine:'XeSS',max_generated_frames:'5'},
+      defaults:{fg_engine:'DLSS',max_generated_frames:'3'}};
+    assert.throws(()=>presetSnapshot(excessive,scheme,'0.4.3'));
+  }
+  assert.throws(()=>presetSnapshot(snap,'rtxfg-0.3.5-dx12-vulkan','0.4.3'));
 });

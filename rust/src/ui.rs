@@ -2261,7 +2261,7 @@ impl Manager {
                     .choices
                     .iter()
                     .filter(|(v, _)| {
-                        if context.profile == rtx_fg_manager::upstream040::PROFILE_041
+                        if rtx_fg_manager::upstream040::is_modern(&context.profile)
                             && param.key == "max_generated_frames"
                             && options.get("fg_engine").is_some_and(|s| s == "XeSS")
                         {
@@ -2305,7 +2305,7 @@ impl Manager {
                         )
                     })
                     .when(
-                        context.profile == rtx_fg_manager::upstream040::PROFILE_041
+                        rtx_fg_manager::upstream040::is_modern(&context.profile)
                             && (param.key != "fg_engine" || value == "XeSS"),
                         |d| {
                             d.when_some(rtx_fg_manager::upstream040::help(param.key), |d, help| {
@@ -3874,6 +3874,23 @@ impl Manager {
             sections.insert(2, (self.t("动态多帧与优化"), self.t("动态多帧默认关闭，仅兼容的DX12路径支持；目标帧率0跟随游戏。四项优化按作者默认开启，可能影响画质或兼容性，出问题可逐项关闭。日志是开关，不是0—3级别。")));
             sections.insert(3, (self.t("保留作者配置"), self.t("RenderScale保持游戏控制；BlackwellScatter/BlackwellBlend默认关闭，作者记录过GPU挂起，不在此提供开关。其余高级设置和快捷键原样保留。Ctrl+F2—F6请求2X—6X，Ctrl+F11跟随游戏，Ctrl+F12恢复启动INI。")));
             sections.insert(1, (self.t("Vulkan 支持范围"), self.t("sm86-7发布说明新增Vulkan（含RTX Remix示例），不等于所有Vulkan游戏可用。作者仅有RTX3070，RTX20支持尚待实测。此方案独立于Smooth Motion和三角洲专项，只提供version.dll。")));
+        } else if profile == rtx_fg_manager::upstream040::PROFILE_043 {
+            sections = vec![
+                (
+                    self.t("当前方案"),
+                    self.c
+                        .cloud_label(self.c.catalog.selected(&self.c.cloud_scheme()))
+                        .into(),
+                ),
+                (
+                    self.t("帧生成"),
+                    self.t("默认 DLSS 4X。DLSS 最高 6X，XeSS 最高 4X。"),
+                ),
+                (
+                    self.t("光线重建模式"),
+                    self.t("RTX 20 / 30 需要 R580 或更新驱动。超分和光线重建默认关闭。"),
+                ),
+            ];
         } else if profile == rtx_fg_manager::upstream040::PROFILE_041 {
             sections = vec![
                 (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),

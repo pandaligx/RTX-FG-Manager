@@ -25,8 +25,10 @@ pub const PROFILES: &[(&str, &str)] = &[
     (MFG_161_COMPAT, rtxmfg::PROFILE),
     ("upstream-0.3.5-310-9", crate::upstream040::PROFILE),
     ("upstream-0.3.5-310-9", crate::upstream040::PROFILE_041),
+    ("upstream-0.3.5-310-9", crate::upstream040::PROFILE_043),
     ("rtxfg-0.3.5-dx12-vulkan", "upstream035"),
     (cloud::DELTA_041_SCHEME, crate::upstream040::PROFILE_041),
+    (cloud::DELTA_041_SCHEME, crate::upstream040::PROFILE_043),
     ("pipotoufik-mfg-vulkan-sm86-7", presets::MFG_VULKAN),
     (
         crate::upstream040::PIPO_SCHEME,
@@ -186,6 +188,7 @@ pub fn execute_with_options(
         .scheme_policies
         .get(&recipe.scheme)
         .context("未知方案")?;
+    let policy = &presets::policy_for_version(policy, Some(&version));
     for target in &targets {
         core::assert_target_stopped(target)?;
         if let Some(settings) = settings {
@@ -551,7 +554,12 @@ pub fn shareable(profile: &str, key: &str) -> bool {
         && presets::parameters(profile).iter().any(|p| p.key == key)
         && !matches!(
             key,
-            "rtx_opti_ui" | "rtx_diagnostic_logging" | "overlay" | "debug" | "logging"
+            "rtx_opti_ui"
+                | "rtx_diagnostic_logging"
+                | "overlay"
+                | "debug"
+                | "debug_hud"
+                | "logging"
         )
 }
 
@@ -599,20 +607,23 @@ impl Snapshot {
             result.validate(scheme, to)?;
             return Ok(result);
         }
-        if self.profile == crate::upstream040::PROFILE
-            && crate::upstream040::profile_for_version(Some(to)) == crate::upstream040::PROFILE_041
+        let target_profile = crate::upstream040::profile_for_version(Some(to));
+        if crate::upstream040::is_profile(&self.profile)
+            && crate::upstream040::is_modern(target_profile)
+            && self.profile != target_profile
+            && semver::Version::parse(to)? >= semver::Version::parse(from)?
         {
             let convert = |values: &Values| -> Result<Values> {
-                let source = crate::upstream040::configure(b"", values)?;
+                let source = presets::configure(b"", &self.profile, values)?;
                 let migrated =
                     crate::upstream040::migrate_versions(&source, Some(from), Some(to), None)?;
-                let mut out = crate::upstream040::read_041(&migrated)?;
+                let mut out = crate::upstream040::read_modern(&migrated, target_profile)?;
                 out.retain(|key, _| values.contains_key(key));
                 Ok(out)
             };
             let result = Self {
                 schema: self.schema,
-                profile: crate::upstream040::PROFILE_041.into(),
+                profile: target_profile.into(),
                 values: convert(&self.values)?,
                 defaults: convert(&self.defaults)?,
             };
@@ -857,7 +868,9 @@ pub fn contracts() -> Value {
             fields.insert(p.key.into(), rule);
         }
         let contract = json!({"profile":profile,"fields":fields});
-        if scheme == "upstream-0.3.5-310-9" && profile == crate::upstream040::PROFILE_041 {
+        if profile == crate::upstream040::PROFILE_043 {
+            result.get_mut(scheme).expect("legacy contract comes first")["from_043"] = contract;
+        } else if scheme == "upstream-0.3.5-310-9" && profile == crate::upstream040::PROFILE_041 {
             result.get_mut(scheme).expect("legacy contract comes first")["from_041"] = contract;
         } else {
             result.insert(scheme.into(), contract);

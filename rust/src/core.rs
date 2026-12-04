@@ -449,9 +449,9 @@ pub fn backend_matches_profile(backend: &str, profile: &str) -> bool {
     match profile {
         crate::anr::PROFILE => backend == crate::anr::BACKEND,
         crate::optiscaler_nr::PROFILE => backend == crate::optiscaler_nr::BACKEND,
-        crate::upstream040::PROFILE | crate::upstream040::PROFILE_041 => {
-            backend == crate::upstream040::BACKEND
-        }
+        crate::upstream040::PROFILE
+        | crate::upstream040::PROFILE_041
+        | crate::upstream040::PROFILE_043 => backend == crate::upstream040::BACKEND,
         crate::encore::PROFILE => backend == crate::encore::BACKEND,
         crate::transfusion::PROFILE => backend == crate::transfusion::BACKEND,
         crate::rtxmfg::PROFILE => backend == crate::rtxmfg::BACKEND,
@@ -478,7 +478,7 @@ pub fn deployment_names(backend: &str, proxies: &[String]) -> Result<Vec<String>
     deployment_names_for_version(backend, proxies, None)
 }
 
-fn deployment_names_for_version(
+pub(crate) fn deployment_names_for_version(
     backend: &str,
     proxies: &[String],
     version: Option<&str>,
@@ -525,7 +525,7 @@ fn deployment_names_for_version(
         );
         names.push(INI.into());
         names.extend(
-            crate::upstream040::COMPONENTS
+            crate::upstream040::components(version)
                 .iter()
                 .map(|s| (*s).to_owned()),
         );

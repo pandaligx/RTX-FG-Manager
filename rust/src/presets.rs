@@ -17,11 +17,11 @@ impl Context {
             scheme: scheme.into(),
             profile: policy.parameter_profile.clone(),
             delta_capable: policy.capabilities.contains(crate::delta::CAPABILITY),
-            delta_six: policy.parameter_profile == crate::upstream040::PROFILE_041
+            delta_six: crate::upstream040::is_modern(&policy.parameter_profile)
                 && policy.capabilities.contains(crate::delta::SIX_X_CAPABILITY),
             delta: matches!(
                 policy.parameter_profile.as_str(),
-                "upstream035" | crate::upstream040::PROFILE_041
+                "upstream035" | crate::upstream040::PROFILE_041 | crate::upstream040::PROFILE_043
             ) && policy.capabilities.contains(crate::delta::CAPABILITY)
                 && crate::delta::is_game(exe),
         }
@@ -116,7 +116,7 @@ impl Context {
                 "Compatibility",
                 "DeltaForcePrivateStreamline",
                 if matches!(n.as_str(), "2" | "3")
-                    || (self.delta && self.profile == crate::upstream040::PROFILE_041)
+                    || (self.delta && crate::upstream040::is_modern(&self.profile))
                 {
                     "1"
                 } else {
@@ -169,7 +169,7 @@ pub const MFG_VULKAN: &str = "mfg_vulkan_sm86_7";
 /// Normalize dependent settings without discarding an inactive target FPS.
 /// The INI cap counts generated frames; ForceMultiplier includes the real frame.
 pub fn normalize(profile: &str, values: &mut Values) -> bool {
-    if profile == crate::upstream040::PROFILE_041 {
+    if crate::upstream040::is_modern(profile) {
         if values.get("fg_engine").is_some_and(|v| v == "XeSS")
             && values
                 .get("max_generated_frames")
@@ -200,11 +200,11 @@ pub fn normalize(profile: &str, values: &mut Values) -> bool {
     false
 }
 pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
-    if profile == crate::upstream040::PROFILE_041 {
+    if crate::upstream040::is_modern(profile) {
         let xess = values.get("fg_engine").is_some_and(|v| v == "XeSS");
         return match key {
-            "optimized" | "preset" => !xess,
-            "xess_flow" | "xess_hudless" => xess,
+            "optimized" | "preset" | "dlssg_mode" => !xess,
+            "xess_flow" | "xess_hudless" | "xefg_mode" => xess,
             _ => true,
         };
     }
@@ -270,6 +270,9 @@ pub fn parameters(profile: &str) -> Vec<Parameter> {
     }
     if profile == crate::anr::PROFILE {
         return crate::anr::parameters();
+    }
+    if profile == crate::upstream040::PROFILE_043 {
+        return crate::upstream040::parameters_043();
     }
     if profile == crate::upstream040::PROFILE_041 {
         return crate::upstream040::parameters_041();
@@ -404,6 +407,7 @@ pub fn validate(profile: &str, values: &Values) -> Result<()> {
                 | crate::anr::PROFILE
                 | crate::upstream040::PROFILE
                 | crate::upstream040::PROFILE_041
+                | crate::upstream040::PROFILE_043
                 | "upstream031"
                 | "native026"
                 | "initial"
@@ -424,7 +428,7 @@ pub fn validate(profile: &str, values: &Values) -> Result<()> {
             "Invalid preset parameter: {key}"
         );
     }
-    if profile == crate::upstream040::PROFILE_041 {
+    if crate::upstream040::is_modern(profile) {
         crate::upstream040::validate_041(values)?;
     }
     if profile == MFG_VULKAN {
@@ -482,8 +486,8 @@ pub fn configure(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>
     if profile == crate::anr::PROFILE {
         return crate::anr::configure(bytes, values);
     }
-    if profile == crate::upstream040::PROFILE_041 {
-        return crate::upstream040::configure_041(bytes, values);
+    if crate::upstream040::is_modern(profile) {
+        return crate::upstream040::configure_modern(bytes, profile, values);
     }
     if profile == crate::upstream040::PROFILE {
         return crate::upstream040::configure(bytes, values);
@@ -695,8 +699,8 @@ pub fn read_values(bytes: &[u8], profile: &str) -> Result<Values> {
     if profile == crate::anr::PROFILE {
         return crate::anr::read(bytes);
     }
-    if profile == crate::upstream040::PROFILE_041 {
-        return crate::upstream040::read_041(bytes);
+    if crate::upstream040::is_modern(profile) {
+        return crate::upstream040::read_modern(bytes, profile);
     }
     if profile == crate::encore::PROFILE {
         return crate::encore::read(bytes);

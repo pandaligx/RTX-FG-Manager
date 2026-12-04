@@ -27,7 +27,12 @@ fn needs_driver_profile(scheme: Option<&str>, version: Option<&str>) -> bool {
     scheme == Some(cloud::DELTA_041_SCHEME)
         && matches!(
             version,
-            Some("0.4.2" | crate::delta::SIX_X_VERSION | crate::delta::MILES_R3)
+            Some(
+                "0.4.2"
+                    | crate::delta::SIX_X_VERSION
+                    | crate::delta::MILES_R3
+                    | crate::delta::DELTA_043
+            )
         )
 }
 

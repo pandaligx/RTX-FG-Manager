@@ -345,6 +345,7 @@ fn uses_explicit_edits(profile: &str) -> bool {
             | rtx_fg_manager::rtxmfg::PROFILE
             | rtx_fg_manager::upstream040::PROFILE
             | rtx_fg_manager::upstream040::PROFILE_041
+            | rtx_fg_manager::upstream040::PROFILE_043
     )
 }
 
@@ -357,9 +358,9 @@ fn read_json_preset_values(
         rtx_fg_manager::anr::PROFILE => rtx_fg_manager::anr::CONFIG,
         rtx_fg_manager::encore::PROFILE => rtx_fg_manager::encore::CONFIG,
         rtx_fg_manager::rtxmfg::PROFILE => rtx_fg_manager::rtxmfg::CONFIG,
-        rtx_fg_manager::upstream040::PROFILE | rtx_fg_manager::upstream040::PROFILE_041 => {
-            core::INI
-        }
+        rtx_fg_manager::upstream040::PROFILE
+        | rtx_fg_manager::upstream040::PROFILE_041
+        | rtx_fg_manager::upstream040::PROFILE_043 => core::INI,
         _ => anyhow::bail!("不支持的配置协议"),
     };
     let path = core::no_links(&target.directory.join(config))?;
@@ -1425,7 +1426,7 @@ impl Controller {
                 dirty_keys.extend(values.keys().cloned());
             } else {
                 dirty_keys.extend(edits.keys().cloned());
-                if profile == rtx_fg_manager::upstream040::PROFILE_041
+                if rtx_fg_manager::upstream040::is_modern(&profile)
                     && edits.contains_key("fg_engine")
                 {
                     dirty_keys.insert("max_generated_frames".into());
@@ -7125,7 +7126,7 @@ mod tests {
         c.tick_close();
     }
     #[test]
-    fn uninstalled_041_uses_new_defaults_without_deleting_preferences() {
+    fn uninstalled_dlssg_uses_current_defaults_without_deleting_preferences() {
         let (_dir, mut c) = controller();
         let scheme = rtx_fg_manager::upstream040::SCHEME;
         let exe = "A.exe";
@@ -7163,10 +7164,14 @@ mod tests {
             }),
         ));
         c.events();
-        assert_eq!(c.parameter_profile(), "upstream041");
+        assert_eq!(
+            c.parameter_profile(),
+            rtx_fg_manager::upstream040::PROFILE_043
+        );
         assert_eq!(c.preset_values(exe)["optimized"], "1");
         assert_eq!(c.preset_values(exe)["preset"], "A");
         assert_eq!(c.preset_values(exe)["xess_hudless"], "Auto");
+        assert_eq!(c.preset_values(exe)["rr_mode"], "Off");
         assert_eq!(c.games[0].title, "My game");
         assert_eq!(
             c.games[0].extra["preset_options_v2"]["rtxfg-0.3.5-dx12-vulkan"]["optimized"],

@@ -239,7 +239,9 @@ impl CompactCatalog {
                 crate::optiscaler_nr::PROFILE => ("optiscaler_nr", 1),
                 crate::anr::PROFILE => ("anr_full", 1),
                 "initial" => ("initial", 1),
-                crate::upstream040::PROFILE | crate::upstream040::PROFILE_041 => ("upstream040", 1),
+                crate::upstream040::PROFILE
+                | crate::upstream040::PROFILE_041
+                | crate::upstream040::PROFILE_043 => ("upstream040", 1),
                 crate::rtxmfg::PROFILE => ("rtxmfg_json", 1),
                 crate::transfusion::PROFILE => ("transfusion_json", 1),
                 crate::encore::PROFILE => ("encore_json", 1),
@@ -262,6 +264,13 @@ impl CompactCatalog {
                     "Missing or ambiguous archive: {name}"
                 );
                 for item in matches {
+                    if crate::upstream040::is_profile(&s.profile)
+                        && !item.component
+                        && crate::upstream040::profile_for_version(Some(&item.version))
+                            == crate::upstream040::PROFILE_043
+                    {
+                        s.profile = crate::upstream040::PROFILE_043.into();
+                    }
                     let mut p = item.clone();
                     p.scheme_id = s.id.clone();
                     p.label = s.name.clone();
@@ -390,13 +399,13 @@ impl Catalog {
                 !policy.capabilities.contains(crate::delta::CAPABILITY)
                     || policy.parameter_profile == "upstream035"
                     || (p.scheme_id == DELTA_041_SCHEME
-                        && policy.parameter_profile == crate::upstream040::PROFILE_041),
+                        && crate::upstream040::is_modern(&policy.parameter_profile)),
                 "Delta capability requires a supported custom protocol"
             );
             ensure!(
                 !policy.capabilities.contains(crate::delta::SIX_X_CAPABILITY)
                     || (p.scheme_id == DELTA_041_SCHEME
-                        && policy.parameter_profile == crate::upstream040::PROFILE_041
+                        && crate::upstream040::is_modern(&policy.parameter_profile)
                         && policy.capabilities.contains(crate::delta::CAPABILITY)
                         && crate::delta::supports_six_x(
                             p.upstream_version.as_deref().unwrap_or(&p.version)
@@ -417,7 +426,9 @@ impl Catalog {
                             && crate::anr::PROXIES.contains(&p.proxy.as_str())
                             && p.backends == [crate::anr::BACKEND],
                     "initial" => policy.ini_policy == "initial",
-                    crate::upstream040::PROFILE | crate::upstream040::PROFILE_041 =>
+                    crate::upstream040::PROFILE
+                    | crate::upstream040::PROFILE_041
+                    | crate::upstream040::PROFILE_043 =>
                         policy.ini_policy == "upstream040"
                             && policy.max_selected_proxies == 1
                             && p.backends == [crate::upstream040::BACKEND],
@@ -479,9 +490,10 @@ impl Catalog {
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
                     "Invalid component archive"
                 );
-                let allowed = core::deployment_names(
+                let allowed = core::deployment_names_for_version(
                     crate::upstream040::BACKEND,
                     std::slice::from_ref(&p.proxy),
+                    Some(&p.version),
                 )?;
                 ensure!(
                     !p.files.is_empty() && p.files.len() <= allowed.len(),
@@ -499,7 +511,9 @@ impl Catalog {
                         "Invalid component file"
                     );
                     ensure!(
-                        !p.component || crate::upstream040::COMPONENTS.contains(&f.name.as_str()),
+                        !p.component
+                            || crate::upstream040::components(Some(&p.version))
+                                .contains(&f.name.as_str()),
                         "Component contains an entry proxy"
                     );
                 }
@@ -726,7 +740,11 @@ impl Catalog {
                 }
             }
             ensure!(
-                components == crate::upstream040::COMPONENTS.into_iter().collect(),
+                components
+                    == crate::upstream040::components(Some(&entries[0].version))
+                        .iter()
+                        .copied()
+                        .collect(),
                 "Incomplete component bundle"
             );
         }
@@ -842,6 +860,7 @@ impl Catalog {
             policy.parameter_profile.as_str(),
             crate::upstream040::PROFILE
                 | crate::upstream040::PROFILE_041
+                | crate::upstream040::PROFILE_043
                 | crate::encore::PROFILE
                 | crate::rtxmfg::PROFILE
                 | crate::transfusion::PROFILE
@@ -1700,6 +1719,34 @@ mod tests {
         current.retain_bundled_versions();
         assert!(!old.is_installable(crate::optiscaler_nr::SCHEME));
         assert!(current.is_installable(crate::optiscaler_nr::SCHEME));
+        let previous = parse()?.expand_for_manager_version(&index, "4.3.48")?;
+        assert_eq!(
+            previous.selected(crate::upstream040::SCHEME).version,
+            "0.4.2"
+        );
+        assert_eq!(
+            previous.selected(crate::rtxmfg_upgrade::SCHEME).version,
+            "1.7.2"
+        );
+        assert_eq!(
+            previous.selected(crate::optiscaler_nr::SCHEME).version,
+            "0.9.98"
+        );
+        assert_eq!(
+            previous
+                .selected(DELTA_041_SCHEME)
+                .upstream_version
+                .as_deref(),
+            Some(crate::delta::MILES_R3)
+        );
+        assert_eq!(
+            current.selected(crate::upstream040::SCHEME).version,
+            "0.4.3"
+        );
+        assert_eq!(
+            current.selected(crate::optiscaler_nr::SCHEME).version,
+            "0.10.0"
+        );
         let pre_miles = parse()?.expand_for_manager_version(&index, "4.3.39")?;
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;
         assert_eq!(
@@ -1713,7 +1760,7 @@ mod tests {
         assert_eq!(hf1.selected(crate::rtxmfg_upgrade::SCHEME).version, "1.7.1");
         assert_eq!(
             current.selected(crate::rtxmfg_upgrade::SCHEME).version,
-            "1.7.2"
+            "1.7.3"
         );
         assert_eq!(
             pre_miles
@@ -1727,7 +1774,7 @@ mod tests {
                 .selected(DELTA_041_SCHEME)
                 .upstream_version
                 .as_deref(),
-            Some(crate::delta::MILES_R3)
+            Some(crate::delta::DELTA_043)
         );
         assert_eq!(
             old.selected(crate::anr::SCHEME).upstream_version.as_deref(),
@@ -1845,7 +1892,7 @@ mod tests {
                 .packages
                 .iter()
                 .filter(|p| p.scheme_id == DELTA_041_SCHEME)
-                .all(|p| p.upstream_version.as_deref() == Some(crate::delta::MILES_R3))
+                .all(|p| p.upstream_version.as_deref() == Some(crate::delta::DELTA_043))
         );
     }
 

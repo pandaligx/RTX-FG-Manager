@@ -254,7 +254,12 @@ pub fn private_components(record: &Record) -> &'static [&'static str] {
                 .as_deref()
                 .or(record.payload_version.as_deref()),
         ),
-        crate::upstream040::BACKEND => &crate::upstream040::COMPONENTS,
+        crate::upstream040::BACKEND => crate::upstream040::components(
+            record
+                .upstream_version
+                .as_deref()
+                .or(record.payload_version.as_deref()),
+        ),
         crate::encore::BACKEND => &crate::encore::INTEL_FILES,
         _ => &[],
     }
@@ -279,7 +284,7 @@ pub fn known_component(path: &Path, name: &str) -> Result<bool> {
         }))
 }
 pub fn orphaned_components(dir: &Path) -> bool {
-    crate::upstream040::COMPONENTS
+    crate::upstream040::COMPONENTS_043
         .iter()
         .any(|name| known_component(&dir.join(name), name).unwrap_or(false))
 }
@@ -348,8 +353,15 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
             core::hash(b"")
         },
     );
+    let mut recovered_version = None;
     if upstream_components && !encore && !rtxmfg && !transfusion {
-        for name in crate::upstream040::COMPONENTS {
+        for &name in &crate::upstream040::RR_COMPONENTS {
+            if known_component(&dir.join(name), name)? {
+                recovered_version = Some("0.4.3".to_owned());
+                break;
+            }
+        }
+        for &name in crate::upstream040::components(recovered_version.as_deref()) {
             let path = dir.join(name);
             // A lost old marker must not grant ownership to an unknown neighbor.
             hashes.insert(
@@ -396,7 +408,7 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
         }
         .into(),
         payload_version: None,
-        upstream_version: None,
+        upstream_version: recovered_version,
         proxy: selected[0].clone(),
         proxies: selected,
         hashes,

@@ -2,19 +2,23 @@
   "dlssg_sm86/backend/sm86_backend.dll": {
     "sha256": [
       "01eacb7dee04672353905bf4bb1c87fdc5e034e6b999afd389f834eafeb126b5",
-      "091b6f4c066e50c557cea4258eef14082cc7f8af6a885c676543081b6b563777"
+      "091b6f4c066e50c557cea4258eef14082cc7f8af6a885c676543081b6b563777",
+      "9d66a7646e89b4948f6f14a977cd73ddcb7c3393ae072da6407906b94dc862b6"
     ],
     "image_sha256": [
+      "78667189b6cb7125286e4db3a64cf232518763e07cb422f5e07d7f7f5a8ae7f8",
       "80ea88a62c13e278bd8beebf357fd886e54b781655725b1408c09a0ed4ccd951"
     ]
   },
   "dlssg_sm86/kernels/fg_kernels.dll": {
     "sha256": [
       "33d0b12efa6d073a5f9523a48ba3eef816c2bceef89dbc15f860eb61185ac9ba",
-      "3fbff71e9ed2fde7b244db5718146c83022941c6ed093eadf9cafca6454b997b"
+      "3fbff71e9ed2fde7b244db5718146c83022941c6ed093eadf9cafca6454b997b",
+      "7e5ed15282bbe7b4199182ad8bc3d27ee66401f8b02929a132622d746eb788fa"
     ],
     "image_sha256": [
-      "765b118bd38761275382d16d7e662ba466807459dfe5d0c4dda3e06e7f2e6177"
+      "765b118bd38761275382d16d7e662ba466807459dfe5d0c4dda3e06e7f2e6177",
+      "d1ecd28be0823d8f99085945b3cde8310239314bcecd7bb1b7be99e28923f634"
     ]
   },
   "dlssg_sm86/runtime/nvngx_dlssg.dll": {
@@ -27,11 +31,13 @@
   },
   "dlssg_sm86/xefg/xefg_kernels.dll": {
     "sha256": [
+      "5cbcac4f219d0599e80cfbf08fb3dbcca299a3946df68f81f352ce4eab5c59ec",
       "79b2f44d3cf85bec2183b98c1676091b2d772154ed78e01befc8e6cd5c4c09c0",
       "f87988f07785dfc4929bc6357bd288ea5d5734e5ae56840c4fd97bdfa992b8bd"
     ],
     "image_sha256": [
-      "4032c67f1add51a2efd94fef052a452e3f60acb54d4da20146f02c37f10debea"
+      "4032c67f1add51a2efd94fef052a452e3f60acb54d4da20146f02c37f10debea",
+      "98a1a61a168fb07dabbe4d099e622e3d41a0c81c74c4801e2ed66ddde3a6b729"
     ]
   },
   "dlssg_sm86/sr/nvngx_dlss.dll": {
@@ -46,9 +52,11 @@
   "dlssg_sm86/sr/sr_kernels.dll": {
     "sha256": [
       "3bc40177295a793a83e55db627cf16cb8070427ada7b044c0d398f7de80a5b8c",
-      "599f2d9b5da2e0fc1fab589aabf29f4081167671af4e8a51c632db673f72dcf7"
+      "599f2d9b5da2e0fc1fab589aabf29f4081167671af4e8a51c632db673f72dcf7",
+      "cc52d59021845103e430092670fdd47d7adfcf7af70c6694144d5a6a9b888cd4"
     ],
     "image_sha256": [
+      "047aae6ffade864ff3553ccaddfaa29d54d3f4271f082e326fa396d4022de3fe",
       "588a4fe497d2d8a294aed0c679d54e041d5c06f74915aea35eba5a98d6173d2e"
     ]
   },
@@ -60,6 +68,8 @@
   },
   "dlssg_sm86/THIRD_PARTY_NOTICES.txt": {
     "sha256": [
+      "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9",
+      "537a096f7bcc94b95de3796f9e864c59423ecb81d52fe0d776e48a155ecaf269",
       "7b713d4449f50ff6dac8a26ff9af1d88600814dc5c35bfcf61416b9ec089614b",
       "c8f2449237f0c556ab7b494ae131e534b39614b5d0f1e56e39d95353426ff2f7"
     ],
@@ -93,6 +103,22 @@
     ],
     "image_sha256": [
       "a9401fdc1145f72489ac9265666bb2cf46ca1d11828ff9d7232e37679364222a"
+    ]
+  },
+  "dlssg_sm86/rr/nvngx_dlssd.dll": {
+    "sha256": [
+      "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf"
+    ],
+    "image_sha256": [
+      "691605ff54b37a3e32b523236e2c8abc5fbed0ebfc17cb69fad83d864b7a9d10"
+    ]
+  },
+  "dlssg_sm86/rr/rr_kernels.dll": {
+    "sha256": [
+      "42ef7cad2637b5e6955b4d7ac35495bc26be7e8a3e69e0422d21b19a92d6aec8"
+    ],
+    "image_sha256": [
+      "ce5332893ba8270e50b4afb67b0cf8e8ca8a0531e818af742ccf4f62242d46d5"
     ]
   }
 }

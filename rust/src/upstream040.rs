@@ -6,6 +6,7 @@ use crate::{
 use anyhow::{Result, ensure};
 pub const PROFILE: &str = "upstream040";
 pub const PROFILE_041: &str = "upstream041";
+pub const PROFILE_043: &str = "upstream043";
 pub const BACKEND: &str = "upstream040";
 pub const SCHEME: &str = "upstream-0.3.5-310-9";
 pub const PIPO_SCHEME: &str = "pipo-sm86-10";
@@ -28,17 +29,40 @@ pub const COMPONENTS: [&str; 8] = [
     "dlssg_sm86/LICENSE.md",
     "dlssg_sm86/THIRD_PARTY_NOTICES.txt",
 ];
+pub const RR_COMPONENTS: [&str; 2] = [
+    "dlssg_sm86/rr/nvngx_dlssd.dll",
+    "dlssg_sm86/rr/rr_kernels.dll",
+];
+pub const COMPONENTS_043: [&str; 10] = [
+    COMPONENTS[0],
+    COMPONENTS[1],
+    COMPONENTS[2],
+    COMPONENTS[3],
+    COMPONENTS[4],
+    COMPONENTS[5],
+    COMPONENTS[6],
+    COMPONENTS[7],
+    RR_COMPONENTS[0],
+    RR_COMPONENTS[1],
+];
+pub fn components(version: Option<&str>) -> &'static [&'static str] {
+    if profile_for_version(version) == PROFILE_043 {
+        &COMPONENTS_043
+    } else {
+        &COMPONENTS
+    }
+}
 pub fn is_profile(profile: &str) -> bool {
-    matches!(profile, PROFILE | PROFILE_041)
+    profile == PROFILE || is_modern(profile)
+}
+pub fn is_modern(profile: &str) -> bool {
+    matches!(profile, PROFILE_041 | PROFILE_043)
 }
 pub fn profile_for_version(version: Option<&str>) -> &'static str {
-    if version
-        .and_then(|v| semver::Version::parse(v).ok())
-        .is_some_and(|v| v >= semver::Version::new(0, 4, 1))
-    {
-        PROFILE_041
-    } else {
-        PROFILE
+    match version.and_then(|v| semver::Version::parse(v).ok()) {
+        Some(v) if v >= semver::Version::new(0, 4, 3) => PROFILE_043,
+        Some(v) if v >= semver::Version::new(0, 4, 1) => PROFILE_041,
+        _ => PROFILE,
     }
 }
 pub fn parameters_041() -> Vec<Parameter> {
@@ -76,6 +100,51 @@ pub fn parameters_041() -> Vec<Parameter> {
             _ => {}
         }
     }
+    fields
+}
+pub fn parameters_043() -> Vec<Parameter> {
+    let mut fields = parameters_041();
+    if let Some(sr) = fields.iter_mut().find(|p| p.key == "sr_mode") {
+        sr.choices.extend([
+            ("Auto-PERF", "Auto-PERF"),
+            ("Auto-INT8", "Auto-INT8"),
+            ("M-PERF", "M-PERF"),
+            ("L-PERF", "L-PERF"),
+        ]);
+    }
+    for (key, section, label) in [
+        ("dlssg_mode", "DLSSG", "DLSS 帧生成质量"),
+        ("xefg_mode", "XeSSFG", "XeSS 帧生成质量"),
+    ] {
+        fields.push(Parameter {
+            key,
+            section,
+            ini_key: "Mode",
+            label,
+            default: "Quality",
+            choices: vec![("Quality", "质量"), ("Performance", "性能")],
+        });
+    }
+    fields.push(Parameter {
+        key: "rr_mode",
+        section: "RayReconstruction",
+        ini_key: "Mode",
+        label: "光线重建模式",
+        default: "Off",
+        choices: vec![
+            ("Off", "关闭"),
+            ("Mixed", "高保真混合精度"),
+            ("Performance", "性能"),
+        ],
+    });
+    fields.push(Parameter {
+        key: "debug_hud",
+        section: "Debug",
+        ini_key: "DebugHud",
+        label: "帧时间叠加显示",
+        default: "0",
+        choices: vec![("0", "关闭"), ("1", "开启")],
+    });
     fields
 }
 pub fn validate_041(values: &Values) -> Result<()> {
@@ -120,7 +189,7 @@ pub fn migrate_versions(
     } else {
         migrate(bytes)?
     };
-    if new_profile == PROFILE_041 && old_profile != PROFILE_041 {
+    if is_modern(new_profile) && old_profile == PROFILE {
         let (text, _) = diagnostics::decode_ini(&out)?;
         let sr = diagnostics::ini_value(&text, "SuperResolution", "Mode")?
             .unwrap_or_else(|| "Off".into());
@@ -151,15 +220,19 @@ pub fn migrate_versions(
             out = diagnostics::remove_ini_key(&out, section, key)?;
         }
     }
-    if new_profile == PROFILE_041 {
-        read_041(&out)?;
+    if is_modern(new_profile) {
+        read_modern(&out, new_profile)?;
     }
     Ok(out)
 }
 pub fn read_041(bytes: &[u8]) -> Result<Values> {
+    read_modern(bytes, PROFILE_041)
+}
+pub fn read_modern(bytes: &[u8], profile: &str) -> Result<Values> {
+    ensure!(is_modern(profile), "Unsupported dlssg preset protocol");
     let (text, _) = diagnostics::decode_ini(bytes)?;
-    let mut values = crate::presets::defaults(PROFILE_041, &Values::new());
-    for p in parameters_041() {
+    let mut values = crate::presets::defaults(profile, &Values::new());
+    for p in crate::presets::parameters(profile) {
         if let Some(mut value) = diagnostics::ini_value(&text, p.section, p.ini_key)? {
             // Upstream still accepts Auto with a warning and runs A.
             if p.key == "preset" && value.eq_ignore_ascii_case("Auto") {
@@ -173,7 +246,7 @@ pub fn read_041(bytes: &[u8]) -> Result<Values> {
                 values.insert(p.key.into(), (*canonical).into());
             } else {
                 anyhow::bail!(
-                    "0.4.1 不支持参数 [{}] {}={}，请修正配置后重试",
+                    "当前版本不支持参数 [{}] {}={}，请修正配置后重试",
                     p.section,
                     p.ini_key,
                     value
@@ -185,14 +258,18 @@ pub fn read_041(bytes: &[u8]) -> Result<Values> {
     Ok(values)
 }
 pub fn configure_041(bytes: &[u8], values: &Values) -> Result<Vec<u8>> {
-    crate::presets::validate(PROFILE_041, values)?;
+    configure_modern(bytes, PROFILE_041, values)
+}
+pub fn configure_modern(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>> {
+    ensure!(is_modern(profile), "Unsupported dlssg preset protocol");
+    crate::presets::validate(profile, values)?;
     let mut out = migrate(bytes)?;
-    for p in parameters_041() {
+    for p in crate::presets::parameters(profile) {
         if let Some(value) = values.get(p.key) {
             out = diagnostics::edit_ini(&out, p.section, p.ini_key, value)?;
         }
     }
-    read_041(&out)?;
+    read_modern(&out, profile)?;
     Ok(out)
 }
 pub fn parameters() -> Vec<Parameter> {
@@ -327,7 +404,7 @@ mod tests {
     fn current_parameter_labels_have_english_translations() {
         let tr = crate::i18n::Translator::new("en");
         let mut missing = Vec::new();
-        for parameter in super::parameters_041() {
+        for parameter in super::parameters_043() {
             for label in std::iter::once(parameter.label)
                 .chain(parameter.choices.into_iter().map(|(_, label)| label))
             {
@@ -346,6 +423,39 @@ mod tests {
         );
     }
     use super::*;
+    #[test]
+    fn defaults_and_versioned_edits_043() -> anyhow::Result<()> {
+        let ini = include_bytes!("../../tests/fixtures/catalog043/dlssg_sm86.ini");
+        assert_eq!(
+            read_modern(ini, PROFILE_043)?,
+            crate::presets::defaults(PROFILE_043, &Values::new())
+        );
+        let edits = Values::from([
+            ("sr_mode".into(), "Auto-PERF".into()),
+            ("rr_mode".into(), "Mixed".into()),
+        ]);
+        let updated = configure_modern(ini, PROFILE_043, &edits)?;
+        assert_eq!(read_modern(&updated, PROFILE_043)?["rr_mode"], "Mixed");
+        assert!(configure_041(ini, &edits).is_err());
+        assert!(
+            !String::from_utf8_lossy(&updated)
+                .lines()
+                .any(|line| line.starts_with("ToggleOfficialKey="))
+        );
+        Ok(())
+    }
+    #[test]
+    fn upgrade_042_preserves_explicit_modes_and_unmanaged_keys() -> anyhow::Result<()> {
+        let original =
+            b"[DLSSG]\nOptimized=2\n[XeSSFG]\nUseHudless=1\n[Debug]\nToggleOfficialKey=F8\n";
+        let ini = migrate_versions(original, Some("0.4.2"), Some("0.4.3"), None)?;
+        assert_eq!(ini, original);
+        let values = read_modern(&ini, PROFILE_043)?;
+        assert_eq!(values["optimized"], "2");
+        assert_eq!(values["xess_hudless"], "1");
+        assert_eq!(values["rr_mode"], "Off");
+        Ok(())
+    }
     #[test]
     fn release_041_defaults_match_signed_package_ini() {
         let ini = include_bytes!("../../tests/fixtures/catalog041/dlssg_sm86.ini");

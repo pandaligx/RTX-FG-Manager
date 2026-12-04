@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 207526,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-30891a4cd59d35819698.json",
-    "sha256": "7bfb428ecbc805a65870e50187591169135e2960eaa5b7e87a27e492692da3d0",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-30891a4cd59d35819698.json"
+    "bytes": 263634,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-62ea2115578edf64657a.json",
+    "sha256": "0c9f1483688e97584c5d200dfddc4c34f01a6a87acdd3cb35f9bdb95ce26734f",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-62ea2115578edf64657a.json"
   },
-  "revision": "bundles-30891a4cd59d35819698",
+  "revision": "bundles-62ea2115578edf64657a",
   "schema": 3,
   "schemes": [
     {
@@ -25,7 +25,23 @@
         "ru": "Dlssg_for_sm86 · 0.4.2",
         "zh": "Dlssg_for_sm86 · 0.4.2"
       },
-      "profile": "upstream041"
+      "profile": "upstream041",
+      "releases": [
+        {
+          "archives": [
+            "dlssg-0.4.3-complete-913a2b26a445.zip"
+          ],
+          "min_manager_version": "4.3.49",
+          "name": "Dlssg_for_sm86 · 0.4.3",
+          "names": {
+            "en": "Dlssg_for_sm86 · 0.4.3",
+            "ja": "Dlssg_for_sm86 · 0.4.3",
+            "ko": "Dlssg_for_sm86 · 0.4.3",
+            "ru": "Dlssg_for_sm86 · 0.4.3",
+            "zh": "Dlssg_for_sm86 · 0.4.3"
+          }
+        }
+      ]
     },
     {
       "archives": [
@@ -85,6 +101,20 @@
             "ko": "Dlssg_for_sm86 · 0.4.2 R3 · 델타 포스 지원 · DX12/Vulkan",
             "ru": "Dlssg_for_sm86 · 0.4.2 R3 · Поддержка Delta Force · DX12/Vulkan",
             "zh": "Dlssg_for_sm86 · 0.4.2 R3 · 额外支持三角洲专用 · DX12/Vulkan"
+          }
+        },
+        {
+          "archives": [
+            "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
+          ],
+          "min_manager_version": "4.3.49",
+          "name": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan",
+          "names": {
+            "en": "Dlssg_for_sm86 · 0.4.3 · Delta Force support · DX12/Vulkan",
+            "ja": "Dlssg_for_sm86 · 0.4.3 · デルタフォース対応 · DX12/Vulkan",
+            "ko": "Dlssg_for_sm86 · 0.4.3 · 델타 포스 지원 · DX12/Vulkan",
+            "ru": "Dlssg_for_sm86 · 0.4.3 · Поддержка Delta Force · DX12/Vulkan",
+            "zh": "Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan"
           }
         }
       ]
@@ -159,6 +189,22 @@
           "zh": "MFG Unlocker · 1.7.2"
         }
       },
+      "releases": [
+        {
+          "archives": [
+            "mfg-unlocker-1.7.3-complete-a10dce994a83.zip"
+          ],
+          "min_manager_version": "4.3.49",
+          "name": "MFG Unlocker · 1.7.3",
+          "names": {
+            "en": "MFG Unlocker · 1.7.3",
+            "ja": "MFG Unlocker · 1.7.3",
+            "ko": "MFG Unlocker · 1.7.3",
+            "ru": "MFG Unlocker · 1.7.3",
+            "zh": "MFG Unlocker · 1.7.3"
+          }
+        }
+      ],
       "source_url": "https://github.com/dashdogy/RTX40MFG-Unlock"
     },
     {
@@ -447,6 +493,20 @@
             "ko": "OptiScaler-NR-PreSR-MFG · 0.9.98",
             "ru": "OptiScaler-NR-PreSR-MFG · 0.9.98",
             "zh": "OptiScaler-NR-PreSR-MFG · 0.9.98"
+          }
+        },
+        {
+          "archives": [
+            "optiscaler-nr-0.10.0-base-5f3016a8998d.zip"
+          ],
+          "min_manager_version": "4.3.49",
+          "name": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+          "names": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.0",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.0"
           }
         }
       ]

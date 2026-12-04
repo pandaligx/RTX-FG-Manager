@@ -80,7 +80,7 @@ foreach ($name in @(
 foreach ($name in @('README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'CHANGELOG.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/encore-1.1.0.md', 'docs/encore-1.1.0.zh-CN.md')) { Add-File $name $false }
 Add-File 'tools/build_game_names.py'
 Add-File 'tools/package_optiscaler_nr.py'
-foreach ($name in @('README.md', 'LICENSE.upstream', 'OFL-Noto.txt', 'MenuZh.h', 'build_menu.py', 'overlay.tsv', 'upstream-zh-CN.txt', 'verify_menu.cpp', 'optiscaler-0.9.97.patch')) {
+foreach ($name in @('README.md', 'LICENSE.upstream', 'OFL-Noto.txt', 'MenuZh.h', 'build_menu.py', 'overlay.tsv', 'upstream-zh-CN.txt', 'verify_menu.cpp', 'optiscaler-0.9.97.patch', 'optiscaler-0.9.98.patch', 'optiscaler-0.10.0.patch')) {
     Add-File "packaging/optiscaler-menu-zh-CN/$name"
 }
 Add-File 'tests/encore_shared_clean_game.rs'
@@ -129,6 +129,7 @@ Add-Tree 'vendor/gpui_fast_wgpu/src' @('.rs', '.wgsl')
 Add-Tree 'vendor/gpui_fast_windows/resources' @('.rc', '.xml', '.manifest', '.ico')
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $root 'tests') -File -Filter '*.rs') { Add-File "tests/$($item.Name)" }
 Add-Tree 'tests/fixtures/catalog041' @('.ini')
+Add-File 'tests/fixtures/catalog043/dlssg_sm86.ini'
 Add-File 'tests/fixtures/encore-2.3.0.jsonc'
 Add-File 'tests/fixtures/encore-2.4.0.jsonc'
 foreach ($version in @('420', '421', '422', '425', '429')) { Add-Tree "tests/fixtures/catalog$version" @('.json') }

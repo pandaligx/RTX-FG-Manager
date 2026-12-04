@@ -42,7 +42,12 @@ fn source_and_title_both_have_to_match() -> Result<()> {
         "\"appid\" \"42\"\n\"installdir\" \"Miles\"",
     )?;
     assert!(!is_game(&exe));
-    for revision in ["0.4.2", crate::delta::SIX_X_VERSION, crate::delta::MILES_R3] {
+    for revision in [
+        "0.4.2",
+        crate::delta::SIX_X_VERSION,
+        crate::delta::MILES_R3,
+        crate::delta::DELTA_043,
+    ] {
         assert!(needs_driver_profile(
             Some(cloud::DELTA_041_SCHEME),
             Some(revision)

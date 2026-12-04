@@ -253,6 +253,7 @@ fn generated_opti_log(path: &Path) -> Result<bool> {
         || String::from_utf8_lossy(&header).lines().any(|l| {
             l.contains("OptiScaler v0.9.97")
                 || l.contains("OptiScaler v0.9.98")
+                || l.contains("OptiScaler v0.10.0")
                 || l.contains("OptiScaler working as")
         }))
 }

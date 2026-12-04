@@ -2910,8 +2910,9 @@ impl Recommendations {
                     .as_ref()
                     .is_some_and(|s| s.profile == rtx_fg_manager::upstream040::PROFILE)
                 && available.as_ref().is_ok_and(|v| {
-                    rtx_fg_manager::upstream040::profile_for_version(Some(v))
-                        == rtx_fg_manager::upstream040::PROFILE_041
+                    rtx_fg_manager::upstream040::is_modern(
+                        rtx_fg_manager::upstream040::profile_for_version(Some(v)),
+                    )
                 })
             {
                 body = body.child(div().text_xs().text_color(cx.theme().warning)
