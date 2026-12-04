@@ -60,7 +60,6 @@ class SourceAllowlistTests(unittest.TestCase):
                          'A cloud refresh must not hide a scheme shipped in this client')
         for scheme_id, policy in bundled['scheme_policies'].items():
             with self.subTest(scheme=scheme_id):
-                self.assertEqual(schemes[scheme_id]['profile'], policy['parameter_profile'])
                 archives = {package['archive'] for package in bundled['packages']
                             if package['scheme_id'] == scheme_id}
                 scheme = schemes[scheme_id]
@@ -82,6 +81,16 @@ class SourceAllowlistTests(unittest.TestCase):
                     if selected < minimum <= version_tuple(version):
                         selected, current = minimum, newer
                 self.assertEqual(current, archives)
+                expected_profile = scheme['profile']
+                if scheme_id in ('upstream-0.3.5-310-9', 'rtxfg-0.4.1-dx12-vulkan'):
+                    # The compact base is also read by managers released before 0.4.3.
+                    self.assertEqual(expected_profile, 'upstream041')
+                    selected_versions = {p['version'].split('+', 1)[0] for p in index['packages']
+                                         if p['archive'] in current and not p.get('component')}
+                    self.assertEqual(len(selected_versions), 1)
+                    if version_tuple(selected_versions.pop()) >= (0, 4, 3):
+                        expected_profile = 'upstream043'
+                self.assertEqual(expected_profile, policy['parameter_profile'])
                 indexed = {p['archive'] for p in index['packages'] if p['scheme_id'] == scheme_id}
                 self.assertEqual(declared, indexed, 'Both current and fallback archives must be downloadable')
 

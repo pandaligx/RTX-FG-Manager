@@ -337,7 +337,7 @@ class PublicationTests(unittest.TestCase):
         catalog = json.loads(current)
         # Registration recovery only applies to a scheme whose entire archive
         # set belongs to one release. A version-gated upgrade needs a new index.
-        flat_scheme = next(s for s in catalog['schemes'] if not s.get('release'))
+        flat_scheme = next(s for s in catalog['schemes'] if not s.get('release') and not s.get('releases'))
         prior = {**catalog, 'schemes':[s for s in catalog['schemes']
                                       if s['id'] != flat_scheme['id']]}
         prior_raw = json.dumps(prior).encode()
