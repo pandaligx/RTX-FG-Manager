@@ -31,6 +31,13 @@ fn context(backend: &str) -> presets::Context {
         delta_six: false,
     }
 }
+fn fixture_versions(backend: &str) -> (&'static str, &'static str) {
+    if backend == upstream040::BACKEND {
+        ("0.4.1", "0.4.2")
+    } else {
+        ("1.0.0", "1.0.1")
+    }
+}
 fn files(backend: &str, entries: &[String], secondary: u8) -> Result<BTreeMap<String, Vec<u8>>> {
     Ok(core::deployment_names(backend, entries)?
         .into_iter()
@@ -87,7 +94,7 @@ fn all_advertised_dlls_install_and_clean_as_one_owned_transaction() -> Result<()
         for name in ["binkw64Hooked.dll", "bink2w64Hooked.dll", "unrelated.dll"] {
             fs::write(temp.path().join(name), pe(true, 99))?;
         }
-        install(&target, backend, &entries, "1.0.0", 2)?;
+        install(&target, backend, &entries, fixture_versions(backend).0, 2)?;
         assert_eq!(
             core::record(temp.path())?.unwrap().selected(),
             core::normalize_proxies(&entries)?
@@ -113,7 +120,8 @@ fn secondary_dll_upgrade_preserves_config_and_rolls_back_when_locked() -> Result
         fs::write(&exe, pe(false, 0))?;
         let target = core::DeploymentTarget::for_game(&exe);
         let entries = vec!["version.dll".into(), "dxgi.dll".into()];
-        install(&target, backend, &entries, "1.0.0", 2)?;
+        let (before, after) = fixture_versions(backend);
+        install(&target, backend, &entries, before, 2)?;
         let config = core::config_name(backend);
         let original = fs::read(temp.path().join(config))?;
         let marker = fs::read(temp.path().join(core::OWN).join("install.json"))?;
@@ -122,7 +130,7 @@ fn secondary_dll_upgrade_preserves_config_and_rolls_back_when_locked() -> Result
                 .read(true)
                 .share_mode(1)
                 .open(temp.path().join("dxgi.dll"))?;
-            assert!(install(&target, backend, &entries, "1.0.1", 3).is_err());
+            assert!(install(&target, backend, &entries, after, 3).is_err());
             assert_eq!(fs::read(temp.path().join("version.dll"))?, pe(true, 1));
             assert_eq!(fs::read(temp.path().join("dxgi.dll"))?, pe(true, 2));
             assert_eq!(fs::read(temp.path().join(config))?, original);
@@ -131,7 +139,7 @@ fn secondary_dll_upgrade_preserves_config_and_rolls_back_when_locked() -> Result
                 marker
             );
         }
-        install(&target, backend, &entries, "1.0.1", 3)?;
+        install(&target, backend, &entries, after, 3)?;
         assert_eq!(fs::read(temp.path().join("dxgi.dll"))?, pe(true, 3));
         assert_eq!(fs::read(temp.path().join(config))?, original);
         assert_eq!(
@@ -139,7 +147,7 @@ fn secondary_dll_upgrade_preserves_config_and_rolls_back_when_locked() -> Result
                 .unwrap()
                 .payload_version
                 .as_deref(),
-            Some("1.0.1")
+            Some(after)
         );
         cleanup::clean_outcome_at(&target)?;
     }

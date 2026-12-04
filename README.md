@@ -97,6 +97,7 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 | Scheme | What to know | Settings / menu |
 | :--- | :--- | :--- |
 | **Dlssg_for_sm86 · 0.4.3** | Complete bundle with XeSS 2X–4X; fresh installs default to `Optimized=1`, preset A and SR off. | Manager / INI |
+| **Dlssg_for_sm86 · 0.4.2 (Stock fallback)** | Available through the cloud catalog in 4.3.49. Close the game and uninstall its current patch before switching between 0.4.2 and 0.4.3. | Manager / INI |
 | **Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan** | Delta Force uses private Streamline 2.14.16. Miles Morales on Steam reads the multiplier from the INI. DLSS defaults to 4X and supports up to 6X. XeSS supports up to 4X. Restart after changing resolution with Vulkan XeSS. | Manager / INI |
 | **Dlssg_for_sm86 · 0.3.5 · 额外支持三角洲专用 · DX12/Vulkan** | Retained custom route with additional Delta Force support. Choose according to the actual game's requirements. | Manager / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 replaces the older Vulkan entry. Defaults to preset C, kernel mode 2 and 4X. You can select multiple entry DLLs. | Manager / INI |

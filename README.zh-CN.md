@@ -97,6 +97,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | 方案 | 主要说明 | 参数 / 菜单 |
 | :--- | :--- | :--- |
 | **Dlssg_for_sm86 · 0.4.3** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
+| **Dlssg_for_sm86 · 0.4.2（原版备用）** | 4.3.49 联网后可选。在 0.4.2 和 0.4.3 之间切换时，先退出游戏并卸载已装的补丁，再安装所选版本。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan** | 三角洲使用私有 Streamline 2.14.16。《迈尔斯》Steam 版从 INI 读取倍率。DLSS 默认 4X、最高 6X，XeSS 最高 4X。Vulkan XeSS 改变分辨率后需重启游戏。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.3.5 · 额外支持三角洲专用 · DX12/Vulkan** | 保留额外支持三角洲的自定义方案，按游戏实际要求选择。 | 管理器 / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |

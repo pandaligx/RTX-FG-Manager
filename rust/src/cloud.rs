@@ -1743,6 +1743,9 @@ mod tests {
             current.selected(crate::upstream040::SCHEME).version,
             "0.4.3"
         );
+        let fallback = "dlssg-0.4.2-stock-compat";
+        assert!(!previous.is_installable(fallback));
+        assert_eq!(current.selected(fallback).version, "0.4.2");
         assert_eq!(
             current.selected(crate::optiscaler_nr::SCHEME).version,
             "0.10.0"
@@ -1804,6 +1807,7 @@ mod tests {
         let offline = cached_at(cache.path());
         assert!(offline.is_installable(crate::upstream040::PIPO_SCHEME));
         assert!(!offline.is_installable(crate::upstream040::PIPO_VULKAN_SCHEME));
+        assert!(!offline.is_installable(fallback));
         assert_eq!(
             offline
                 .schemes()
@@ -1813,6 +1817,7 @@ mod tests {
             current
                 .schemes()
                 .iter()
+                .filter(|p| p.scheme_id != fallback)
                 .map(|p| &p.scheme_id)
                 .collect::<Vec<_>>()
         );
@@ -2095,6 +2100,7 @@ mod tests {
             "mfg-unlocker-1.6.1-compat",
             crate::anr::SCHEME,
             crate::optiscaler_nr::SCHEME,
+            "dlssg-0.4.2-stock-compat",
         ];
         assert_eq!(
             c.schemes()

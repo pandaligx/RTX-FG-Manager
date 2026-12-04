@@ -59,7 +59,8 @@ fn three_protocols_named_export_selected_import_and_conflict_aware_undo() -> Res
             let data=if name==core::config_name(backend){raw}else{b"synthetic owned file; never loaded"};
             fs::write(path,data)?;hashes.insert(name,core::hash(data));
         }
-        let record=core::Record {schema:3,backend:backend.into(),game_exe:target.record_exe(),payload_version:Some("1.0.0".into()),upstream_version:None,
+        let version = if backend == upstream040::BACKEND { "0.4.0" } else { "1.0.0" };
+        let record=core::Record {schema:3,backend:backend.into(),game_exe:target.record_exe(),payload_version:Some(version.into()),upstream_version:None,
             proxy:"version.dll".into(),proxies:vec!["version.dll".into()],hashes,cleanup_dirs:BTreeMap::new(),scheme_id:Some(scheme.into()),
             delta_cache_ids:vec![],delta_legacy_cache:false,cache_pending:false,cleanup_pending_reasons:vec![]};
         core::write_new(&target.directory.join(core::OWN).join(core::MARKER),&serde_json::to_vec(&record)?)?;
