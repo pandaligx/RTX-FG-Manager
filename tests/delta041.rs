@@ -158,8 +158,10 @@ fn delta041_sharing_is_distinct_from_legacy_and_keeps_paths_private() -> Result<
 #[test]
 fn delta041_six_x_revision_keeps_four_x_default_and_xess_limit() -> Result<()> {
     let c = catalog();
-    let mut policy = c.scheme_policies[cloud::DELTA_041_SCHEME].clone();
-    policy.capabilities.insert(delta::SIX_X_CAPABILITY.into());
+    let policy = presets::policy_for_version(
+        &c.scheme_policies[cloud::DELTA_041_SCHEME],
+        Some(delta::SIX_X_VERSION),
+    );
     let exe = Path::new("C:/DeltaForce/Binaries/Win64").join(delta::GAME);
     let context = presets::Context::new(cloud::DELTA_041_SCHEME, &policy, &exe);
     let defaults = presets::defaults(&context.profile, &policy.defaults);
