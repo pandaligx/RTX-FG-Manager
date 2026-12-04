@@ -87,6 +87,9 @@ ALLOWED = {
     '.github/workflows/build.yml', '.github/workflows/mirror-gitee.yml',
     '.github/workflows/payloads.yml', '.github/workflows/cloud-probe.yml',
     'docs/screenshot-home.png', 'docs/screenshot-home-themes.png', 'docs/player-plan-install.gif',
+    'docs/brand-banner.webp', 'docs/screenshot-home.webp', 'docs/screenshot-home-zh.webp',
+    'docs/preset-en.webp', 'docs/preset-zh.webp', 'docs/runtimes-en.webp', 'docs/runtimes-zh.webp',
+    'docs/player-plan-install.webp', 'docs/player-plan-install-en.webp',
     'docs/brand-banner.svg', 'docs/brand-banner.png', 'docs/download-en.svg', 'docs/download-zh.svg',
     'docs/download-linux-en.svg', 'docs/download-linux-zh.svg', 'docs/download-buttons-LICENSE.txt',
     # Existing public history has this screenshot; retaining its history is safe.
@@ -145,6 +148,12 @@ def allowed_source(path):
 def validate_content(path, data):
     if len(data) > 20 * 1024 * 1024:
         raise RuntimeError('Oversized source input: ' + path)
+    if Path(path).suffix.lower() == '.webp':
+        if (path not in ALLOWED or len(data) < 20 or data[:4] != b'RIFF'
+                or data[8:12] != b'WEBP' or data[12:16] not in (b'VP8 ', b'VP8L', b'VP8X')
+                or int.from_bytes(data[4:8], 'little') != len(data) - 8):
+            raise RuntimeError('Invalid WebP source asset: ' + path)
+        return
     if Path(path).suffix.lower() == '.gif':
         if path not in ALLOWED or len(data) < 14 or not data.startswith((b'GIF87a', b'GIF89a')) or not data.endswith(b';'):
             raise RuntimeError('Invalid GIF source asset: ' + path)

@@ -2,7 +2,7 @@
 
 # RTX-FG-Manager
 
-<img src="docs/brand-banner.png" alt="RTX-FG-Manager — Your games. Your settings." width="100%">
+<img src="docs/brand-banner.webp" alt="RTX-FG-Manager — Your games. Your settings." width="100%">
 
 **简体中文** · [English](README.md)
 
@@ -17,7 +17,7 @@
 
 <a href="docs/download-stats.json"><img alt="总下载量" src="docs/downloads-total.svg"></a>
 
-[下载软件](#下载) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
+[下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
 <a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
 <a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/RTXManager-4.3.49-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
@@ -26,23 +26,9 @@
 
 ---
 
-> **4.3.49 · Windows x64 便携版 / Linux x86_64 实验版。按系统选择 EXE 或 AppImage。管理器与各补丁的版本分别管理。**
+**RTX-FG-Manager** 是小南瓜维护的便携工具。选中游戏，就能在同一处安装帧生成补丁、调整参数、查看其他玩家的设置，或恢复游戏原文件。
 
-![RTX-FG-Manager 游戏库](docs/screenshot-home-zh.png)
-
-<p align="center"><sub>用户提供的中文界面截图</sub></p>
-
-![从游戏库安装其他玩家分享的方案](docs/player-plan-install.gif)
-
-## 一个游戏库，多种补丁方案
-
-**RTX-FG-Manager** 是由 **小南瓜** 维护的 Windows 便携工具，集中管理受支持插帧补丁的安装、配置、升级与卸载。原生 Rust / GPUI 界面以游戏库为中心，在右侧集中展示所选游戏、硬件、补丁和操作。 Windows 为正式支持平台；Linux 为实验性移植，用于 Wine / Proton 下的 Windows 游戏。
-
-| 管理更集中 | 设置更顺手 | 恢复有依据 |
-| :--- | :--- | :--- |
-| 扫描或手动添加游戏，支持单个与批量操作 | 每款游戏一份配置，自由选择受支持 DLL | 卸载时恢复原文件，安装失败可回退 |
-| 每方案一个完整包，下载缓存可复用 | 折叠侧栏、可拖动右栏、12–18 字号调节 | 保留未知文件、原始 Bink 文件及其他插件 |
-| 首次按系统地区选源，国内优先 GitCode，海外优先 GitHub。可在设置中切换 | 明暗主题、38 套配色、五种界面语言 | 更新管理器不会自动替换游戏补丁 |
+[![Windows 4.3.49 中文游戏库。已选中《巫师 3》，右栏显示显卡、适配方案、DLL 入口和安装按钮。](docs/screenshot-home-zh.webp)](docs/screenshot-home-zh.webp)
 
 ## 下载
 
@@ -69,6 +55,34 @@ chmod +x RTXManager-4.3.49-x86_64.AppImage
 将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
+
+## 界面导览
+
+**从游戏库开始。** 点 **扫描**，也可以用 **添加游戏** 指定游戏主程序。虚幻引擎游戏的主程序通常在 `Binaries/Win64`。选中一行后，右侧的 **当前游戏** 就是这次安装或卸载的目标。勾选多款游戏时，使用游戏库里的批量操作。上图选中的是《巫师 3》的 DX12 目录。
+
+**选择补丁。** 展开右侧的 **适配方案**，可以查看项目主页和支持的显卡。选好方案后，按需选择 DLL 加载入口，再点 **安装并应用**。同一方案的下载包可复用。游戏内能开启哪些功能，还取决于游戏、补丁和显卡。
+
+### 调整当前游戏的预设
+
+点游戏行末的齿轮，查看这款游戏的倍率和高级参数。图中的 **4X（推荐）** 是补丁提供的选项，游戏仍可选用较低倍率。装好对应补丁后，点 **应用参数到当前游戏** 写入更改。
+
+[![《巫师 3》的预设参数，含 4X 推荐倍率及展开的高级参数](docs/preset-zh.webp)](docs/preset-zh.webp)
+
+### 查看和恢复运行库
+
+点右栏的 **DLSS / XeSS 运行库**。箭头左边是游戏里的版本，右边是准备使用的版本。例如图中 Streamline 可从 **2.14.1** 更新到 **2.14.16**。**备份并更新** 会保留原文件，需要回退时点 **恢复原件**。
+
+[![《巫师 3》的运行库，显示现有版本、推荐版本、文件位置和恢复原件按钮](docs/runtimes-zh.webp)](docs/runtimes-zh.webp)
+
+### 参考其他玩家的方案
+
+在右栏打开 **其他玩家分享的方案**，可按 **点赞最多**、**最近更新** 或 **下载最多** 排序。点 **查看完整信息**，先核对作者的显卡、补丁版本和改过的参数，再用 **安装并应用** 旁的箭头选择要采用的补丁、参数和运行库。
+
+[![《巫师 3》实机演示，从游戏库打开玩家方案列表，再查看作者使用的版本和修改过的参数](docs/player-plan-install.webp)](docs/player-plan-install.webp)
+
+图中作者测试的是 0.4.1，当前提供的是 0.4.3，详情页会标出这个差别。浏览公开方案可以直接进行，分享自己的方案或投票时再用邮箱登录。
+
+**外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
 ## 4.3.49 更新亮点
 
@@ -112,7 +126,9 @@ Pipo 作者使用 RTX 3070 测试 DX12 版，RTX 20 的兼容性仍待确认。�
 
 MFG 的 DLSS 模式需要游戏原生支持 Streamline DLSS 帧生成。Preset C 需要 310.9.16，RTX 20 需要对应的 310.9 运行库。1.7.3 在符合条件的 DX12 游戏中可通过游戏的 DLSS 帧生成开关使用 XeMFG 固定倍率。独立 XeMFG 路径支持符合 Intel 运行库和驱动要求的 NVIDIA、AMD 和 Intel 显卡。[上游 XeMFG 说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.7.3/docs/xemfg.md)
 
-Dlssg_for_sm86 的 XeSS 引擎使用自身 CUDA 后端，不等于通用 Intel XeSS DLL，也不因此支持 AMD / Intel。原版 0.4.3 面向 DX12；三角洲和 Vulkan 方案另行选择。Encore 不支持 GTX、AMD 或 Intel 显卡。专业卡、CMP 及未列出的型号未获上游明确保证；修改名称不会改变硬件能力。
+Dlssg_for_sm86 原版 0.4.3 用于 DX12，内置的 XeSS 引擎需要支持 CUDA 的 NVIDIA 显卡。玩《三角洲行动》或 Vulkan 游戏时，选择单独的 DX12/Vulkan 方案。**在《三角洲行动》中**，该方案会识别 RTX 20 系列和 **CMP 40HX**（`10DE:1F0B`）。40HX 的识别逻辑已核对，游戏内效果仍待实卡验证。
+
+RTX Encore 需要 GeForce RTX 显卡。使用专业卡或其他 CMP 型号时，请查看所选方案的硬件要求。
 
 **ANR FG 同时支持 N 卡、A 卡和 I 卡：**
 
@@ -124,13 +140,11 @@ Dlssg_for_sm86 的 XeSS 引擎使用自身 CUDA 后端，不等于通用 Intel X
 
 来源：[ANR 上游说明](https://github.com/apex-compute/ANR)。ANR FG 是帧生成功能，不等于 DLSS 神经渲染，也不会给 AMD / Intel 显卡添加 NVIDIA DLSS。具体游戏仍须满足上游要求。
 
-### 三步开始
+### 首次启动与切换补丁
 
-1. **退出游戏。** 扫描游戏库或手动添加真正负责渲染的 EXE；虚幻引擎游戏通常在 `Binaries/Win64`，不要只选启动器。
-2. **选择游戏和方案。** 确认 DLL 入口，在 **预设参数** 中查看设置，然后点击 **安装并应用**。没有特殊需求时先使用一个合适入口。
-3. **启动并检查。** 在游戏中启用其支持的插帧功能；有菜单的方案按上表快捷键打开。标注需重启的参数，在退出并重开游戏后生效。
+启动游戏后，如果画面设置里有帧生成选项，将其打开。补丁自带菜单时，可用上表中的快捷键打开。参数旁标有「需重启」时，退出并重新打开游戏即可生效。
 
-修改配置和卸载前请退出游戏。受管理且支持升级的安装可用“安装并应用”更新；切换补丁家族通常需要先卸载旧方案。遇到未知同名文件时会停止部署，避免直接覆盖。
+安装、更新或卸载前请退出游戏。升级同一方案时，支持直接更新的补丁可点 **安装并应用**。换用其他方案时，先卸载旧补丁。如果遇到来源不明的同名文件，管理器会停止安装并显示冲突路径。
 
 <details>
 <summary><b>DLL 名称、ASI 与 OptiScaler 的区别</b></summary>
@@ -138,7 +152,7 @@ Dlssg_for_sm86 的 XeSS 引擎使用自身 CUDA 后端，不等于通用 Intel X
 - 部分方案支持多选 DLL，ANR 每次只能选一个入口。多个入口可能重复加载并产生冲突；开放选择不代表已验证所有组合。ASI / 插件模式仍与独立 DLL 模式互斥。
 - Encore 的 `version.dll`、`winmm.dll`、`dxgi.dll`、`dinput8.dll` 与 `rtx-encore.asi` 使用上游对应文件，其他受支持名称使用主 DLL。原字节重命名保留原签名，不会替单独编译的代理签名，也不会增加图形 API 支持。
 - 使用 Bink 入口时，原文件应保留在补丁旁并命名为 `binkw64Hooked.dll` 或 `bink2w64Hooked.dll`。管理器不会自动改名或删除游戏原件。
-- MFG 插件模式要求已安装 OptiScaler 10，使用受支持的 `OptiScaler/plugins` 目录；管理器不自动安装 OptiScaler，也不自动识别自定义插件搜索路径。
+- MFG 插件模式使用游戏 EXE 旁已安装的 OptiScaler 10，以及它的标准插件目录 `OptiScaler/plugins`。想单独安装神经渲染补丁，可以在方案列表中选择 **OptiScaler-NR-PreSR-MFG**。
 
 </details>
 

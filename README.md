@@ -2,7 +2,7 @@
 
 # RTX-FG-Manager
 
-<img src="docs/brand-banner.png" alt="RTX-FG-Manager — Your games. Your settings." width="100%">
+<img src="docs/brand-banner.webp" alt="RTX-FG-Manager — Your games. Your settings." width="100%">
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -17,7 +17,7 @@
 
 <a href="docs/download-stats.json"><img alt="Total downloads" src="docs/downloads-total.svg"></a>
 
-[Download](#download) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
+[Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
 <a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.49/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
 <a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.49/RTXManager-4.3.49-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
@@ -26,23 +26,9 @@
 
 ---
 
-> **4.3.49 · Portable Windows x64 / experimental Linux x86_64. Choose the EXE or AppImage for your system. The manager and its patches have separate release versions.**
+**RTX-FG-Manager** is a portable tool maintained by **小南瓜**. Select a game to install a frame-generation patch, adjust its settings, see what other players use, or restore the game's original files.
 
-![RTX-FG-Manager game library](docs/screenshot-home.png)
-
-<p align="center"><sub>User-provided English interface screenshot</sub></p>
-
-![Installing a player-shared setup from the game library](docs/player-plan-install.gif)
-
-## One library. Multiple patch choices.
-
-**RTX-FG-Manager** is a portable Windows utility by **小南瓜** for installing, configuring, upgrading and removing supported frame-generation patches. A native Rust / GPUI interface keeps the game library in the center and the selected game's hardware, patch and actions together on the right. Windows is the supported release platform; the experimental Linux port manages Windows games running under Wine / Proton.
-
-| Manage | Customize | Recover |
-| :--- | :--- | :--- |
-| Scan or add games; individual and batch operations | A single configuration per game; supported DLL entry selection | Restore original files when removing a patch; roll back failed installs |
-| One complete download per scheme, reused from cache | Collapsible navigation, resizable inspector, 12–18 font sizes | Preserve unknown files, original Bink components and unrelated plugins |
-| First launch uses the system region: GitCode for mainland China, GitHub elsewhere. Change the source in Settings | Light/dark themes, 38 color schemes, five interface languages | No automatic replacement of game patches when the manager updates |
+[![Windows 4.3.49 game library in English. The Witcher 3 is selected, with the GPU, patch scheme, DLL entries and install action on the right.](docs/screenshot-home.webp)](docs/screenshot-home.webp)
 
 ## Download
 
@@ -69,6 +55,34 @@ chmod +x RTXManager-4.3.49-x86_64.AppImage
 Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.49/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
+
+## Interface tour
+
+**Start in the game library.** Choose **Scan** or use **Add game** to select the game's executable. For Unreal Engine games, it is often in `Binaries/Win64`. Selecting a row sets the **Current game** for installation and removal on the right. Use the library's batch actions for checked games. The screenshot shows the DX12 folder for *The Witcher 3*.
+
+**Choose a patch.** Open **Patch scheme** to find each project's homepage and supported GPUs. Select the DLL entry you need, then choose **Install and apply**. The manager can reuse a downloaded package for another game. The features available in-game depend on the title, patch and GPU.
+
+### Adjust a game's presets
+
+Open the gear at the end of a game row to see its multiplier and advanced settings. The patch offers **4X (recommended)** in this example. The game can still choose a lower multiplier. After installing the matching patch, choose **Apply to current game** to save your edits.
+
+[![The Witcher 3 preset window with the recommended 4X multiplier and advanced parameters](docs/preset-en.webp)](docs/preset-en.webp)
+
+### Inspect and restore runtimes
+
+Open **DLSS / XeSS runtimes** on the right. The arrow runs from the game's installed version to the selected version. Here, the Streamline plugins can go from **2.14.1** to **2.14.16**. **Back up and update** keeps the original files for **Restore original**.
+
+[![The Witcher 3 runtimes showing installed and recommended versions, file locations and the restore action](docs/runtimes-en.webp)](docs/runtimes-en.webp)
+
+### Use a setup shared by another player
+
+Open **Setups shared by other players** in the right sidebar. Sort by **Most liked**, **Recently updated** or **Most downloaded**. Choose **View full details** to compare the author's GPU, patch version and changed settings. The arrow beside **Install and apply** lets you choose which patch, parameters and runtimes to use.
+
+[![Windows walkthrough of The Witcher 3 shared setups, from the game library to the list and a player's version and preset comparison](docs/player-plan-install-en.webp)](docs/player-plan-install-en.webp)
+
+In this example the author tested 0.4.1 and the current patch is 0.4.3. The details flag the difference before installation. Anyone can browse public setups. Sign in by email to share one or vote.
+
+**Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
 ## 4.3.49 highlights
 
@@ -112,7 +126,9 @@ Sources: [Dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86), [Pipo for
 
 MFG's DLSS mode requires native Streamline DLSS Frame Generation. Preset C needs 310.9.16, and RTX 20 needs a compatible 310.9 runtime. In eligible DX12 games, 1.7.3 can use the game's DLSS Frame Generation switch for fixed-multiplier XeMFG. The standalone XeMFG path supports eligible NVIDIA, AMD and Intel GPUs with the required Intel runtime and driver. [Upstream XeMFG guide](https://github.com/dashdogy/MFG-Unlocker/blob/v1.7.3/docs/xemfg.md)
 
-Dlssg_for_sm86's XeSS engine uses its own CUDA backend, not a general-purpose Intel XeSS DLL; it does not add AMD / Intel support. Standard 0.4.3 targets DX12; the custom Delta Force and Vulkan packages are separate choices. Encore does not support GTX, AMD or Intel GPUs. Workstation, CMP and unlisted models have no explicit upstream guarantee; changing a GPU name cannot change its hardware capabilities.
+The standard Dlssg_for_sm86 0.4.3 package targets DX12. Its XeSS engine uses CUDA and requires an NVIDIA GPU. For Delta Force or Vulkan, select the separate DX12/Vulkan package. **In Delta Force**, this custom package recognizes RTX 20-series devices and the **CMP 40HX** (`10DE:1F0B`). The 40HX entry has been checked in code. In-game results on that card still need confirmation.
+
+RTX Encore requires a GeForce RTX GPU. Check the scheme's own requirements for workstation cards or other CMP models.
 
 **ANR FG supports NVIDIA, AMD and Intel GPUs:**
 
@@ -124,13 +140,11 @@ Dlssg_for_sm86's XeSS engine uses its own CUDA backend, not a general-purpose In
 
 Source: [ANR documentation](https://github.com/apex-compute/ANR). ANR FG generates frames; it is separate from DLSS Neural Rendering and does not enable NVIDIA DLSS on AMD / Intel GPUs. Upstream game requirements still apply.
 
-### Start in three steps
+### First launch and switching patches
 
-1. **Exit the game.** Scan your library or add the actual rendering EXE. Unreal games often use `Binaries/Win64`, rather than the launcher.
-2. **Select the game and patch.** Choose the intended DLL entry, review **Preset parameters**, then use **Install and apply**. Start with a single suitable entry unless your setup specifically needs more.
-3. **Launch and check.** Enable the game's supported frame-generation path. Use the menu key above when available; restart the game for settings marked as requiring restart.
+Start the game and enable frame generation in its graphics settings if available. For patches with their own menu, use the shortcut in the table above. If a setting asks for a restart, exit and reopen the game.
 
-Close the game before configuration changes or removal. Upgrade a managed supported installation with **Install and apply**; changing patch families generally requires removing the old patch first. Unknown collisions stop deployment instead of silently replacing files.
+Close the game before installing, updating or removing a patch. For a supported upgrade within the same scheme, choose **Install and apply**. When switching schemes, remove the old one first. If a file with the same name already exists and the manager cannot identify it, installation stops and shows the conflicting path.
 
 <details>
 <summary><b>DLL names, ASI and OptiScaler</b></summary>
@@ -138,14 +152,14 @@ Close the game before configuration changes or removal. Upgrade a managed suppor
 - Some schemes permit multiple DLL entries; ANR permits only one. Loading multiple copies can conflict; this is a choice, not a compatibility guarantee. ASI/plugin mode remains exclusive with standalone DLL mode.
 - Encore's `version.dll`, `winmm.dll`, `dxgi.dll`, `dinput8.dll` and `rtx-encore.asi` use their corresponding upstream files. Other supported names use the main DLL. Renaming identical bytes preserves that file's signature; it does not sign separately built proxies or add graphics API support.
 - For Bink loading, preserve the original as `binkw64Hooked.dll` or `bink2w64Hooked.dll` beside the patch. The manager does not automatically rename or delete the game's originals.
-- MFG plugin mode requires an already installed OptiScaler 10 and its supported `OptiScaler/plugins` directory. The manager does not install OptiScaler or automatically discover custom plugin paths.
+- MFG plugin mode uses an existing OptiScaler 10 installation beside the game EXE and its standard `OptiScaler/plugins` folder. To install the standalone neural-rendering patch, choose **OptiScaler-NR-PreSR-MFG** in the patch list.
 
 </details>
 
 <details>
 <summary><b>Encore 2.5.2 components and existing settings</b></summary>
 
-Select components in **DLSS / XeSS runtimes** and enable features in **Preset parameters**. Encore can experimentally add features to games without native DLSS / FG; these are not enabled for you by default. Added DLSS-G / Streamline and Intel components follow the installation's requirements; owned originals are backed up and restored.
+Select components in **DLSS / XeSS runtimes** and enable features in **Preset settings**. Encore can experimentally add features to games without native DLSS / FG. These features are off by default. The manager backs up the original files when replacing supported components.
 
 MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/GAMES-WITHOUT-DLSS.md)
 
@@ -168,8 +182,8 @@ Windows requires Microsoft Visual C++ 2015–2022 x64. Linux / Proton also needs
 | :--- | :--- |
 | **Update manager** | Updates the app. Does not automatically replace game patches. |
 | **Install and apply** | Installs or upgrades the selected supported patch; preserves managed configuration where supported. |
-| **Uninstall patch** | Removes owned patch components, managed state and recognized game-specific logs; restores eligible originals/settings. |
-| **Remove game** | Removes the library entry only. Does not uninstall the patch. |
+| **Remove patch** | Removes the patch's files and recognized game logs, then restores eligible originals and settings. |
+| **Remove games** | Removes the selected library entries. Installed patches stay in place. |
 | **Clear cache** | Removes downloaded cache data only. Does not uninstall the patch. |
 
 Cleanup includes dlssg frame-time/NGX logs, MFG game-specific temporary logs, Encore session/exception/performance logs, recognized crash dumps, and owned ANR settings and logs. Unknown files, manual captures and other games/plugins are retained. Files in use or unfinished restoration can be retried. In MFG plugin mode, OptiScaler settings are restored only if the manager changed them and they have not since been edited.

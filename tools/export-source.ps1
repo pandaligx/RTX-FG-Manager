@@ -148,10 +148,16 @@ if (-not $ExcludeCloudMetadata) {
     Add-Tree 'cloud/names' @('.json')
 }
 foreach ($name in @('.github/workflows/mirror-gitee.yml', '.github/workflows/payloads.yml', '.github/workflows/cloud-probe.yml')) { Add-File $name $false }
-foreach ($name in @('docs/brand-banner.svg', 'docs/brand-banner.png', 'docs/download-en.svg', 'docs/download-zh.svg', 'docs/download-linux-en.svg', 'docs/download-linux-zh.svg', 'docs/download-buttons-LICENSE.txt', 'docs/screenshot-home.png', 'docs/screenshot-home-zh.png')) { Add-File $name $false }
-Add-File 'docs/player-plan-install.gif' $false
+foreach ($name in @(
+    'docs/brand-banner.svg', 'docs/brand-banner.png', 'docs/download-en.svg', 'docs/download-zh.svg',
+    'docs/download-linux-en.svg', 'docs/download-linux-zh.svg', 'docs/download-buttons-LICENSE.txt',
+    'docs/screenshot-home.png', 'docs/screenshot-home-zh.png', 'docs/player-plan-install.gif',
+    'docs/brand-banner.webp', 'docs/screenshot-home.webp', 'docs/screenshot-home-zh.webp',
+    'docs/preset-en.webp', 'docs/preset-zh.webp', 'docs/runtimes-en.webp', 'docs/runtimes-zh.webp',
+    'docs/player-plan-install.webp', 'docs/player-plan-install-en.webp'
+)) { Add-File $name $false }
 
-$binaryExtensions = @('.png', '.ico', '.jpg', '.gif')
+$binaryExtensions = @('.png', '.ico', '.jpg', '.gif', '.webp')
 $findings = [Collections.Generic.List[string]]::new()
 $rules = [ordered]@{
     'private-key material' = '-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'
