@@ -56,9 +56,11 @@ class SourceAllowlistTests(unittest.TestCase):
             return tuple(map(int, value.split('.')))
 
         schemes = {scheme['id']: scheme for scheme in compact['schemes']}
-        self.assertEqual(set(schemes), set(bundled['scheme_policies']),
-                         'A cloud refresh must not hide a scheme shipped in this client')
-        for scheme_id, policy in bundled['scheme_policies'].items():
+        suspended = {'rtxfg-0.3.5-dx12-vulkan', 'rtxfg-0.4.1-dx12-vulkan'}
+        self.assertEqual(set(schemes), set(bundled['scheme_policies']) - suspended)
+        self.assertTrue(suspended.isdisjoint(p['scheme_id'] for p in index['packages']))
+        for scheme_id in schemes:
+            policy = bundled['scheme_policies'][scheme_id]
             with self.subTest(scheme=scheme_id):
                 archives = {package['archive'] for package in bundled['packages']
                             if package['scheme_id'] == scheme_id}

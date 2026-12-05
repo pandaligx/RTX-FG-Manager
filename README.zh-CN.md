@@ -98,8 +98,6 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | :--- | :--- | :--- |
 | **Dlssg_for_sm86 · 0.4.3** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.4.2（原版备用）** | 4.3.49 联网后可选。在 0.4.2 和 0.4.3 之间切换时，先退出游戏并卸载已装的补丁，再安装所选版本。 | 管理器 / INI |
-| **Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan** | 三角洲使用私有 Streamline 2.14.16。《迈尔斯》Steam 版从 INI 读取倍率。DLSS 默认 4X、最高 6X，XeSS 最高 4X。Vulkan XeSS 改变分辨率后需重启游戏。 | 管理器 / INI |
-| **Dlssg_for_sm86 · 0.3.5 · 额外支持三角洲专用 · DX12/Vulkan** | 保留额外支持三角洲的自定义方案，按游戏实际要求选择。 | 管理器 / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
 | **MFG-Unlocker · 1.7.3** | 普通安装选一个 DLL。游戏已有 OptiScaler 10 时也可选插件模式，卸载会还原主文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
 | **MFG-Unlocker · 1.6.1** | 兼容备用版本；XeMFG 仅用于已有 OptiScaler 的插件模式。 | 独立模式 **Backspace**；插件模式用 OptiScaler 菜单 |
@@ -114,8 +112,6 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | 方案 | RTX 20 · Turing | RTX 30 · Ampere | RTX 40 · Ada | RTX 50 · Blackwell |
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3 | 支持 | 支持 | 支持 | 支持 |
-| 0.4.3 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 支持 |
-| 0.3.5 · 三角洲专用 · DX12/Vulkan | 支持 | 支持 | 支持 | 不支持 |
 | MFG-Unlocker · 1.7.3 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
 | RTX Encore · 2.5.2 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
@@ -127,7 +123,7 @@ Pipo 作者使用 RTX 3070 测试 DX12 版，RTX 20 的兼容性仍待确认。�
 
 MFG 的 DLSS 模式需要游戏原生支持 Streamline DLSS 帧生成。Preset C 需要 310.9.16，RTX 20 需要对应的 310.9 运行库。1.7.3 在符合条件的 DX12 游戏中可通过游戏的 DLSS 帧生成开关使用 XeMFG 固定倍率。独立 XeMFG 路径支持符合 Intel 运行库和驱动要求的 NVIDIA、AMD 和 Intel 显卡。[上游 XeMFG 说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.7.3/docs/xemfg.md)
 
-Dlssg_for_sm86 原版 0.4.3 用于 DX12，内置的 XeSS 引擎需要支持 CUDA 的 NVIDIA 显卡。玩《三角洲行动》或 Vulkan 游戏时，选择单独的 DX12/Vulkan 方案。**在《三角洲行动》中**，该方案会识别 RTX 20 系列和 **CMP 40HX**（`10DE:1F0B`）。40HX 的识别逻辑已核对，游戏内效果仍待实卡验证。
+Dlssg_for_sm86 原版 0.4.3 用于 DX12，内置的 XeSS 引擎需要支持 CUDA 的 NVIDIA 显卡。 三角洲专用 DX12/Vulkan 方案（0.3.5 和 0.4.3）已暂时从管理器下架。
 
 RTX Encore 需要 GeForce RTX 显卡。使用专业卡或其他 CMP 型号时，请查看所选方案的硬件要求。
 

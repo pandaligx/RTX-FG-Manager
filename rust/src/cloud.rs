@@ -1733,13 +1733,6 @@ mod tests {
             "0.9.98"
         );
         assert_eq!(
-            previous
-                .selected(DELTA_041_SCHEME)
-                .upstream_version
-                .as_deref(),
-            Some(crate::delta::MILES_R3)
-        );
-        assert_eq!(
             current.selected(crate::upstream040::SCHEME).version,
             "0.4.3"
         );
@@ -1752,33 +1745,17 @@ mod tests {
         );
         let pre_miles = parse()?.expand_for_manager_version(&index, "4.3.39")?;
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;
-        assert_eq!(
-            hf1.selected(DELTA_041_SCHEME).upstream_version.as_deref(),
-            Some(crate::delta::MILES_INI_VERSION)
-        );
-        assert_eq!(
-            hf1.selected(DELTA_041_SCHEME).sha256,
-            "b2af64e2d6142d0226e77a9317c038bdf89e0b531e7642f58a1e6450dc821c8d"
-        );
         assert_eq!(hf1.selected(crate::rtxmfg_upgrade::SCHEME).version, "1.7.1");
         assert_eq!(
             current.selected(crate::rtxmfg_upgrade::SCHEME).version,
             "1.7.3"
         );
-        assert_eq!(
-            pre_miles
-                .selected(DELTA_041_SCHEME)
-                .upstream_version
-                .as_deref(),
-            Some(crate::delta::SIX_X_VERSION)
-        );
-        assert_eq!(
-            current
-                .selected(DELTA_041_SCHEME)
-                .upstream_version
-                .as_deref(),
-            Some(crate::delta::DELTA_043)
-        );
+        for catalog in [&old, &pre_miles, &hf1, &previous, &current] {
+            for suspended in [DELTA_SCHEME, DELTA_041_SCHEME] {
+                assert!(!catalog.is_installable(suspended));
+                assert!(!catalog.schemes().iter().any(|p| p.scheme_id == suspended));
+            }
+        }
         assert_eq!(
             old.selected(crate::anr::SCHEME).upstream_version.as_deref(),
             Some("0.0.16-B16")

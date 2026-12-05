@@ -98,8 +98,6 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 | :--- | :--- | :--- |
 | **Dlssg_for_sm86 · 0.4.3** | Complete bundle with XeSS 2X–4X; fresh installs default to `Optimized=1`, preset A and SR off. | Manager / INI |
 | **Dlssg_for_sm86 · 0.4.2 (Stock fallback)** | Available through the cloud catalog in 4.3.49. Close the game and uninstall its current patch before switching between 0.4.2 and 0.4.3. | Manager / INI |
-| **Dlssg_for_sm86 · 0.4.3 · 额外支持三角洲专用 · DX12/Vulkan** | Delta Force uses private Streamline 2.14.16. Miles Morales on Steam reads the multiplier from the INI. DLSS defaults to 4X and supports up to 6X. XeSS supports up to 4X. Restart after changing resolution with Vulkan XeSS. | Manager / INI |
-| **Dlssg_for_sm86 · 0.3.5 · 额外支持三角洲专用 · DX12/Vulkan** | Retained custom route with additional Delta Force support. Choose according to the actual game's requirements. | Manager / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 replaces the older Vulkan entry. Defaults to preset C, kernel mode 2 and 4X. You can select multiple entry DLLs. | Manager / INI |
 | **MFG-Unlocker · 1.7.3** | Choose one DLL for standalone installation. Games with OptiScaler 10 can also use plugin mode. Uninstalling restores the original host. | **Backspace** in standalone mode, OptiScaler menu in plugin mode |
 | **MFG-Unlocker · 1.6.1** | Compatibility fallback; XeMFG requires the existing OptiScaler plugin route. | **Backspace** standalone; OptiScaler menu in plugin mode |
@@ -114,8 +112,6 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | Scheme | RTX 20 · Turing | RTX 30 · Ampere | RTX 40 · Ada | RTX 50 · Blackwell |
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3 | Supported | Supported | Supported | Supported |
-| 0.4.3 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Supported |
-| 0.3.5 · Extra Delta Force support · DX12/Vulkan | Supported | Supported | Supported | Not supported |
 | MFG-Unlocker · 1.7.3 / 1.6.1 | Supported | Supported | Supported | Supported |
 | RTX Encore · 2.5.2 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
@@ -127,7 +123,7 @@ Sources: [Dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86), [Pipo for
 
 MFG's DLSS mode requires native Streamline DLSS Frame Generation. Preset C needs 310.9.16, and RTX 20 needs a compatible 310.9 runtime. In eligible DX12 games, 1.7.3 can use the game's DLSS Frame Generation switch for fixed-multiplier XeMFG. The standalone XeMFG path supports eligible NVIDIA, AMD and Intel GPUs with the required Intel runtime and driver. [Upstream XeMFG guide](https://github.com/dashdogy/MFG-Unlocker/blob/v1.7.3/docs/xemfg.md)
 
-The standard Dlssg_for_sm86 0.4.3 package targets DX12. Its XeSS engine uses CUDA and requires an NVIDIA GPU. For Delta Force or Vulkan, select the separate DX12/Vulkan package. **In Delta Force**, this custom package recognizes RTX 20-series devices and the **CMP 40HX** (`10DE:1F0B`). The 40HX entry has been checked in code. In-game results on that card still need confirmation.
+The standard Dlssg_for_sm86 0.4.3 package targets DX12. Its XeSS engine uses CUDA and requires an NVIDIA GPU. The custom Delta Force DX12/Vulkan schemes (0.3.5 and 0.4.3) are temporarily unavailable in the manager.
 
 RTX Encore requires a GeForce RTX GPU. Check the scheme's own requirements for workstation cards or other CMP models.
 
