@@ -1017,6 +1017,15 @@ fn retain_newer_baseline(catalog: &mut Catalog, baseline: &Catalog) {
                 "b2af64e2d6142d0226e77a9317c038bdf89e0b531e7642f58a1e6450dc821c8d",
             );
         if latest(baseline).is_some_and(|version| version > current) || known_hotfix {
+            // These two schemes were withdrawn before the stock hotfix shipped.
+            // A newer index may explicitly offer them again.
+            if scheme == crate::upstream040::SCHEME
+                && current
+                    < semver::Version::parse(crate::upstream040::BUGFIX2)
+                        .expect("stock hotfix version")
+            {
+                hide_suspended_delta(catalog);
+            }
             let position = catalog
                 .packages
                 .iter()
@@ -1072,8 +1081,23 @@ pub fn cached() -> Catalog {
     assets::cache_root()
         .ok()
         .map(|r| cached_at(&r))
-        .unwrap_or_else(bundled)
+        .unwrap_or_else(offline_catalog)
 }
+// Keep historical package identities for repair, but never offer the suspended
+// Delta schemes on first launch or from a known pre-withdrawal cached catalog.
+fn hide_suspended_delta(c: &mut Catalog) {
+    for id in [DELTA_SCHEME, DELTA_041_SCHEME] {
+        c.scheme_policies.remove(id);
+        c.packages.retain(|p| p.scheme_id != id);
+    }
+}
+
+pub fn offline_catalog() -> Catalog {
+    let mut c = bundled();
+    hide_suspended_delta(&mut c);
+    c
+}
+
 fn cached_at(root: &Path) -> Catalog {
     // Keep schema-2 clients and their offline cache independent of this upgrade.
     core::read_json(&root.join("cloud-catalog-bundles.json"), 1024 * 1024)
@@ -1092,10 +1116,13 @@ fn cached_at(root: &Path) -> Catalog {
             }
             c.enable_legacy_delta_sm89();
             retain_newer_baseline(&mut c, &baseline);
+            if c.revision == baseline.revision {
+                hide_suspended_delta(&mut c);
+            }
             c
         })
         .filter(|c| c.validate().is_ok())
-        .unwrap_or_else(bundled)
+        .unwrap_or_else(offline_catalog)
 }
 pub fn refresh() -> Result<Catalog> {
     refresh_with_options(false, &AtomicBool::new(false), |_| {})
@@ -1736,6 +1763,21 @@ mod tests {
             current.selected(crate::upstream040::SCHEME).version,
             "0.4.3"
         );
+        assert_eq!(
+            current
+                .selected(crate::upstream040::SCHEME)
+                .upstream_version
+                .as_deref(),
+            Some(crate::upstream040::BUGFIX2)
+        );
+        let prior = parse()?.expand_for_manager_version(&index, "4.3.49")?;
+        assert_eq!(
+            prior
+                .selected(crate::upstream040::SCHEME)
+                .upstream_version
+                .as_deref(),
+            Some("0.4.3")
+        );
         let fallback = "dlssg-0.4.2-stock-compat";
         assert!(!previous.is_installable(fallback));
         assert_eq!(current.selected(fallback).version, "0.4.2");
@@ -1750,7 +1792,14 @@ mod tests {
             current.selected(crate::rtxmfg_upgrade::SCHEME).version,
             "1.7.3"
         );
-        for catalog in [&old, &pre_miles, &hf1, &previous, &current] {
+        for catalog in [
+            &old,
+            &pre_miles,
+            &hf1,
+            &previous,
+            &current,
+            &offline_catalog(),
+        ] {
             for suspended in [DELTA_SCHEME, DELTA_041_SCHEME] {
                 assert!(!catalog.is_installable(suspended));
                 assert!(!catalog.schemes().iter().any(|p| p.scheme_id == suspended));
@@ -1897,8 +1946,11 @@ mod tests {
         retain_newer_baseline(&mut stale, &baseline);
         assert_eq!(
             serde_json::to_value(&stale.packages).unwrap(),
-            serde_json::to_value(&baseline.packages).unwrap()
+            serde_json::to_value(&offline_catalog().packages).unwrap()
         );
+        for id in [DELTA_SCHEME, DELTA_041_SCHEME] {
+            assert!(!stale.is_installable(id));
+        }
         assert_eq!(
             stale.scheme_policies[scheme].parameter_profile,
             baseline.scheme_policies[scheme].parameter_profile

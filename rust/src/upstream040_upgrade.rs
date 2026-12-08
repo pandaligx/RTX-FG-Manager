@@ -43,8 +43,7 @@ fn mutable_config(record: &core::Record, name: &str) -> bool {
 }
 
 fn custom_revision_upgrade(old: &core::Record, new: &core::Record) -> bool {
-    if old.scheme_id.as_deref() != Some(crate::cloud::DELTA_041_SCHEME)
-        || !matching_backend(old, new)
+    if !matching_backend(old, new)
         || old.backend != upstream040::BACKEND
         || old.payload_version != new.payload_version
     {
@@ -54,6 +53,14 @@ fn custom_revision_upgrade(old: &core::Record, new: &core::Record) -> bool {
         .upstream_version
         .as_deref()
         .or(old.payload_version.as_deref());
+    if old.scheme_id.as_deref() == Some(SCHEME) {
+        return old.payload_version.as_deref() == Some("0.4.3")
+            && from == Some("0.4.3")
+            && new.upstream_version.as_deref() == Some(upstream040::BUGFIX2);
+    }
+    if old.scheme_id.as_deref() != Some(crate::cloud::DELTA_041_SCHEME) {
+        return false;
+    }
     matches!(
         (
             old.payload_version.as_deref(),

@@ -36,11 +36,13 @@ fn game(target: &core::DeploymentTarget) -> bool {
 pub(crate) fn supports_scheme(scheme: &str, version: &str) -> bool {
     matches!(
         (scheme, version),
-        (crate::upstream040::SCHEME, "0.4.2" | "0.4.3")
-            | (
-                crate::cloud::DELTA_041_SCHEME,
-                crate::delta::MILES_R3 | crate::delta::DELTA_043
-            )
+        (
+            crate::upstream040::SCHEME,
+            "0.4.2" | "0.4.3" | crate::upstream040::BUGFIX2
+        ) | (
+            crate::cloud::DELTA_041_SCHEME,
+            crate::delta::MILES_R3 | crate::delta::DELTA_043
+        )
     )
 }
 
@@ -465,6 +467,7 @@ mod tests {
         assert!(eligible(&t, cloud::DELTA_041_SCHEME, delta::MILES_R3));
         assert!(eligible(&t, cloud::DELTA_041_SCHEME, delta::DELTA_043));
         assert!(eligible(&t, upstream040::SCHEME, "0.4.3"));
+        assert!(eligible(&t, upstream040::SCHEME, upstream040::BUGFIX2));
         assert!(!eligible(
             &t,
             cloud::DELTA_041_SCHEME,

@@ -143,6 +143,7 @@ test('Where Winds Meet kit survives sharing and editing; older clients see only 
     patchVersion:'0.4.2',entries:['version.dll'],runtimes:{schema:1,components:[component]}};
   assert.equal((await modern('GET','/v1/capabilities')).yanyunNr,1);
   assert.doesNotThrow(()=>recipe({...draft,scheme:'rtxfg-0.4.1-dx12-vulkan',patchVersion:'0.4.2+rtxfg.3'}));
+  assert.doesNotThrow(()=>recipe({...draft,patchVersion:'0.4.3+bugfix.2'}));
   for(const change of [{entries:['dxgi.dll']},{scheme:content().scheme},{patchVersion:'0.4.1'},{neuralRuntime:'310.9.16'},
     {runtimes:{schema:1,components:[{...component,packageVersion:'1.0.1'}]}},
     {runtimes:{schema:1,components:[component,{kind:'nr',source:'game',versions:['310.9.16']}]}}]) {

@@ -59,7 +59,7 @@ fn run() -> anyhow::Result<()> {
         Some("--rename-manager") => rtx_fg_manager::executable_name::apply(&PathBuf::from(arg(2)?)),
         Some("--bundle-check") => {
             // Prepare one chosen entry in the download cache, never deploy it.
-            let catalog = rtx_fg_manager::cloud::bundled();
+            let catalog = rtx_fg_manager::cloud::offline_catalog();
             let scheme = arg(2)?;
             anyhow::ensure!(
                 catalog.schemes().iter().any(|p| &p.scheme_id == scheme),
@@ -109,7 +109,7 @@ fn run() -> anyhow::Result<()> {
         Some("--cloud-check") => {
             let mode = args.get(3).map(String::as_str).unwrap_or("normal");
             let mut catalog = if mode.starts_with("bundled") {
-                rtx_fg_manager::cloud::bundled()
+                rtx_fg_manager::cloud::offline_catalog()
             } else if mode == "offline" {
                 rtx_fg_manager::cloud::cached()
             } else {

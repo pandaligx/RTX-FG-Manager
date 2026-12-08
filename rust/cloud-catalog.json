@@ -421,12 +421,12 @@
       "version": "0.2.6"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-version-71122da43e04",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-version-e747a3c90816",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
@@ -435,37 +435,37 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 893176,
+          "bytes": 897824,
           "name": "version.dll",
-          "sha256": "4f0c77856f902fcb704eee4fcd58327244e3a00b4736a515614806d82c631f86"
+          "sha256": "c9d4fa4f87b4cdd5cc823b6f6e28aeceba8d16d24259c8425fcf375b3891ca23"
         }
       ],
-      "id": "dlssg-0.4.3-entry-version-71122da43e04",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-version-e747a3c90816",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-winmm-c660ce3e368b",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-winmm-a79ecab67bba",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
@@ -474,43 +474,43 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 904552,
+          "bytes": 908648,
           "name": "winmm.dll",
-          "sha256": "1a41c5cfd3989e348bf2620f851f1ee17234e68d53ea410939d7b42504d40d6a"
+          "sha256": "8e70a92b251a79340042675c5e0769bd318a52242b193688c9e94db211fca162"
         }
       ],
-      "id": "dlssg-0.4.3-entry-winmm-c660ce3e368b",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-winmm-a79ecab67bba",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "winmm.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-dbghelp-5d1d8dfa6242",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-dbghelp-39858a68c9c2",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
-          "bytes": 911280,
+          "bytes": 915408,
           "name": "dbghelp.dll",
-          "sha256": "5433bfcbe1f4e5c58115d3bec842144388e96729cb416f75f25cd46cffec51a9"
+          "sha256": "8cbc9a5835ce1c91587bb126825a800fc47074e9ca8157e00f09b2b76c9a43b3"
         },
         {
           "bytes": 2497,
@@ -518,38 +518,38 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.3-entry-dbghelp-5d1d8dfa6242",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-dbghelp-39858a68c9c2",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "dbghelp.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-dinput8-f1de9edab2cc",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-dinput8-8adae1688e5b",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
-          "bytes": 892592,
+          "bytes": 896760,
           "name": "dinput8.dll",
-          "sha256": "8349d535d3476a3e0d5a314f3532159daa2420948b0a256dbe3b44d0978f3875"
+          "sha256": "30dc93aba5acb36a7e4832ea8a8af84f52aaeacb813738279672a9d4796c84d2"
         },
         {
           "bytes": 2497,
@@ -557,32 +557,32 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.3-entry-dinput8-f1de9edab2cc",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-dinput8-8adae1688e5b",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-dxgi-4fab55c3f43e",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-dxgi-47b494a987a9",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
@@ -591,43 +591,43 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         },
         {
-          "bytes": 893688,
+          "bytes": 898336,
           "name": "dxgi.dll",
-          "sha256": "c079e4de54347336884e6e67be11ea53f61fbcee53cb146375a81af0e3cac9e3"
+          "sha256": "ff5900b2aa0b57e8f63d8df8c631f6021c4261cef1a0ed0a4e88a0e28df668da"
         }
       ],
-      "id": "dlssg-0.4.3-entry-dxgi-4fab55c3f43e",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-dxgi-47b494a987a9",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-entry-d3d12-807749472fec",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-entry-d3d12-f380bbc27873",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": false,
       "files": [
         {
-          "bytes": 893688,
+          "bytes": 898336,
           "name": "d3d12.dll",
-          "sha256": "c677974a8bf10a2e1a98d5ad0bdb8e75064424b24276ee27f3ce4f1492b79a67"
+          "sha256": "56bd12c364b02cc52d5390fbed173c25e2e1f72cb83b063741db1ab037da461b"
         },
         {
           "bytes": 2497,
@@ -635,100 +635,100 @@
           "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
         }
       ],
-      "id": "dlssg-0.4.3-entry-d3d12-807749472fec",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-entry-d3d12-f380bbc27873",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "d3d12.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-backend-sm86_backend-9d66a7646e89",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-backend-sm86_backend-f19b47b23937",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
-          "bytes": 2809880,
+          "bytes": 2827464,
           "name": "dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "9d66a7646e89b4948f6f14a977cd73ddcb7c3393ae072da6407906b94dc862b6"
+          "sha256": "f19b47b23937108d894392ece7a9df72a38434387c620757f05c9a8d833c1443"
         }
       ],
-      "id": "dlssg-0.4.3-component-backend-sm86_backend-9d66a7646e89",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-backend-sm86_backend-f19b47b23937",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-kernels-fg_kernels-7e5ed15282bb",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-kernels-fg_kernels-50c7c7b3a092",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
           "bytes": 20179728,
           "name": "dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "7e5ed15282bbe7b4199182ad8bc3d27ee66401f8b02929a132622d746eb788fa"
+          "sha256": "50c7c7b3a0921789f86601547d3dcdfa1eb611f28725082db1785797ee29c205"
         }
       ],
-      "id": "dlssg-0.4.3-component-kernels-fg_kernels-7e5ed15282bb",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-kernels-fg_kernels-50c7c7b3a092",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-runtime-nvngx_dlssg-cadee1aa6db3",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
@@ -737,66 +737,66 @@
           "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"
         }
       ],
-      "id": "dlssg-0.4.3-component-runtime-nvngx_dlssg-cadee1aa6db3",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-xefg-xefg_kernels-5cbcac4f219d",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-xefg-xefg_kernels-00daa6b4e7b1",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
           "bytes": 24585464,
           "name": "dlssg_sm86/xefg/xefg_kernels.dll",
-          "sha256": "5cbcac4f219d0599e80cfbf08fb3dbcca299a3946df68f81f352ce4eab5c59ec"
+          "sha256": "00daa6b4e7b1373cd096960dbfa1ef3285f8221db2297c8485673b7a20bb4724"
         }
       ],
-      "id": "dlssg-0.4.3-component-xefg-xefg_kernels-5cbcac4f219d",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-xefg-xefg_kernels-00daa6b4e7b1",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-sr-nvngx_dlss-858ccff96360",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-sr-nvngx_dlss-858ccff96360",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
@@ -805,66 +805,66 @@
           "sha256": "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2"
         }
       ],
-      "id": "dlssg-0.4.3-component-sr-nvngx_dlss-858ccff96360",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-sr-nvngx_dlss-858ccff96360",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-sr-sr_kernels-cc52d5902184",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-sr-sr_kernels-fb03e7558372",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
           "bytes": 24672744,
           "name": "dlssg_sm86/sr/sr_kernels.dll",
-          "sha256": "cc52d59021845103e430092670fdd47d7adfcf7af70c6694144d5a6a9b888cd4"
+          "sha256": "fb03e75583729b96960ec414843f5d16dbac677c1c280fdf44d2c8fc191757d0"
         }
       ],
-      "id": "dlssg-0.4.3-component-sr-sr_kernels-cc52d5902184",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-sr-sr_kernels-fb03e7558372",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-notices-66773cdb6c4a",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-notices-66773cdb6c4a",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
@@ -878,32 +878,32 @@
           "sha256": "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9"
         }
       ],
-      "id": "dlssg-0.4.3-notices-66773cdb6c4a",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-notices-66773cdb6c4a",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-rr-nvngx_dlssd-8be37e0da7a0",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
@@ -912,56 +912,56 @@
           "sha256": "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf"
         }
       ],
-      "id": "dlssg-0.4.3-component-rr-nvngx_dlssd-8be37e0da7a0",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
     {
-      "archive": "dlssg-0.4.3-complete-913a2b26a445.zip",
-      "archive_prefix": "dlssg-0.4.3-component-rr-rr_kernels-42ef7cad2637",
+      "archive": "dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+      "archive_prefix": "dlssg-0.4.3-bugfix2-component-rr-rr_kernels-96d670c34ae0",
       "backends": [
         "upstream040"
       ],
-      "bytes": 146136775,
+      "bytes": 146156558,
       "component": true,
       "files": [
         {
           "bytes": 7959832,
           "name": "dlssg_sm86/rr/rr_kernels.dll",
-          "sha256": "42ef7cad2637b5e6955b4d7ac35495bc26be7e8a3e69e0422d21b19a92d6aec8"
+          "sha256": "96d670c34ae0ab4dae13b5aa25dc78e3aa292556c863ef50519f306d44783a2c"
         }
       ],
-      "id": "dlssg-0.4.3-component-rr-rr_kernels-42ef7cad2637",
-      "label": "Dlssg_for_sm86 · 0.4.3",
+      "id": "dlssg-0.4.3-bugfix2-component-rr-rr_kernels-96d670c34ae0",
+      "label": "Dlssg_for_sm86 · 0.4.3-bugfix2",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.3",
-        "ja": "Dlssg_for_sm86 · 0.4.3",
-        "ko": "Dlssg_for_sm86 · 0.4.3",
-        "ru": "Dlssg_for_sm86 · 0.4.3",
-        "zh": "Dlssg_for_sm86 · 0.4.3"
+        "en": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ja": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ko": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "ru": "Dlssg_for_sm86 · 0.4.3-bugfix2",
+        "zh": "Dlssg_for_sm86 · 0.4.3-bugfix2"
       },
       "proxy": "version.dll",
       "scheme_id": "upstream-0.3.5-310-9",
-      "sha256": "913a2b26a4451545ae5d93f3fa6158ec6576a3f428c6e5e5dddd2c3c552b42fe",
-      "upstream_version": "0.4.3",
+      "sha256": "55151c3745e3fecabb173dd3d2cf98c4c4671f5a07d3efbfc8ba83f08def1957",
+      "upstream_version": "0.4.3+bugfix.2",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-complete-913a2b26a445.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/dlssg-0.4.3-bugfix2-complete-55151c3745e3.zip"
       },
       "version": "0.4.3"
     },
@@ -3373,7 +3373,7 @@
       "version": "0.4.2"
     }
   ],
-  "revision": "bundles-d7db1560cda99469112e",
+  "revision": "bundles-c12e8d1dd8b3befe7984",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {

@@ -621,7 +621,7 @@ impl Controller {
             names_status: String::new(),
             names_generation: 0,
             names_cancel: Arc::new(AtomicBool::new(false)),
-            catalog: cloud::bundled(),
+            catalog: cloud::offline_catalog(),
             pending_catalog: None,
             pending_runtime_catalog: None,
             runtime_catalog_load: RuntimeCatalogLoad::default(),

@@ -456,6 +456,59 @@ fn cache_owned(path: &Path, name: &str) -> Result<bool> {
         .is_some_and(|v| v.iter().any(|x| x.as_str() == Some(&a)))
         || b.is_some_and(|h| listed("cache_image_sha256", &h)))
 }
+
+// The upstream JIT writes CUDA ELF binaries followed by their SHA-256 digest.
+// Its cache key includes the PTX digest, architecture, driver and adapter LUID.
+fn scan_stock_jit(
+    dir: &Path,
+    kept: &mut BTreeSet<PathBuf>,
+    targets: &mut BTreeMap<PathBuf, String>,
+    dirs: &mut BTreeSet<PathBuf>,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    static NAME: OnceLock<regex::Regex> = OnceLock::new();
+    let pattern = NAME.get_or_init(|| {
+        regex::Regex::new(
+            r"^[0-9a-f]{64}_sm[0-9]{2,3}_cuda[0-9]{4,6}_[0-9a-f]{16}\.cubin(?:\.tmp)?$",
+        )
+        .expect("fixed Dlssg JIT filename pattern")
+    });
+    let parent = core::no_links(&dir.join("dlssg_sm86"))?;
+    let root = parent.join("jit");
+    match fs::symlink_metadata(&root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+        Ok(m) if core::is_link(&m) || !m.is_dir() => {
+            kept.insert(root);
+            return Ok(());
+        }
+        Ok(_) => {}
+    }
+    for entry in fs::read_dir(core::no_links(&root)?)? {
+        let entry = entry?;
+        let path = entry.path();
+        let m = fs::symlink_metadata(&path)?;
+        if !core::is_link(&m)
+            && m.is_file()
+            && (96..=128 * 1024 * 1024).contains(&m.len())
+            && pattern.is_match(&entry.file_name().to_string_lossy())
+        {
+            let data = fs::read(core::no_links(&path)?)?;
+            if let Some((elf, trailer)) = data.split_last_chunk::<32>()
+                && elf.starts_with(b"\x7fELF\x02\x01")
+                && elf.get(18..20) == Some(&190u16.to_le_bytes())
+                && Sha256::digest(elf)[..] == trailer[..]
+            {
+                targets.insert(path, core::hash(&data));
+                continue;
+            }
+        }
+        kept.insert(path);
+    }
+    dirs.insert(root);
+    Ok(())
+}
+
 fn scan_generated(
     root: &Path,
     kind: &str,
@@ -1029,6 +1082,20 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     }
     for (folder, kind) in &roots {
         scan_generated(folder, kind, &mut kept, &mut targets, &mut dirs)?;
+    }
+    if record.backend == crate::upstream040::BACKEND
+        && matches!(
+            record.scheme_id.as_deref(),
+            Some(crate::upstream040::SCHEME) | None
+        )
+        && crate::upstream040::profile_for_version(
+            record
+                .upstream_version
+                .as_deref()
+                .or(record.payload_version.as_deref()),
+        ) == crate::upstream040::PROFILE_043
+    {
+        scan_stock_jit(dir, &mut kept, &mut targets, &mut dirs)?;
     }
     for name in [".rtx-fg-script.json", ".rtx-fg-manager.json"] {
         let q = core::no_links(&dir.join(name))?;
