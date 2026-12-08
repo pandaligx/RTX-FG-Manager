@@ -270,6 +270,8 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
 #[test]
 fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
     let (_data, mut c) = controller();
+    // Exercise both implementations even when the offline menu hides Delta.
+    c.catalog = cloud::bundled();
     assert!(c.has_patch_options(upstream040::SCHEME));
     assert!(c.has_patch_options(cloud::DELTA_041_SCHEME));
     for other in [

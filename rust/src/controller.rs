@@ -5580,6 +5580,7 @@ mod tests {
     #[test]
     fn game_selection_follows_records_and_explicit_choices_do_not_leak() {
         let (_dir, mut c) = controller();
+        let second_scheme = "dlssg-0.4.2-stock-compat";
         c.games = vec![
             Game {
                 exe: "A.exe".into(),
@@ -5592,7 +5593,7 @@ mod tests {
         ];
         for (exe, scheme, proxy) in [
             ("A.exe", "upstream-0.3.5-310-9", "d3d12.dll"),
-            ("B.exe", "rtxfg-0.3.5-dx12-vulkan", "version.dll"),
+            ("B.exe", second_scheme, "version.dll"),
         ] {
             c.deployments.insert(exe.into(), {
                 let mut snapshot = rtx_fg_manager::deployment::Snapshot::default();
@@ -5608,7 +5609,7 @@ mod tests {
         c.set_game_option("A.exe", "logging_level", "3");
         c.set_selection(c.cloud_scheme(), 0, vec!["winmm.dll".into()]);
         c.focus = Some("B.exe".into());
-        assert_eq!(c.cloud_scheme(), "rtxfg-0.3.5-dx12-vulkan");
+        assert_eq!(c.cloud_scheme(), second_scheme);
         assert_eq!(c.proxies(), vec!["version.dll"]);
         assert_eq!(c.preset_values("B.exe")["logging_level"], "1");
         c.channel.send(Event::PresetRead {
@@ -5623,7 +5624,7 @@ mod tests {
             consistent: true,
         });
         c.events();
-        assert_eq!(c.cloud_scheme(), "rtxfg-0.3.5-dx12-vulkan");
+        assert_eq!(c.cloud_scheme(), second_scheme);
         c.focus = Some("A.exe".into());
         assert_eq!(c.proxies(), vec!["winmm.dll"]);
         assert_eq!(c.cloud_series(), 0);
@@ -5632,7 +5633,7 @@ mod tests {
             c.games[0].extra["deployment_choice"]["scheme"],
             "upstream-0.3.5-310-9"
         );
-        assert_eq!(c.scheme_for(Some("B.exe")), "rtxfg-0.3.5-dx12-vulkan");
+        assert_eq!(c.scheme_for(Some("B.exe")), second_scheme);
         c.close();
         c.tick_close();
     }
@@ -7129,6 +7130,9 @@ mod tests {
     fn uninstalled_dlssg_uses_current_defaults_without_deleting_preferences() {
         let (_dir, mut c) = controller();
         let scheme = rtx_fg_manager::upstream040::SCHEME;
+        let fallback = "dlssg-0.4.2-stock-compat";
+        let suspended = cloud::DELTA_SCHEME;
+        assert!(!c.catalog.scheme_policies.contains_key(suspended));
         let exe = "A.exe";
         let old = rtx_fg_manager::presets::defaults("upstream040", &BTreeMap::new());
         c.games = vec![Game {
@@ -7137,7 +7141,7 @@ mod tests {
             extra: [
                 (
                     "preset_options_v2".into(),
-                    json!({scheme:old, "rtxfg-0.3.5-dx12-vulkan":{"optimized":"2"}}),
+                    json!({scheme:old, fallback:{"optimized":"2"}, suspended:{"optimized":"2"}}),
                 ),
                 ("preset_options".into(), json!({"upstream040":old})),
                 ("preset_dirty".into(), json!({scheme:false})),
@@ -7174,8 +7178,12 @@ mod tests {
         assert_eq!(c.preset_values(exe)["rr_mode"], "Off");
         assert_eq!(c.games[0].title, "My game");
         assert_eq!(
-            c.games[0].extra["preset_options_v2"]["rtxfg-0.3.5-dx12-vulkan"]["optimized"],
+            c.games[0].extra["preset_options_v2"][fallback]["optimized"],
             "1"
+        );
+        assert_eq!(
+            c.games[0].extra["preset_options_v2"][suspended]["optimized"],
+            "2"
         );
         c.save();
         let persisted = c.state.clone();
@@ -7190,6 +7198,10 @@ mod tests {
         );
         restarted.focus = Some(exe.into());
         assert_eq!(restarted.preset_values(exe)["optimized"], "1");
+        assert_eq!(
+            restarted.games[0].extra["preset_options_v2"][suspended]["optimized"],
+            "2"
+        );
         restarted.close();
         restarted.tick_close();
     }
