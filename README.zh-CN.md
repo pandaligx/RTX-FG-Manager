@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/RTXManager-4.3.49-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## 下载
 
-**版本 4.3.49** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.50** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 来源 | 下载入口 | 用途 |
 | :--- | :--- | :--- |
-| **GitCode** | [打开 4.3.49 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.49) | 国内默认下载源 |
-| **GitHub** | [打开 4.3.49 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.49) | 主项目与备用源 |
-| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/RTXManager-4.3.49-x86_64.AppImage) | Linux x86_64 国内下载 |
-| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.49/RTXManager-4.3.49-x86_64.AppImage) | Linux x86_64 备用下载 |
+| **GitCode** | [打开 4.3.50 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.50) | 国内默认下载源 |
+| **GitHub** | [打开 4.3.50 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.50) | 主项目与备用源 |
+| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage) | Linux x86_64 国内下载 |
+| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage) | Linux x86_64 备用下载 |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.49-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.50-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.49-x86_64.AppImage
-./RTXManager-4.3.49-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.50-x86_64.AppImage
+./RTXManager-4.3.50-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.49/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -84,11 +84,10 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.49 更新亮点
+## 4.3.50 更新亮点
 
-- Dlssg_for_sm86 原版和三角洲 DX12/Vulkan 方案升级到 0.4.3。默认 DLSS 4X，DLSS 最高 6X，XeSS 最高 4X。超分辨率和光线重建默认关闭，可在预设中调整。
-- MFG Unlocker 升级到 1.7.3，修复部分游戏使用 XeMFG 时倍率停在 2X 的问题。
-- OptiScaler 升级到 0.10.0，保留简体中文菜单，采用新版 Wine / Proton 默认配置。
+- 原版 Dlssg_for_sm86 更新至 0.4.3-bugfix2，修复部分 Windows 10 电脑使用 XeSS 帧生成失败，以及部分游戏搭配 OptiScaler 时黑屏的问题。
+- 从原版 0.4.3 升级可保留现有预设。卸载时会清理补丁在该游戏中生成的编译缓存。
 
 [查看完整更新日志 →](CHANGELOG.zh-CN.md)
 
@@ -96,7 +95,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 | 方案 | 主要说明 | 参数 / 菜单 |
 | :--- | :--- | :--- |
-| **Dlssg_for_sm86 · 0.4.3** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
+| **Dlssg_for_sm86 · 0.4.3-bugfix2** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.4.2（原版备用）** | 4.3.49 联网后可选。在 0.4.2 和 0.4.3 之间切换时，先退出游戏并卸载已装的补丁，再安装所选版本。 | 管理器 / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
 | **MFG-Unlocker · 1.7.3** | 普通安装选一个 DLL。游戏已有 OptiScaler 10 时也可选插件模式，卸载会还原主文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
@@ -111,7 +110,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 | 方案 | RTX 20 · Turing | RTX 30 · Ampere | RTX 40 · Ada | RTX 50 · Blackwell |
 | :--- | :--- | :--- | :--- | :--- |
-| Dlssg_for_sm86 · 0.4.3 | 支持 | 支持 | 支持 | 支持 |
+| Dlssg_for_sm86 · 0.4.3-bugfix2 | 支持 | 支持 | 支持 | 支持 |
 | MFG-Unlocker · 1.7.3 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
 | RTX Encore · 2.5.2 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |

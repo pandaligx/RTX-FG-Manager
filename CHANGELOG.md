@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.50 — 2026-12-08
+
+- Updated stock Dlssg_for_sm86 to 0.4.3-bugfix2. This fixes XeSS frame generation failures on some Windows 10 systems and black screens in some games using OptiScaler.
+- Upgrading from stock 0.4.3 preserves your presets. Uninstalling removes the shader compilation cache created by the patch for that game.
+
 ## 4.3.49 — 2026-12-04
 
 - Updated stock Dlssg_for_sm86 and the Delta Force DX12/Vulkan scheme to 0.4.3. The default is DLSS 4X, with up to 6X for DLSS and 4X for XeSS. Super Resolution and Ray Reconstruction start off and can be enabled in presets.

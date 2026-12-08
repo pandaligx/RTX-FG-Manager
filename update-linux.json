@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "version": "4.3.49",
-  "file": "RTXManager-4.3.49-x86_64.AppImage",
-  "bytes": 24500728,
-  "sha256": "dbaac5026a7f7b1b14756e9a8d8a74a766566bfad3e183df165ecfbcdcf3ca05",
+  "version": "4.3.50",
+  "file": "RTXManager-4.3.50-x86_64.AppImage",
+  "bytes": 24533496,
+  "sha256": "dc6a25457831d811ad78f67c3ac0c833f7b280fc5c14584144882f49b019947b",
   "notes": {
-    "zh-CN": "## 本次更新\n\n- Dlssg_for_sm86 原版和三角洲 DX12/Vulkan 方案升级到 0.4.3。默认 DLSS 4X，DLSS 最高 6X，XeSS 最高 4X。超分辨率和光线重建默认关闭，可在预设中调整。\n- MFG Unlocker 升级到 1.7.3，修复部分游戏使用 XeMFG 时倍率停在 2X 的问题。\n- OptiScaler 升级到 0.10.0，保留简体中文菜单，采用新版 Wine / Proton 默认配置。",
-    "en": "## What's new\n\n- Updated stock Dlssg_for_sm86 and the Delta Force DX12/Vulkan scheme to 0.4.3. The default is DLSS 4X, with up to 6X for DLSS and 4X for XeSS. Super Resolution and Ray Reconstruction start off and can be enabled in presets.\n- MFG Unlocker 1.7.3 fixes XeMFG getting stuck at 2X in some games.\n- OptiScaler 0.10.0 retains the Simplified Chinese menu and adopts the new Wine / Proton defaults."
+    "zh-CN": "## 本次更新\n\n- 原版 Dlssg_for_sm86 更新至 0.4.3-bugfix2，修复部分 Windows 10 电脑使用 XeSS 帧生成失败，以及部分游戏搭配 OptiScaler 时黑屏的问题。\n- 从原版 0.4.3 升级可保留现有预设。卸载时会清理补丁在该游戏中生成的编译缓存。",
+    "en": "## What's new\n\n- Updated stock Dlssg_for_sm86 to 0.4.3-bugfix2. This fixes XeSS frame generation failures on some Windows 10 systems and black screens in some games using OptiScaler.\n- Upgrading from stock 0.4.3 preserves your presets. Uninstalling removes the shader compilation cache created by the patch for that game."
   }
 }
