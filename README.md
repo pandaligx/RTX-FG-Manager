@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.51/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## Download
 
-**Version 4.3.51** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.52** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Download | Purpose |
 | :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.51 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.51) | Default domestic source |
-| **GitHub** | [Open 4.3.51 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.51) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage) | Linux x86_64 download |
+| **GitCode** | [Open 4.3.52 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.52) | Default domestic source |
+| **GitHub** | [Open 4.3.52 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.52) | Primary project and fallback |
+| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage) | Linux x86_64 domestic mirror |
+| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage) | Linux x86_64 download |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.51-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.52-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.51-x86_64.AppImage
-./RTXManager-4.3.51-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.52-x86_64.AppImage
+./RTXManager-4.3.52-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.51/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -84,12 +84,11 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.51 highlights
+## 4.3.52 highlights
 
-- Updated RTX Encore to 2.5.3. Its default settings match 2.5.2.
-- Updated OptiScaler-NR to 0.10.10 with signed Dlssg_for_sm86 0.4.3-bugfix2 components. Press Insert for the Simplified Chinese menu, including frame-generation kernel selection, neural-rendering controls and dynamic multi-frame generation. New presets can be shared, and older clients preserve them when editing notes.
-- MFG-Unlocker 1.7.3 plugin mode can install the matching OptiScaler nightly in a clean game directory. Standalone DLL installation remains available. Removing the plugin preserves existing host settings and earlier logs.
-- Updated to GPUI Kit 0.13.0 and GPUI Fast 0.1.22. Settings, runtimes and player recommendations use the new asynchronous window API.
+- New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.
+- Fixed MFG plugin removal leaving behind a manager-created `OptiScaler.ini` and a subsequent install incorrectly reporting a missing OptiScaler 10 host. Existing settings and other plugins are preserved.
+- MFG Unlocker 1.7.3 can install a new OptiScaler host under a chosen filename or add just the ASI to an existing host. The MFG menu language can be set at installation and initially defaults to Simplified Chinese or English according to the system region.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -150,7 +149,7 @@ Close the game before installing, updating or removing a patch. For a supported 
 - Some schemes permit multiple DLL entries; ANR permits only one. Loading multiple copies can conflict; this is a choice, not a compatibility guarantee. ASI/plugin mode remains exclusive with standalone DLL mode.
 - Encore's `version.dll`, `winmm.dll`, `dxgi.dll`, `dinput8.dll` and `rtx-encore.asi` use their corresponding upstream files. Other supported names use the main DLL. Renaming identical bytes preserves that file's signature; it does not sign separately built proxies or add graphics API support.
 - For Bink loading, preserve the original as `binkw64Hooked.dll` or `bink2w64Hooked.dll` beside the patch. The manager does not automatically rename or delete the game's originals.
-- MFG 1.7.3 plugin mode installs the ASI in `OptiScaler/plugins`. If the game already has a compatible OptiScaler 10 host, the manager reuses it. To install the standalone neural-rendering patch, choose **OptiScaler-NR-PreSR-MFG**.
+- For standalone MFG 1.7.3, choose one DLL. To use it with OptiScaler, choose `MFGUnlocker.asi`. It installs in `OptiScaler/plugins`. Starting with Manager 4.3.52, you can name a new OptiScaler host. The default is `dxgi.dll`; Vulkan games typically use `winmm.dll`. If OptiScaler 10 nightly-20261122 or later is already installed, **Plugin only** keeps its host file. The MFG menu starts in Simplified Chinese or English according to the system region and supports manual selection. [Upstream setup guide](https://github.com/dashdogy/MFG-Unlocker/blob/main/docs/optiscaler.md)
 - In OptiScaler 0.10.10, the **DLSS SR Acceleration** and **DLSS RR Acceleration** menu controls require the upstream SR/RR add-on. It is optional for frame generation and targets RTX 20/30 on Windows. RR requires driver 580 or newer. [Upstream release and add-on](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.10)
 
 </details>

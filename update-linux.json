@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "version": "4.3.51",
-  "file": "RTXManager-4.3.51-x86_64.AppImage",
-  "bytes": 24885752,
-  "sha256": "3d8c12a4e135b354bf7b2908efe0d1ef1d7bba48ab8f61ba5470099d0036233d",
+  "version": "4.3.52",
+  "file": "RTXManager-4.3.52-x86_64.AppImage",
+  "bytes": 24939000,
+  "sha256": "e61b615c12856751a72b7b776cffe7cd821edc3a28780d88310aabe1e26dec45",
   "notes": {
-    "zh-CN": "## 更新内容\n\n- RTX Encore 更新到 2.5.3。此版本沿用 2.5.2 的默认设置。\n- OptiScaler-NR 更新到 0.10.10，集成已签名的 Dlssg_for_sm86 0.4.3-bugfix2。按 Insert 可以在简体中文菜单中调整帧生成内核、神经渲染和动态多帧生成。管理器支持分享新版预设，旧客户端编辑备注时会保留新增设置。\n- MFG-Unlocker 1.7.3 选择插件模式后，可在干净的游戏目录中安装配套 OptiScaler nightly。普通 DLL 模式仍可单独安装。卸载插件会保留已有配置和安装前的日志。\n- 界面升级至 GPUI Kit 0.13.0 和 GPUI Fast 0.1.22。设置、运行库和玩家分享窗口使用新版异步接口。\n",
-    "en": "## What's new\n\n- Updated RTX Encore to 2.5.3. Its default settings match 2.5.2.\n- Updated OptiScaler-NR to 0.10.10 with signed Dlssg_for_sm86 0.4.3-bugfix2 components. Press Insert for the Simplified Chinese menu, including frame-generation kernel selection, neural-rendering controls and dynamic multi-frame generation. New presets can be shared, and older clients preserve them when editing notes.\n- MFG-Unlocker 1.7.3 plugin mode can install the matching OptiScaler nightly in a clean game directory. Standalone DLL installation remains available. Removing the plugin preserves existing host settings and earlier logs.\n- Updated to GPUI Kit 0.13.0 and GPUI Fast 0.1.22. Settings, runtimes and player recommendations use the new asynchronous window API."
+    "zh-CN": "## 更新内容\n\n- 新装 MFGUnlocker.asi 搭配 OptiScaler 时，会一并安装配套的 Streamline 2.14.16。游戏内菜单可用简体中文或英语查看当前帧生成状态。《风暴之门》在 RTX 4060 Ti 的 DX12 AI 对局中实测达到 4X，卸载重装并再次启动游戏后，所选的 2X 仍然生效。\n- 修复 MFG 插件卸载后留下管理器创建的 `OptiScaler.ini`、再次安装时误报缺少 OptiScaler 10 的问题。游戏原有的设置和其他插件会保留。\n- MFG Unlocker 1.7.3 支持选择新装 OptiScaler 的入口，也可只给现有 OptiScaler 加装 ASI。安装时可选 MFG 菜单语言，首次默认按系统地区使用简体中文或英语。",
+    "en": "## Release notes\n\n- New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.\n- Fixed MFG plugin removal leaving behind a manager-created `OptiScaler.ini` and a subsequent install incorrectly reporting a missing OptiScaler 10 host. Existing settings and other plugins are preserved.\n- MFG Unlocker 1.7.3 can install a new OptiScaler host under a chosen filename or add just the ASI to an existing host. The MFG menu language can be set at installation and initially defaults to Simplified Chinese or English according to the system region."
   }
 }
