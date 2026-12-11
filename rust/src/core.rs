@@ -1252,6 +1252,14 @@ fn deploy_prepared_files(
     upstream_version: Option<&str>,
 ) -> Result<DeploymentOutcome> {
     let config = config_name(backend);
+    let nightly = if backend == crate::rtxmfg::BACKEND
+        && upstream_version.or(payload_version) == Some("1.7.3")
+        && proxies == [crate::mfg_plugin::ENTRY]
+    {
+        crate::mfg_nightly::take(&mut data)?
+    } else {
+        BTreeMap::new()
+    };
     let mut expected =
         deployment_names_for_version(backend, proxies, upstream_version.or(payload_version))?;
     if backend == crate::encore::BACKEND
@@ -1365,14 +1373,23 @@ fn deploy_prepared_files(
     };
     let selected = normalize_proxies(proxies)?;
     let mfg_plugin = backend == crate::rtxmfg::BACKEND && selected == [crate::mfg_plugin::ENTRY];
+    let bootstrap_host = mfg_plugin
+        && existing.is_none()
+        && !nightly.is_empty()
+        && !no_links(&dir.join("OptiScaler.ini"))?.try_exists()?;
     if mfg_plugin {
         ensure!(
             crate::mfg_plugin::supported(upstream_version),
             "此 MFG 版本不支持插件模式"
         );
-        crate::mfg_plugin::validate_host(&target)?;
-        if let Some(bytes) = &mfg_host {
-            crate::mfg_host::preflight(&target, bytes, existing.is_some())?;
+        if bootstrap_host {
+            ensure!(mfg_host.is_some(), "缺少 MFG 配套 OptiScaler 主文件");
+            crate::mfg_nightly::preflight(&target)?;
+        } else {
+            crate::mfg_plugin::validate_host(&target)?;
+            if let Some(bytes) = &mfg_host {
+                crate::mfg_host::preflight(&target, bytes, existing.is_some())?;
+            }
         }
     }
     if matches!(backend, crate::rtxmfg::BACKEND | crate::encore::BACKEND) {
@@ -1765,7 +1782,13 @@ fn deploy_prepared_files(
     let mut published = Vec::new();
     let outcome = (|| -> Result<()> {
         if mfg_plugin {
-            if let Some(bytes) = &mfg_host {
+            if bootstrap_host {
+                crate::mfg_nightly::install_locked(
+                    &target,
+                    nightly,
+                    mfg_host.as_deref().context("缺少 OptiScaler 主文件")?,
+                )?;
+            } else if let Some(bytes) = &mfg_host {
                 crate::mfg_host::install_locked(&target, bytes)?;
             }
             crate::mfg_plugin::enable_locked(&target)?;

@@ -505,7 +505,16 @@ pub fn configure(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>
     normalize(profile, &mut values);
     validate(profile, &values)?;
     let mut out = bytes.to_vec();
+    let opti_template = (profile == crate::optiscaler_nr::PROFILE)
+        .then(|| crate::diagnostics::decode_ini(bytes))
+        .transpose()?;
     for p in parameters(profile) {
+        if let Some((text, _)) = &opti_template
+            && crate::optiscaler_nr::field_since(p.key).is_some()
+            && crate::diagnostics::ini_value(text, p.section, p.ini_key)?.is_none()
+        {
+            continue;
+        }
         if let Some(value) = values.get(p.key) {
             out = crate::diagnostics::edit_ini(&out, p.section, p.ini_key, value)?;
         }

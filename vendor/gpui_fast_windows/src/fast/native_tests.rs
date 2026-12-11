@@ -5,8 +5,8 @@
 
 use gpui::{
     App, AppContext, Application, AsyncApp, Bounds, Context, InteractiveElement, IntoElement,
-    ParentElement, QuitMode, Render, Styled, Window, WindowBounds, WindowHandle, WindowOptions,
-    div, point, px, rgb, size,
+    ParentElement, QuitMode, Render, Styled, Task, Window, WindowBounds, WindowHandle,
+    WindowOptions, div, point, px, rgb, size,
 };
 use std::{
     collections::BTreeMap,
@@ -237,26 +237,28 @@ impl Render for View {
             .child("Native frame lifecycle regression")
     }
 }
-fn open(cx: &mut App, index: usize) -> (WindowHandle<View>, Arc<AtomicUsize>) {
+/// zed's `open_window` returns a task that resolves once the platform's windowing is ready.
+fn open(
+    cx: &mut App,
+    index: usize,
+) -> (Task<anyhow::Result<WindowHandle<View>>>, Arc<AtomicUsize>) {
     let renders = Arc::new(AtomicUsize::new(0));
     let copy = renders.clone();
-    let window = cx
-        .open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(100. + index as f32 * 450.), px(100.)),
-                    size(px(420.), px(320.)),
-                ))),
-                ..Default::default()
-            },
-            |_, cx| {
-                cx.new(|_| View {
-                    renders: copy,
-                    value: false,
-                })
-            },
-        )
-        .unwrap();
+    let window = cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(100. + index as f32 * 450.), px(100.)),
+                size(px(420.), px(320.)),
+            ))),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|_| View {
+                renders: copy,
+                value: false,
+            })
+        },
+    );
     (window, renders)
 }
 async fn pause(cx: &AsyncApp, ms: u64) {
@@ -312,6 +314,8 @@ fn interactive_frame_lifecycle() {
             std::env::remove_var("GPUI_DISABLE_DIRECT_COMPOSITION");
         }
     }
+    gpui_d3d11::fast::set_present_hook(present);
+    gpui_d3d11::fast::set_device_removed_hook(device_removed);
     ACTIVE.store(true, Ordering::SeqCst);
     mark(&format!(
         "pid={} case={} DirectComposition={}",
@@ -340,6 +344,8 @@ fn interactive_frame_lifecycle() {
         let (first, first_renders) = open(cx, 0);
         let (second, second_renders) = open(cx, 1);
         cx.spawn(async move |cx| {
+            let first = first.await.unwrap();
+            let second = second.await.unwrap();
             let a = first.update(cx, |_, window, _| { window.activate_window(); native(window) }).unwrap();
             let b = second.update(cx, |_, window, _| native(window)).unwrap();
             pause(cx, 3000).await;
@@ -431,6 +437,7 @@ fn interactive_frame_lifecycle() {
             }
             if recovery && std::env::var("GPUI_NATIVE_CHURN").as_deref() != Ok("0") {
                 let (transient, _) = cx.update(|cx| open(cx, 2));
+                let transient = transient.await.unwrap();
                 PAUSE_RECOVERY.store(true, Ordering::SeqCst);
                 force_gpu_reset();
                 for _ in 0..4500 {
@@ -441,6 +448,7 @@ fn interactive_frame_lifecycle() {
                 mark("UI closing one window and opening another during GPU recovery dispatch");
                 transient.update(cx, |_, window, _| window.remove_window()).unwrap();
                 let (replacement, _) = cx.update(|cx| open(cx, 2));
+                let replacement = replacement.await.unwrap();
                 for _ in 0..250 {
                     if PHASE.load(Ordering::SeqCst) == 3 { break; }
                     pause(cx, 20).await;

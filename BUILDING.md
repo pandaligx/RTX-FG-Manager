@@ -112,7 +112,7 @@ cargo build --locked --features native-probes,fixture-tests
 
 ## Source and CI boundaries
 
-Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, current JSON language resources, and `vendor/gpui_fast_windows` together. GPUI Kit is pinned to v0.12.0 (`7fa360ad951364126c9d76b4842e2765b054c19f`) with GPUI Fast 0.1.20, components, icons and X11 support. Use the pinned Rust 1.100.0 toolchain. The Windows backend retains the manager's opaque HWND presentation, first-frame, DPI and font compatibility changes.
+Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, language resources and both vendored GPUI backends together. GPUI Kit v0.13.0 (`24bbe05a8345e463355792e6d070f2269aec2e7a`) uses GPUI Fast 0.1.22 for this application. Use the pinned Rust 1.100.0 toolchain. Windows retains opaque HWND presentation and first-frame, DPI and font compatibility. Linux retains its OpenGL preference for X11 software rendering.
 
 The GPUI Pre 0.3.9 sum-tree, ztracing and ztracing-macro packages are Apache-2.0. The former GPL-only tracing-chain workaround is therefore unnecessary. Preserve the actual upstream license files and local change notes.
 

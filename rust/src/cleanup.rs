@@ -1024,6 +1024,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         allowed.insert(crate::mfg_plugin::JOURNAL.into());
         allowed.insert(crate::mfg_host::JOURNAL.into());
         allowed.insert(crate::mfg_host::BACKUP.into());
+        allowed.insert(crate::mfg_nightly::JOURNAL.into());
     }
     for name in record.hashes.keys() {
         let n = core::stage_name(name);

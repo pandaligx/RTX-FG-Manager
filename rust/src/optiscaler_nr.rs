@@ -12,6 +12,22 @@ use std::{
 pub const SCHEME: &str = "optiscaler-nr-presr-mfg";
 pub const PROFILE: &str = "optiscaler_nr_ini";
 pub const BACKEND: &str = "optiscaler_nr";
+pub fn field_since(key: &str) -> Option<&'static str> {
+    match key {
+        "ampere_fg_kernel" => Some("0.10.5"),
+        "nr_reapply_2" | "nr_reapply_3" | "xe_dynamic" | "xe_protect_ui" => Some("0.10.10"),
+        _ => None,
+    }
+}
+
+pub fn supports_field(key: &str, version: &str) -> bool {
+    field_since(key).is_none_or(|since| {
+        semver::Version::parse(version)
+            .ok()
+            .zip(semver::Version::parse(since).ok())
+            .is_some_and(|(installed, first)| installed >= first)
+    })
+}
 pub const CONFIG: &str = "OptiScaler.ini";
 pub const SOURCE: &str = "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG";
 pub const HELP: &str =
@@ -163,6 +179,50 @@ pub fn parameters() -> Vec<Parameter> {
             vec![("Game", "游戏"), ("OptiScaler", "OptiScaler")],
         ),
         field(
+            "nr_reapply_2",
+            "DlssNr",
+            "Pass2Reapply",
+            "第二遍重复应用上次变化",
+            "auto",
+            toggle(),
+        ),
+        field(
+            "nr_reapply_3",
+            "DlssNr",
+            "Pass3Reapply",
+            "第三遍重复应用上次变化",
+            "auto",
+            toggle(),
+        ),
+        field(
+            "xe_protect_ui",
+            "XeMFG",
+            "ForceUIRecomposition",
+            "保护游戏界面",
+            "auto",
+            toggle(),
+        ),
+        field(
+            "xe_dynamic",
+            "XeMFG",
+            "DynamicMFG",
+            "动态多帧生成",
+            "auto",
+            toggle(),
+        ),
+        field(
+            "ampere_fg_kernel",
+            "DLSSG",
+            "AmpereMfgFgKernelMode",
+            "帧生成内核模式",
+            "auto",
+            vec![
+                ("auto", "自动"),
+                ("Quality", "画质"),
+                ("Performance", "性能"),
+            ],
+        ),
+        field(
             "xe_frames",
             "XeMFG",
             "MaxInterpolatedFrames",
@@ -246,7 +306,7 @@ pub fn owned_sm86_ini(name: &str, path: &Path) -> Result<bool> {
     .iter()
     .all(|(section, key)| sections.get(*section).is_some_and(|s| s.contains_key(*key))))
 }
-fn generated_opti_log(path: &Path) -> Result<bool> {
+pub(crate) fn generated_opti_log(path: &Path) -> Result<bool> {
     let mut header = Vec::new();
     fs::File::open(path)?.take(16384).read_to_end(&mut header)?;
     Ok(header.is_empty()
@@ -254,10 +314,12 @@ fn generated_opti_log(path: &Path) -> Result<bool> {
             l.contains("OptiScaler v0.9.97")
                 || l.contains("OptiScaler v0.9.98")
                 || l.contains("OptiScaler v0.10.0")
+                || l.contains("OptiScaler v0.10.10")
+                || l.contains("OptiScaler v10.0.0")
                 || l.contains("OptiScaler working as")
         }))
 }
-fn rotated_log(name: &str) -> bool {
+pub(crate) fn rotated_log(name: &str) -> bool {
     name.strip_prefix("OptiScaler_")
         .and_then(|s| s.strip_suffix(".log"))
         .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))

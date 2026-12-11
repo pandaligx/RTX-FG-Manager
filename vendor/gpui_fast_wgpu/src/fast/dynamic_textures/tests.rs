@@ -105,6 +105,7 @@ fn draw_other(
         &target.create_view(&Default::default()),
         size(DevicePixels(side as i32), DevicePixels(side as i32)),
         wgpu::Color::BLACK,
+        None,
     )
     .unwrap();
     let stride = (side * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -169,12 +170,13 @@ fn gpu_written_textures_are_owned_clipped_and_context_local(cx: &mut gpui::TestA
             .create_dynamic_texture(size(DevicePixels(16), DevicePixels(16)))
             .unwrap(),
     ));
+    let showcase_owner = Arc::downgrade(owner.as_ref().unwrap());
     let window = cx.update(|cx| {
-        cx.open_window(Default::default(), |_, cx| {
-            cx.new(|_| Showcase(Arc::downgrade(owner.as_ref().unwrap())))
+        cx.open_window(Default::default(), move |_, cx| {
+            cx.new(move |_| Showcase(showcase_owner))
         })
-        .unwrap()
     });
+    let window = cx.foreground_executor().block_test(window).unwrap();
     window
         .update(cx, |_, window, _| {
             owner.as_ref().unwrap().render(window, |view| {
@@ -286,8 +288,8 @@ fn uploaded_textures_update_subregions_and_stay_context_local(cx: &mut gpui::Tes
         cx.open_window(Default::default(), |_, cx| {
             cx.new(|_| UploadedShowcase(None))
         })
-        .unwrap()
     });
+    let window = cx.foreground_executor().block_test(window).unwrap();
 
     // BGRA [255, 0, 0, 255] -> rendered RGBA [0, 0, 255, 255] (blue), with
     // non-zero row padding to exercise stride stripping end-to-end.
@@ -398,8 +400,8 @@ fn uploaded_textures_preserve_paused_and_partial_post_recovery_pixels(
         cx.open_window(Default::default(), |_, cx| {
             cx.new(|_| UploadedShowcase(None))
         })
-        .unwrap()
     });
+    let window = cx.foreground_executor().block_test(window).unwrap();
     let dimensions = size(DevicePixels(1536), DevicePixels(1024));
     let full = Bounds {
         origin: point(DevicePixels(0), DevicePixels(0)),

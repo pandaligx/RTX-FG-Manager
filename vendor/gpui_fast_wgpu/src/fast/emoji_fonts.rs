@@ -11,5 +11,6 @@
 
 /// Whether a face without an 'm' glyph may still be loaded by family name.
 pub(crate) fn may_load_without_m(postscript_name: &str) -> bool {
-    crate::cosmic_text_system::check_is_known_emoji_font(postscript_name)
+    // TODO: Include other common emoji fonts
+    postscript_name == "NotoColorEmoji"
 }

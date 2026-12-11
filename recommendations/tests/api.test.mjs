@@ -34,6 +34,20 @@ test('standalone OptiScaler presets survive an older client editing the notes', 
   assert.throws(()=>recipe({...setup,entries:['dxgi.dll','version.dll']}));
 });
 
+test('OptiScaler 0.10.10 parameters survive an edit from an earlier OptiScaler client', async t => {
+  const f=fixture(t), u=await f.login();
+  const legacy={'x-rtxfg-optiscaler-nr':'1'}, modern={...legacy,'x-rtxfg-optiscaler-01010':'1'};
+  const presets={schema:1, profile:'optiscaler_nr_ini',values:{xe_dynamic:'true',nr_reapply_2:'false'},defaults:{xe_dynamic:'auto',nr_reapply_2:'auto'}};
+  const draft={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.10',entries:['dxgi.dll'],presets};
+  assert.throws(()=>recipe({...draft,patchVersion:'0.10.0'}));
+  const posted=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},u.token,'test-ip',16,modern);
+  const path='/v1/recipes/'+posted.id;
+  const prior=await f.call('GET',path,null,u.token,'test-ip',16,legacy);
+  assert.equal(prior.content.presets,undefined);
+  await f.call('PUT',path,{revision:1,content:{...prior.content,notes:'仅改备注'}},u.token,'test-ip',16,legacy);
+  assert.deepEqual((await f.call('GET',path,null,u.token,'test-ip',16,modern)).content.presets,presets);
+});
+
 test('creator homepages and the 1.7.2 route survive a legacy edit; the author can remove them', async t => {
   const f = fixture(t), user = await f.login();
   const modern = {'x-rtxfg-mfg172':'1', 'x-rtxfg-creator-links':'1'};
@@ -134,16 +148,16 @@ test('MWSR and Pipo settings survive legacy reads and edits without mixing forks
   assert.throws(()=>recipe({...pipo,scheme:'pipotoufik-mfg-vulkan-sm86-7'}));
 });
 
-test('Where Winds Meet kit survives sharing and editing; older clients see only complete compatible cards',async t=>{
+for (const patchVersion of ['0.4.2','0.4.3','0.4.3+bugfix.2']) {
+test(`Where Winds Meet kit ${patchVersion} survives sharing and editing; older clients see only complete compatible cards`,async t=>{
   const f=fixture(t),user=await f.login(),headers={'x-rtxfg-yanyun-nr':'1'};
   const modern=(method,path,body)=>f.call(method,path,body,user.token,'test-ip',16,headers);
   const old=(method,path,body)=>f.call(method,path,body,user.token,'test-ip',16);
   const component={kind:'yanyun-nr',source:'managed',packageVersion:'1.0.0',versions:['310.9.16']};
   const draft={...content(),game:{id:'steam:3564740',name:'燕云十六声'},scheme:'upstream-0.3.5-310-9',
-    patchVersion:'0.4.2',entries:['version.dll'],runtimes:{schema:1,components:[component]}};
+    patchVersion,entries:['version.dll'],runtimes:{schema:1,components:[component]}};
   assert.equal((await modern('GET','/v1/capabilities')).yanyunNr,1);
   assert.doesNotThrow(()=>recipe({...draft,scheme:'rtxfg-0.4.1-dx12-vulkan',patchVersion:'0.4.2+rtxfg.3'}));
-  assert.doesNotThrow(()=>recipe({...draft,patchVersion:'0.4.3+bugfix.2'}));
   for(const change of [{entries:['dxgi.dll']},{scheme:content().scheme},{patchVersion:'0.4.1'},{neuralRuntime:'310.9.16'},
     {runtimes:{schema:1,components:[{...component,packageVersion:'1.0.1'}]}},
     {runtimes:{schema:1,components:[component,{kind:'nr',source:'game',versions:['310.9.16']}]}}]) {
@@ -169,6 +183,7 @@ test('Where Winds Meet kit survives sharing and editing; older clients see only 
   await modern('PUT',path,{revision:2,content:plain});
   assert.equal((await old('GET',list)).total,2);
 });
+}
 
 test('native Streamline and multiple loaders round trip without losing the SDK on a legacy edit', async t=>{
   const f=fixture(t),u=await f.login();

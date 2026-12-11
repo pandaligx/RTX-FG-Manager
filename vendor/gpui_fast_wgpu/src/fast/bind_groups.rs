@@ -11,7 +11,7 @@
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU64;
 
-use collections::HashMap;
+use std::collections::HashMap;
 
 /// Frames an unused bind group is kept for before it is dropped. A bind group
 /// keeps its texture view or buffer alive, so entries must not linger.

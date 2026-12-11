@@ -91,8 +91,7 @@ mod tests {
                                     ..Default::default()
                                 },
                                 |_, cx| cx.new(|_| Blank),
-                            )
-                            .unwrap();
+                            );
                         (id, window)
                     })
                     .collect::<Vec<_>>();
@@ -101,6 +100,7 @@ mod tests {
                         .timer(Duration::from_millis(500))
                         .await;
                     for (id, window) in windows {
+                        let window = window.await.unwrap();
                         let (display, opened) = window
                             .update(cx, |_, window, cx| {
                                 (

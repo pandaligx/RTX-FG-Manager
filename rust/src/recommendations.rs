@@ -1328,6 +1328,7 @@ impl Client {
             .header("X-RTXFG-Recipe-Installs", "1")
             .header("X-RTXFG-ANR", "1")
             .header("X-RTXFG-OptiScaler-NR", "1")
+            .header("X-RTXFG-OptiScaler-01010", "1")
             .header("X-RTXFG-OptiScaler-SL", "1")
             .header("Accept", "application/json")
             .header("Cache-Control", "no-cache");

@@ -570,6 +570,9 @@ pub fn supported(profile: &str, key: &str, version: &str) -> bool {
     if profile == encore::PROFILE {
         return encore::field(key).is_some_and(|f| encore::field_available(f, Some(version)));
     }
+    if profile == crate::optiscaler_nr::PROFILE {
+        return crate::optiscaler_nr::supports_field(key, version);
+    }
     if profile == rtxmfg::PROFILE {
         return rtxmfg::validate_version(Some(version), &Values::from([(key.into(), "0".into())]))
             .is_ok();
@@ -845,6 +848,11 @@ pub fn contracts() -> Value {
                 {
                     rule["since"] = json!("1.6.0");
                 }
+            }
+            if profile == crate::optiscaler_nr::PROFILE
+                && let Some(since) = crate::optiscaler_nr::field_since(p.key)
+            {
+                rule["since"] = json!(since);
             }
             rule["label"] = json!(p.label);
             let mut labels = p

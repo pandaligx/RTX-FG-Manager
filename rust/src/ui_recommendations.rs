@@ -3065,7 +3065,7 @@ impl Manager {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.dialog_active {
+        if self.dialog_active || self.utility_opening {
             return;
         }
         if let Some(handle) = self.recommendation_windows.get(&exe).copied() {
@@ -3103,7 +3103,7 @@ impl Manager {
         let owner = cx.entity();
         // Release Manager before native creation can synchronously draw a view.
         self.utility_opening = true;
-        cx.defer(move |cx| {
+        cx.spawn(async move |_, cx| {
             let result_owner = owner.clone();
             let result = cx.open_window(options, move |window, cx| {
                 window.on_window_should_close(cx, |window, cx| !window.has_active_dialog(cx));
@@ -3114,6 +3114,7 @@ impl Manager {
                 });
                 cx.new(|cx| Root::new(view, window, cx))
             });
+            let result = result.await;
             result_owner.update(cx, |owner, cx| {
                 owner.utility_opening = false;
                 match result {
@@ -3124,6 +3125,7 @@ impl Manager {
                 }
                 cx.notify();
             });
-        });
+        })
+        .detach();
     }
 }

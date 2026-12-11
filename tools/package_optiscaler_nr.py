@@ -12,8 +12,8 @@ import zipfile
 from client_release import PUBLISHER
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.10.0'
-ARCHIVE_SHA = '78165838f777d321bce2cd6f4bd2eb632845d013858ae3247f64f9477c96ea9f'
+VERSION = '0.10.10'
+ARCHIVE_SHA = '46c7e97fbff088d87e934911e8abd6cb885429f6cd3a1b04528c3967c62477a3'
 SCHEME = 'optiscaler-nr-presr-mfg'
 SIGNED = {'OptiScaler.dll', 'OptiScaler/nvsmooth30.dll', 'OptiScaler/dlssg_sm86/dlssg_sm86.dll',
           'OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll',

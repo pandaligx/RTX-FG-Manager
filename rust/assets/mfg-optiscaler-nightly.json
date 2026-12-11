@@ -1,0 +1,84 @@
+{
+  "id": "mfg-optiscaler-nightly-20261122",
+  "scheme_id": "rtx40mfg-1.3.3-hf2",
+  "label": "OptiScaler 10 nightly",
+  "version": "10.0.0",
+  "backends": [
+    "rtxmfg"
+  ],
+  "proxy": "OptiScaler.dll",
+  "archive": "mfg-optiscaler-nightly-20261122-7805c690b554.zip",
+  "bytes": 177818238,
+  "sha256": "7805c690b554d6299198d728c826fa7be975bd20399c8374b834bb792fe3aa52",
+  "files": [
+    {
+      "name": "OptiScaler.ini",
+      "bytes": 64692,
+      "sha256": "bfe51f70670fd158ce3fe69f654be7e9d1590317cf233e28fc50f816786cb981"
+    },
+    {
+      "name": "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+      "bytes": 3351064,
+      "sha256": "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll",
+      "bytes": 29679376,
+      "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_framegeneration_vk.dll",
+      "bytes": 36806928,
+      "sha256": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_loader_dx12.dll",
+      "bytes": 39184,
+      "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_loader_vk.dll",
+      "bytes": 39184,
+      "sha256": "38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_upscaler_dx12.dll",
+      "bytes": 57664272,
+      "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+    },
+    {
+      "name": "OptiScaler/amd_fidelityfx_upscaler_vk.dll",
+      "bytes": 36135696,
+      "sha256": "4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7"
+    },
+    {
+      "name": "OptiScaler/libxell.dll",
+      "bytes": 415368,
+      "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+    },
+    {
+      "name": "OptiScaler/libxess.dll",
+      "bytes": 77795704,
+      "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+    },
+    {
+      "name": "OptiScaler/libxess_dx11.dll",
+      "bytes": 156016,
+      "sha256": "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e"
+    },
+    {
+      "name": "OptiScaler/libxess_fg.dll",
+      "bytes": 22957432,
+      "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+    },
+    {
+      "name": "OptiScaler/nightly-LICENSES.txt",
+      "bytes": 83962,
+      "sha256": "6e8de19f49d0aa5de2333ff6c60518bac1411f694f3a4b9bef52bc07135644b8"
+    }
+  ],
+  "urls": {
+    "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-optiscaler-nightly-20261122-7805c690b554.zip",
+    "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-optiscaler-nightly-20261122-7805c690b554.zip"
+  }
+}

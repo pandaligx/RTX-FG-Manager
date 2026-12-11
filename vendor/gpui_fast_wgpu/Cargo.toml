@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-fast-wgpu"
-version = "0.1.20"
+version = "0.1.22"
 authors = ["Longbridge"]
 build = false
 include = [
@@ -31,8 +31,7 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "gpui_wgpu: GPUI with gpui-fast rendering and layout optimizations"
-homepage = "https://github.com/longbridge/gpui-fast"
-documentation = "https://docs.rs/gpui-fast-wgpu/0.1.20/gpui_wgpu/"
+documentation = "https://docs.rs/gpui-fast-wgpu/0.1.22/gpui_wgpu/"
 readme = "README.md"
 license = "Apache-2.0"
 repository = "https://github.com/longbridge/gpui-fast"
@@ -61,10 +60,6 @@ version = "1.0.86"
 [dependencies.bytemuck]
 version = "1"
 
-[dependencies.collections]
-version = "=0.3.15"
-package = "gpui-pre-collections"
-
 [dependencies.cosmic-text]
 version = "0.19.0"
 
@@ -78,12 +73,12 @@ default-features = false
 package = "zed-font-kit"
 
 [dependencies.gpui]
-version = "^0.1.20"
+version = "^0.1.22"
 default-features = false
 package = "gpui-fast"
 
 [dependencies.gpui_util]
-version = "=0.3.15"
+version = "=0.3.16"
 package = "gpui-pre-util"
 
 [dependencies.image]
@@ -125,6 +120,9 @@ version = "1"
 [dependencies.raw-window-handle]
 version = "0.6"
 
+[dependencies.skrifa]
+version = "0.40"
+
 [dependencies.smallvec]
 version = "1.6"
 features = [
@@ -134,6 +132,12 @@ features = [
 
 [dependencies.swash]
 version = "0.2.6"
+
+[dependencies.tiny-skia]
+version = "0.12"
+
+[dependencies.ttf-parser]
+version = "0.25"
 
 [dependencies.unicode-bidi]
 version = "0.3.18"

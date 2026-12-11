@@ -1503,7 +1503,11 @@ pub fn download_files(
     ensure!(c.is_installable(scheme), "Scheme retired or unavailable");
     let mut files = Vec::new();
     for proxy in core::normalize_proxies(proxies)? {
-        files.push(selected_package(c, scheme, series, &proxy)?.download_file());
+        let p = selected_package(c, scheme, series, &proxy)?;
+        files.push(p.download_file());
+        if crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy) {
+            files.push(crate::mfg_nightly::package().download_file());
+        }
     }
     if scheme == crate::optiscaler_nr::SCHEME {
         files.push(crate::runtime_files::opti_streamline::download_file()?);
@@ -1635,6 +1639,16 @@ pub fn prepare_with_progress(
             );
             out.insert(name, bytes);
         }
+        if crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy) {
+            for (name, bytes) in base_archive(
+                c,
+                crate::mfg_nightly::package(),
+                cancel,
+                &mut package_progress,
+            )? {
+                ensure!(out.insert(name, bytes).is_none(), "OptiScaler 配套文件重复");
+            }
+        }
     }
     for p in c
         .packages
@@ -1658,7 +1672,7 @@ pub fn prepare_with_progress(
     if policy.parameter_profile != crate::presets::MFG_VULKAN {
         core::configure_package(&backend, &mut out)?;
     }
-    remember_images(&out)?;
+    remember_images(&out, proxies == [crate::mfg_plugin::ENTRY])?;
     Ok(Prepared {
         backend,
         version: version.context("No version")?,
@@ -1668,7 +1682,7 @@ pub fn prepare_with_progress(
         policy: policy.clone(),
     })
 }
-fn remember_images(files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+fn remember_images(files: &BTreeMap<String, Vec<u8>>, mfg_plugin: bool) -> Result<()> {
     let root = assets::cache_root()?;
     std::fs::create_dir_all(&root)?;
     let _lock = crate::win::game_lock(&root)?;
@@ -1679,6 +1693,14 @@ fn remember_images(files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
         BTreeSet::new()
     };
     for (n, b) in files {
+        if mfg_plugin
+            && crate::mfg_nightly::package()
+                .files
+                .iter()
+                .any(|f| f.name == *n)
+        {
+            continue;
+        }
         if n != crate::mfg_host::PAYLOAD && (n.ends_with(".dll") || n.ends_with(".asi")) {
             hashes.insert(crate::cleanup::image_digest(b).context("Invalid DLL image identity")?);
         }
@@ -1783,7 +1805,20 @@ mod tests {
         assert_eq!(current.selected(fallback).version, "0.4.2");
         assert_eq!(
             current.selected(crate::optiscaler_nr::SCHEME).version,
+            "0.10.10"
+        );
+        let released = parse()?.expand_for_manager_version(&index, "4.3.50")?;
+        assert_eq!(
+            released.selected(crate::optiscaler_nr::SCHEME).version,
             "0.10.0"
+        );
+        assert_eq!(
+            released.selected("dlssg-transfusion-1.4.5.3").version,
+            "2.5.2"
+        );
+        assert_eq!(
+            current.selected("dlssg-transfusion-1.4.5.3").version,
+            "2.5.3"
         );
         let pre_miles = parse()?.expand_for_manager_version(&index, "4.3.39")?;
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;

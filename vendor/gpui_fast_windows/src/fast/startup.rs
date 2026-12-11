@@ -38,7 +38,7 @@ pub(crate) fn request_first_frame(window: &WindowsWindow) {
 pub(crate) fn draw(window: &WindowsWindow, scene: &Scene) {
     let presented = {
         let mut renderer = window.state.renderer.borrow_mut();
-        let drawable = !renderer.skip_draws;
+        let drawable = !window.state.force_render_pending.get() && gpui_d3d11::fast::device_recovery::can_draw(&renderer);
         renderer
             .draw(scene, window.state.background_appearance.get())
             .log_err()
@@ -50,7 +50,7 @@ pub(crate) fn draw(window: &WindowsWindow, scene: &Scene) {
 
 pub(crate) fn complete_frame(window: &WindowsWindow, presented: bool) {
     if presented && window.state.show_after_first_present.replace(false) {
-        let inner = window.0.clone();
+        let inner = window.inner.clone();
         // SetWindowPlacement synchronously dispatches size/focus messages.
         // Wait until the renderer borrow and GPUI's draw coordinator unwind.
         window

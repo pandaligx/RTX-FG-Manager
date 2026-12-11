@@ -16,7 +16,6 @@ use windows::Win32::{
     Foundation::{HWND, POINT},
     Graphics::Gdi::ScreenToClient,
     System::Ole::RevokeDragDrop,
-    UI::WindowsAndMessaging::{DestroyWindow, SW_HIDE, ShowWindowAsync},
 };
 
 /// Whether `WM_DESTROY` has been handled for a window.
@@ -33,22 +32,8 @@ impl Teardown {
 /// Called from `WM_DESTROY`, while the handle is still valid.
 pub(crate) fn on_destroy(teardown: &Teardown, hwnd: HWND) {
     teardown.0.set(true);
+    crate::fast::popup_host::destroyed(hwnd);
     unsafe { RevokeDragDrop(hwnd).log_err() };
-}
-
-/// Deferred teardown from `Drop`; the drop target was revoked in `WM_DESTROY`
-/// or is revoked by `DestroyWindow` sending it.
-pub(crate) fn destroy_window(teardown: &Teardown, hwnd: HWND) {
-    if !teardown.destroyed() {
-        unsafe { DestroyWindow(hwnd).log_err() };
-    }
-}
-
-/// `Drop` hides the window before destroying it; nothing to hide once destroyed.
-pub(crate) fn hide_window(teardown: &Teardown, hwnd: HWND) {
-    if !teardown.destroyed() {
-        unsafe { ShowWindowAsync(hwnd, SW_HIDE).ok().log_err() };
-    }
 }
 
 /// Converts `point` to client coordinates. After `WM_DESTROY` there is no

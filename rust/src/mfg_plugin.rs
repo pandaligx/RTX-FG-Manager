@@ -192,7 +192,7 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
     crate::mfg_host::restore_locked(target)?;
     let path = core::no_links(&target.directory.join(core::OWN).join(JOURNAL))?;
     if !path.exists() {
-        return Ok(());
+        return crate::mfg_nightly::restore_locked(target);
     }
     ensure!(
         !core::no_links(&target.directory.join(ENTRY))?.exists(),
@@ -223,7 +223,7 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
         replace(target, &current, &after)?;
     }
     fs::remove_file(path)?;
-    Ok(())
+    crate::mfg_nightly::restore_locked(target)
 }
 
 #[cfg(test)]

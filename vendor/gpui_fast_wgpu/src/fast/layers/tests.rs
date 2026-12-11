@@ -120,6 +120,8 @@ fn harness_renders_a_quad_at_the_right_pixels() {
 const TILE: u32 = 512;
 
 #[cfg(feature = "test-support")]
+// `rounded_clip_texture_tests` also loads the shared fixtures, for its own tests.
+#[allow(clippy::duplicate_mod)]
 #[path = "../../../../gpui/src/fast/rounded_clip_fixtures.rs"]
 mod rounded_clip_tests;
 

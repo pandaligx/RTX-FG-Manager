@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 203722,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-c12e8d1dd8b3befe7984.json",
-    "sha256": "e8cc34d4742d7e286adfa26e75205f73624d4ef2eebaef6c4b94e685dc5ba99e",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-c12e8d1dd8b3befe7984.json"
+    "bytes": 227696,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-bab17980901b8a28f199.json",
+    "sha256": "d7b065e4897822f545ac6139108e43bf96d984d81ab7eb3b28a1f36332523e82",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-bab17980901b8a28f199.json"
   },
-  "revision": "bundles-c12e8d1dd8b3befe7984",
+  "revision": "bundles-bab17980901b8a28f199",
   "schema": 3,
   "schemes": [
     {
@@ -329,6 +329,20 @@
             "ru": "RTX Encore · 2.5.2",
             "zh": "RTX Encore · 2.5.2"
           }
+        },
+        {
+          "archives": [
+            "rtx-encore-2.5.3-complete-b59a1fe8a6f3.zip"
+          ],
+          "min_manager_version": "4.3.51",
+          "name": "RTX Encore · 2.5.3",
+          "names": {
+            "en": "RTX Encore · 2.5.3",
+            "ja": "RTX Encore · 2.5.3",
+            "ko": "RTX Encore · 2.5.3",
+            "ru": "RTX Encore · 2.5.3",
+            "zh": "RTX Encore · 2.5.3"
+          }
         }
       ],
       "source_url": "https://github.com/SilyNoMeta/rtx-encore"
@@ -450,6 +464,20 @@
             "ko": "OptiScaler-NR-PreSR-MFG · 0.10.0",
             "ru": "OptiScaler-NR-PreSR-MFG · 0.10.0",
             "zh": "OptiScaler-NR-PreSR-MFG · 0.10.0"
+          }
+        },
+        {
+          "archives": [
+            "optiscaler-nr-0.10.10-base-4127c43edb1f.zip"
+          ],
+          "min_manager_version": "4.3.51",
+          "name": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+          "names": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.10"
           }
         }
       ]

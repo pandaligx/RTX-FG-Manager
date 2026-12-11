@@ -53,6 +53,8 @@ export function createApi(db, options) {
     const unsupportedPreset = content => content.presets && (
       content.scheme==='pipo-sm86-10' && headers['x-rtxfg-pipo042']!=='1'
       || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-nr']!=='1'
+      || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-01010']!=='1'
+        && ['nr_reapply_2','nr_reapply_3','ampere_fg_kernel','xe_dynamic','xe_protect_ui'].some(k=>Object.hasOwn(content.presets.values,k))
       || content.presets.profile==='rtx_encore_json_v4' && headers['x-rtxfg-encore250']!=='1'
         && ['values','defaults'].some(part=>content.presets[part]?.dlssWithoutGameDlssEngine==='mwsr')
     );

@@ -2233,6 +2233,30 @@ impl Manager {
                     .child(self.t("仅修改当前选中游戏的此方案参数。")),
             );
             for param in context.parameters() {
+                if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE
+                    && rtx_fg_manager::optiscaler_nr::field_since(param.key).is_some()
+                {
+                    let installed = self
+                        .c
+                        .focus
+                        .as_ref()
+                        .and_then(|e| self.c.deployments.get(e))
+                        .and_then(|d| d.parameter_versions.get(&context.scheme))
+                        .filter(|versions| !versions.is_empty());
+                    let supports =
+                        |v: &str| rtx_fg_manager::optiscaler_nr::supports_field(param.key, v);
+                    if !installed.map_or_else(
+                        || {
+                            self.c.catalog.packages.iter().any(|p| {
+                                p.scheme_id == context.scheme
+                                    && supports(p.upstream_version.as_deref().unwrap_or(&p.version))
+                            })
+                        },
+                        |versions| versions.iter().all(|v| supports(v)),
+                    ) {
+                        continue;
+                    }
+                }
                 let value = &options[param.key];
                 let selected = param
                     .choices
@@ -2445,7 +2469,7 @@ impl Manager {
             );
         }
         let proxy_hint = if self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE {
-            "独立安装选择一个 DLL。插件模式需要 OptiScaler 10，卸载时会还原其主文件。"
+            "独立安装选一个 DLL。选 MFGUnlocker.asi 时，1.7.3 会为新安装配好 OptiScaler 10 nightly。"
         } else if self.c.parameter_profile() == rtx_fg_manager::encore::PROFILE {
             "Insert 打开菜单。建议单选 DLL；ASI 不能与 DLL 同装。多选可能冲突，Bink 原件须保留为 Hooked 文件。"
         } else if self.c.parameter_profile() == rtx_fg_manager::presets::MFG_VULKAN {
@@ -3388,13 +3412,8 @@ impl Manager {
             )
             .child(self.proxy_panel(window, cx));
         if self.c.cloud_scheme().starts_with("upstream") {
-            panel = panel.child(
-                Alert::info(
-                    "upstream-scope",
-                    self.t("仅支持 DX12；Vulkan 请选三角洲或 Vulkan 版本。"),
-                )
-                .small(),
-            );
+            panel =
+                panel.child(Alert::info("upstream-scope", self.t("此版本仅支持 DX12。")).small());
         }
         if self.c.parameter_profile() == rtx_fg_manager::presets::MFG_VULKAN {
             panel = panel.child(
@@ -4832,7 +4851,7 @@ pub fn run(data: PathBuf, smoke: Option<PathBuf>) -> Result<()> {
                 )),
                 ..Default::default()
             };
-            match cx.open_window(options, move |window, cx| {
+            let launch = cx.open_window(options, move |window, cx| {
                 let view = cx.new(|cx| Manager::new(data, state, error, smoke, window, cx));
                 let close = view.downgrade();
                 window.on_window_should_close(cx, move |window, cx| {
@@ -4868,13 +4887,14 @@ pub fn run(data: PathBuf, smoke: Option<PathBuf>) -> Result<()> {
                         .unwrap_or(true)
                 });
                 cx.new(|cx| Root::new(view, window, cx))
-            }) {
-                Ok(_) => {}
-                Err(e) => {
+            });
+            cx.spawn(async move |cx| {
+                if let Err(e) = launch.await {
                     win::message("RTX Manager", &format!("{e:#}"));
-                    cx.quit();
+                    cx.update(|cx| cx.quit());
                 }
-            }
+            })
+            .detach();
         });
     Ok(())
 }

@@ -90,7 +90,7 @@ impl Manager {
             });
             return;
         }
-        if self.dialog_active {
+        if self.dialog_active || self.utility_opening {
             return;
         }
         let work = window
@@ -118,7 +118,7 @@ impl Manager {
         };
         let owner = cx.entity();
         self.utility_opening = true;
-        cx.defer(move |cx| {
+        cx.spawn(async move |_, cx| {
             let result_owner = owner.clone();
             let result = cx.open_window(options, move |window, cx| {
                 let close = owner.downgrade();
@@ -180,6 +180,7 @@ impl Manager {
                 });
                 cx.new(|cx| Root::new(view, window, cx))
             });
+            let result = result.await;
             result_owner.update(cx, |owner, cx| {
                 owner.utility_opening = false;
                 match result {
@@ -188,7 +189,8 @@ impl Manager {
                 }
                 cx.notify();
             });
-        });
+        })
+        .detach();
     }
 
     fn about_link(&self, label: &str, url: &'static str, cx: &Context<Self>) -> AnyElement {

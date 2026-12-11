@@ -116,7 +116,7 @@ impl Manager {
             });
             return;
         }
-        if self.dialog_active || self.c.focus.is_none() || self.c.busy {
+        if self.dialog_active || self.utility_opening || self.c.focus.is_none() || self.c.busy {
             return;
         }
         self.runtime_game = self.c.focus.clone();
@@ -151,7 +151,7 @@ impl Manager {
         // Native window creation may draw synchronously on Windows. Defer until
         // Manager's event-handler lease is released before rendering its child.
         self.utility_opening = true;
-        cx.defer(move |cx| {
+        cx.spawn(async move |_, cx| {
             let result_owner = owner.clone();
             let result = cx.open_window(options, move |window, cx| {
                 let close = owner.downgrade();
@@ -199,6 +199,7 @@ impl Manager {
                 });
                 cx.new(|cx| Root::new(editor, window, cx))
             });
+            let result = result.await;
             result_owner.update(cx, |owner, cx| {
                 owner.utility_opening = false;
                 match result {
@@ -207,7 +208,8 @@ impl Manager {
                 }
                 cx.notify();
             });
-        });
+        })
+        .detach();
     }
     pub(super) fn runtime_locations(
         &self,

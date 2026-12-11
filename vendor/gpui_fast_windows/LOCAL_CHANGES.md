@@ -11,11 +11,11 @@ implementation remain intact. No global environment variable or GamePP
 setting is changed. This app policy does not support transparent backdrops or
 native composition surfaces; revisit it if such a feature is introduced.
 
-Baseline: the published `gpui-fast-windows` **0.1.20** crate from crates.io
-(`gpui-fast-windows-0.1.20.crate` SHA-256
-`74100824cbab93f845b44295743b182280c71001af05dfd16c35f9ad1a68a97b`).
+Baseline: the published `gpui-fast-windows` **0.1.22** crate from crates.io
+(`gpui-fast-windows-0.1.22.crate` SHA-256
+`9acec2e0b37a3f2368cec3570173e5f70d645d6ac7cd7d5aa4f9bdc88b833878`).
 The crate's Apache-2.0 `LICENSE`, README and original manifest are retained.
-The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.20`
+The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.22`
 and sets `publish = false`.
 
 The manager previously applied equivalent compatibility changes to Zed commit

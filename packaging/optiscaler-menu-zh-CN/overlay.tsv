@@ -266,6 +266,14 @@ DLSS NR : ON	神经渲染：开启
 DLSS NR : OFF	神经渲染：关闭
 HDR / paper white / 	HDR / 纸白亮度 / 
  pass (no RR)	 超分（无光线重建）
+FG Kernel Mode	帧生成内核模式
+DLSS SR Acceleration	DLSS 超分辨率加速
+DLSS RR Acceleration	DLSS 光线重建加速
+Re-apply previous change	重复应用上一遍的变化
+Re-apply gain	重复应用强度
+Dynamic MFG	动态多帧生成
+Target FPS	目标帧率
+Display refresh	显示器刷新率
 The unlocker settings are hidden until it is on.	开启硬件加速 GPU 调度后会显示对应的帧生成选项。
 Read from Windows at startup. The log line "HAGS (hardware-accelerated GPU scheduling):" shows the state found.	启动时读取 Windows 的设置。日志中的“HAGS (hardware-accelerated GPU scheduling):”一行会显示检测结果。
 Hardware-accelerated GPU scheduling is not available on this system. DLSS Frame Generation needs it: the game may hide DLSS FG or crash when it is turned on. It needs Windows 10 2004 or newer and a current NVIDIA driver.	当前系统无法使用硬件加速 GPU 调度。DLSS 帧生成需要这项功能，否则游戏可能隐藏帧生成选项或在开启时崩溃。请使用 Windows 10 2004 或更高版本，并更新 NVIDIA 驱动。

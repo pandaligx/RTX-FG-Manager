@@ -36,6 +36,7 @@ pub mod jsonc;
 #[cfg(windows)]
 mod manager_shortcuts;
 pub mod mfg_host;
+pub mod mfg_nightly;
 pub mod mfg_plugin;
 #[cfg(windows)]
 pub mod miles_profile;

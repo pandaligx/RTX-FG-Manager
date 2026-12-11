@@ -3941,6 +3941,76 @@
           "OptiScaler": "OptiScaler"
         }
       },
+      "nr_reapply_2": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "第二遍重复应用上次变化",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_reapply_3": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "第三遍重复应用上次变化",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "xe_protect_ui": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "保护游戏界面",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "xe_dynamic": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "动态多帧生成",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "ampere_fg_kernel": {
+        "values": [
+          "auto",
+          "Quality",
+          "Performance"
+        ],
+        "since": "0.10.5",
+        "label": "帧生成内核模式",
+        "labels": {
+          "auto": "自动",
+          "Quality": "画质",
+          "Performance": "性能"
+        }
+      },
       "xe_frames": {
         "values": [
           "1",
