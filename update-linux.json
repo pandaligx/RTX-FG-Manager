@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "version": "4.3.50",
-  "file": "RTXManager-4.3.50-x86_64.AppImage",
-  "bytes": 24533496,
-  "sha256": "dc6a25457831d811ad78f67c3ac0c833f7b280fc5c14584144882f49b019947b",
+  "version": "4.3.51",
+  "file": "RTXManager-4.3.51-x86_64.AppImage",
+  "bytes": 24885752,
+  "sha256": "3d8c12a4e135b354bf7b2908efe0d1ef1d7bba48ab8f61ba5470099d0036233d",
   "notes": {
-    "zh-CN": "## 本次更新\n\n- 原版 Dlssg_for_sm86 更新至 0.4.3-bugfix2，修复部分 Windows 10 电脑使用 XeSS 帧生成失败，以及部分游戏搭配 OptiScaler 时黑屏的问题。\n- 从原版 0.4.3 升级可保留现有预设。卸载时会清理补丁在该游戏中生成的编译缓存。",
-    "en": "## What's new\n\n- Updated stock Dlssg_for_sm86 to 0.4.3-bugfix2. This fixes XeSS frame generation failures on some Windows 10 systems and black screens in some games using OptiScaler.\n- Upgrading from stock 0.4.3 preserves your presets. Uninstalling removes the shader compilation cache created by the patch for that game."
+    "zh-CN": "## 更新内容\n\n- RTX Encore 更新到 2.5.3。此版本沿用 2.5.2 的默认设置。\n- OptiScaler-NR 更新到 0.10.10，集成已签名的 Dlssg_for_sm86 0.4.3-bugfix2。按 Insert 可以在简体中文菜单中调整帧生成内核、神经渲染和动态多帧生成。管理器支持分享新版预设，旧客户端编辑备注时会保留新增设置。\n- MFG-Unlocker 1.7.3 选择插件模式后，可在干净的游戏目录中安装配套 OptiScaler nightly。普通 DLL 模式仍可单独安装。卸载插件会保留已有配置和安装前的日志。\n- 界面升级至 GPUI Kit 0.13.0 和 GPUI Fast 0.1.22。设置、运行库和玩家分享窗口使用新版异步接口。\n",
+    "en": "## What's new\n\n- Updated RTX Encore to 2.5.3. Its default settings match 2.5.2.\n- Updated OptiScaler-NR to 0.10.10 with signed Dlssg_for_sm86 0.4.3-bugfix2 components. Press Insert for the Simplified Chinese menu, including frame-generation kernel selection, neural-rendering controls and dynamic multi-frame generation. New presets can be shared, and older clients preserve them when editing notes.\n- MFG-Unlocker 1.7.3 plugin mode can install the matching OptiScaler nightly in a clean game directory. Standalone DLL installation remains available. Removing the plugin preserves existing host settings and earlier logs.\n- Updated to GPUI Kit 0.13.0 and GPUI Fast 0.1.22. Settings, runtimes and player recommendations use the new asynchronous window API."
   }
 }

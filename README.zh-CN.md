@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.51/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## 下载
 
-**版本 4.3.50** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.51** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 来源 | 下载入口 | 用途 |
 | :--- | :--- | :--- |
-| **GitCode** | [打开 4.3.50 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.50) | 国内默认下载源 |
-| **GitHub** | [打开 4.3.50 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.50) | 主项目与备用源 |
-| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage) | Linux x86_64 国内下载 |
-| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.50/RTXManager-4.3.50-x86_64.AppImage) | Linux x86_64 备用下载 |
+| **GitCode** | [打开 4.3.51 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.51) | 国内默认下载源 |
+| **GitHub** | [打开 4.3.51 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.51) | 主项目与备用源 |
+| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage) | Linux x86_64 国内下载 |
+| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.51/RTXManager-4.3.51-x86_64.AppImage) | Linux x86_64 备用下载 |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.50-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.51-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.50-x86_64.AppImage
-./RTXManager-4.3.50-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.51-x86_64.AppImage
+./RTXManager-4.3.51-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.50/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.51/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -84,10 +84,12 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.50 更新亮点
+## 4.3.51 更新亮点
 
-- 原版 Dlssg_for_sm86 更新至 0.4.3-bugfix2，修复部分 Windows 10 电脑使用 XeSS 帧生成失败，以及部分游戏搭配 OptiScaler 时黑屏的问题。
-- 从原版 0.4.3 升级可保留现有预设。卸载时会清理补丁在该游戏中生成的编译缓存。
+- RTX Encore 更新到 2.5.3。此版本沿用 2.5.2 的默认设置。
+- OptiScaler-NR 更新到 0.10.10，集成已签名的 Dlssg_for_sm86 0.4.3-bugfix2。按 Insert 可以在简体中文菜单中调整帧生成内核、神经渲染和动态多帧生成。管理器支持分享新版预设，旧客户端编辑备注时会保留新增设置。
+- MFG-Unlocker 1.7.3 选择插件模式后，可在干净的游戏目录中安装配套 OptiScaler nightly。普通 DLL 模式仍可单独安装。卸载插件会保留已有配置和安装前的日志。
+- 界面升级至 GPUI Kit 0.13.0 和 GPUI Fast 0.1.22。设置、运行库和玩家分享窗口使用新版异步接口。
 
 [查看完整更新日志 →](CHANGELOG.zh-CN.md)
 
@@ -98,11 +100,11 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | **Dlssg_for_sm86 · 0.4.3-bugfix2** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.4.2（原版备用）** | 4.3.49 联网后可选。在 0.4.2 和 0.4.3 之间切换时，先退出游戏并卸载已装的补丁，再安装所选版本。 | 管理器 / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
-| **MFG-Unlocker · 1.7.3** | 普通安装选一个 DLL。游戏已有 OptiScaler 10 时也可选插件模式，卸载会还原主文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
+| **MFG-Unlocker · 1.7.3** | 普通安装选一个 DLL。选插件模式时，管理器会在干净的游戏目录中补齐配套的 OptiScaler nightly。已有兼容版本时，卸载会还原原文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
 | **MFG-Unlocker · 1.6.1** | 兼容备用版本；XeMFG 仅用于已有 OptiScaler 的插件模式。 | 独立模式 **Backspace**；插件模式用 OptiScaler 菜单 |
-| **RTX Encore · 2.5.2** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
+| **RTX Encore · 2.5.3** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
 | **ANR FG · V.B20** | 包含 OptiScaler 和 23 个模型程序，支持 scRGB HDR 和 Blackwell 显卡。选一个入口，默认最高 6X。 | **Insert（Ins）** 或管理器预设 |
-| **OptiScaler-NR-PreSR-MFG · 0.10.0** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
+| **OptiScaler-NR-PreSR-MFG · 0.10.10** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
 
 显卡检测仅供参考，不限制方案安装。各补丁仍受上游硬件、驱动、图形 API 和游戏要求约束，能选择不等于必定兼容。
 
@@ -112,9 +114,9 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3-bugfix2 | 支持 | 支持 | 支持 | 支持 |
 | MFG-Unlocker · 1.7.3 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
-| RTX Encore · 2.5.2 | 支持 | 支持 | 支持 | 支持 |
+| RTX Encore · 2.5.3 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
-| OptiScaler-NR-PreSR-MFG · 0.10.0 | 支持 | 支持 | 支持 | 支持 |
+| OptiScaler-NR-PreSR-MFG · 0.10.10 | 支持 | 支持 | 支持 | 支持 |
 
 Pipo 作者使用 RTX 3070 测试 DX12 版，RTX 20 的兼容性仍待确认。游戏已装旧版 Pipo Vulkan 时，先点「卸载并恢复」，再切换到 DX12。[sm86-10 发布说明](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10)
 
@@ -148,16 +150,17 @@ RTX Encore 需要 GeForce RTX 显卡。使用专业卡或其他 CMP 型号时，
 - 部分方案支持多选 DLL，ANR 每次只能选一个入口。多个入口可能重复加载并产生冲突；开放选择不代表已验证所有组合。ASI / 插件模式仍与独立 DLL 模式互斥。
 - Encore 的 `version.dll`、`winmm.dll`、`dxgi.dll`、`dinput8.dll` 与 `rtx-encore.asi` 使用上游对应文件，其他受支持名称使用主 DLL。原字节重命名保留原签名，不会替单独编译的代理签名，也不会增加图形 API 支持。
 - 使用 Bink 入口时，原文件应保留在补丁旁并命名为 `binkw64Hooked.dll` 或 `bink2w64Hooked.dll`。管理器不会自动改名或删除游戏原件。
-- MFG 插件模式使用游戏 EXE 旁已安装的 OptiScaler 10，以及它的标准插件目录 `OptiScaler/plugins`。想单独安装神经渲染补丁，可以在方案列表中选择 **OptiScaler-NR-PreSR-MFG**。
+- MFG 1.7.3 插件模式把 ASI 安装到 `OptiScaler/plugins`。游戏已有兼容的 OptiScaler 10 时会沿用原安装。想单独安装神经渲染补丁，可以在方案列表选择 **OptiScaler-NR-PreSR-MFG**。
+- OptiScaler 0.10.10 菜单中的「DLSS 超分辨率加速」和「DLSS 光线重建加速」需要上游 SR/RR 扩展。它适用于 Windows 上的 RTX 20/30 系列，仅用帧生成时可以跳过；光线重建加速需要 580 或更高版本驱动。[上游版本和扩展下载](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.10)
 
 </details>
 
 <details>
-<summary><b>Encore 2.5.2 的组件选择与配置保留</b></summary>
+<summary><b>Encore 2.5.3 的组件选择与配置保留</b></summary>
 
 在 **DLSS / XeSS 运行库** 中按需选择组件，在 **预设参数** 中启用功能。若游戏没有原生 DLSS / 帧生成，可选择 Encore 的对应实验功能；默认不替用户启用。额外 DLSS-G / Streamline 与 Intel 组件按安装条件部署，已有组件按归属备份和恢复。
 
-MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.2/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
+MWSR 无需额外运行库。请在游戏中选择较低的窗口分辨率，宽高比与屏幕一致。升级会保留已选引擎、JSONC 注释及菜单设置。[Encore 参数文档](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.3/docs/SETTINGS.zh-CN.md) · [无原生 DLSS 游戏说明](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.3/docs/GAMES-WITHOUT-DLSS.zh-CN.md)
 
 </details>
 

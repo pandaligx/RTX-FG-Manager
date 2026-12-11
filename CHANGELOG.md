@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.51 — 2026-12-11
+
+- Updated RTX Encore to 2.5.3. Its default settings match 2.5.2.
+- Updated OptiScaler-NR to 0.10.10 with signed Dlssg_for_sm86 0.4.3-bugfix2 components. Press Insert for the Simplified Chinese menu, including frame-generation kernel selection, neural-rendering controls and dynamic multi-frame generation. New presets can be shared, and older clients preserve them when editing notes.
+- MFG-Unlocker 1.7.3 plugin mode can install the matching OptiScaler nightly in a clean game directory. Standalone DLL installation remains available. Removing the plugin preserves existing host settings and earlier logs.
+- Updated to GPUI Kit 0.13.0 and GPUI Fast 0.1.22. Settings, runtimes and player recommendations use the new asynchronous window API.
+
 ## 4.3.50 — 2026-12-08
 
 - Updated stock Dlssg_for_sm86 to 0.4.3-bugfix2. This fixes XeSS frame generation failures on some Windows 10 systems and black screens in some games using OptiScaler.
