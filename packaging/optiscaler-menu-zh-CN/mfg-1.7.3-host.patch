@@ -1,0 +1,171 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+index 013ea09..35a9986 100644
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1145,18 +1145,7 @@ static void CheckWorkingMode()
+     // GDI32
+     hookGdi32();
+ 
+-    // Wintrust
+-    hookWintrust();
+-
+-    // Crypt32
+-    hookCrypt32();
+-
+-    // Advapi32
+-    if (Config::Instance()->DxgiSpoofing.value_or_default() ||
+-        Config::Instance()->StreamlineSpoofing.value_or_default())
+-    {
+-        hookAdvapi32();
+-    }
++    // Use Windows' own signature and certificate verification.
+ 
+     // User32
+     if (Config::Instance()->SpoofUser32.value_or_default())
+diff --git a/OptiScaler/include/imgui/imgui.cpp b/OptiScaler/include/imgui/imgui.cpp
+index eae1724..f462bfc 100644
+--- a/OptiScaler/include/imgui/imgui.cpp
++++ b/OptiScaler/include/imgui/imgui.cpp
+@@ -1,4 +1,4 @@
+-// dear imgui, v1.92.0 WIP
++﻿// dear imgui, v1.92.0 WIP
+ // (main code and documentation)
+ 
+ // Help:
+@@ -1116,6 +1116,7 @@ CODE
+ #endif
+ 
+ #include "imgui.h"
++#include "../../menu/MenuZh.h"
+ #ifndef IMGUI_DISABLE
+ #include "imgui_internal.h"
+ 
+@@ -2246,6 +2247,7 @@ void ImFormatStringToTempBuffer(const char** out_buf, const char** out_buf_end,
+ //  ImFormatStringToTempBuffer(token, ...);
+ void ImFormatStringToTempBufferV(const char** out_buf, const char** out_buf_end, const char* fmt, va_list args)
+ {
++    fmt = MenuZh::Format(fmt);
+     ImGuiContext& g = *GImGui;
+     if (fmt[0] == '%' && fmt[1] == 's' && fmt[2] == 0)
+     {
+@@ -3698,6 +3700,7 @@ const char* ImGui::FindRenderedTextEnd(const char* text, const char* text_end)
+ // RenderText***() functions calls ImDrawList::AddText() calls ImBitmapFont::RenderText()
+ void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool hide_text_after_hash)
+ {
++    MenuZh::Visible(text, text_end, hide_text_after_hash);
+     ImGuiContext& g = *GImGui;
+     ImGuiWindow* window = g.CurrentWindow;
+ 
+@@ -3724,6 +3727,7 @@ void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool
+ 
+ void ImGui::RenderTextWrapped(ImVec2 pos, const char* text, const char* text_end, float wrap_width)
+ {
++    MenuZh::Visible(text, text_end);
+     ImGuiContext& g = *GImGui;
+     ImGuiWindow* window = g.CurrentWindow;
+ 
+@@ -3745,6 +3749,7 @@ void ImGui::RenderTextWrapped(ImVec2 pos, const char* text, const char* text_end
+ // better advantage of the render function taking size into account for coarse clipping.
+ void ImGui::RenderTextClippedEx(ImDrawList* draw_list, const ImVec2& pos_min, const ImVec2& pos_max, const char* text, const char* text_display_end, const ImVec2* text_size_if_known, const ImVec2& align, const ImRect* clip_rect)
+ {
++    MenuZh::Visible(text, text_display_end);
+     // Perform CPU side clipping for single clipped element to avoid using scissor state
+     ImVec2 pos = pos_min;
+     const ImVec2 text_size = text_size_if_known ? *text_size_if_known : CalcTextSize(text, text_display_end, false, 0.0f);
+@@ -3773,6 +3778,7 @@ void ImGui::RenderTextClippedEx(ImDrawList* draw_list, const ImVec2& pos_min, co
+ 
+ void ImGui::RenderTextClipped(const ImVec2& pos_min, const ImVec2& pos_max, const char* text, const char* text_end, const ImVec2* text_size_if_known, const ImVec2& align, const ImRect* clip_rect)
+ {
++    MenuZh::Visible(text, text_end, true);
+     // Hide anything after a '##' string
+     const char* text_display_end = FindRenderedTextEnd(text, text_end);
+     const int text_len = (int)(text_display_end - text);
+@@ -3791,6 +3797,7 @@ void ImGui::RenderTextClipped(const ImVec2& pos_min, const ImVec2& pos_max, cons
+ // This is because in the context of tabs we selectively hide part of the text when the Close Button appears, but we don't want the ellipsis to move.
+ void ImGui::RenderTextEllipsis(ImDrawList* draw_list, const ImVec2& pos_min, const ImVec2& pos_max, float ellipsis_max_x, const char* text, const char* text_end_full, const ImVec2* text_size_if_known)
+ {
++    MenuZh::Visible(text, text_end_full, true);
+     ImGuiContext& g = *GImGui;
+     if (text_end_full == NULL)
+         text_end_full = FindRenderedTextEnd(text);
+@@ -6150,6 +6157,7 @@ void ImGui::Render()
+ // CalcTextSize("") should return ImVec2(0.0f, g.FontSize)
+ ImVec2 ImGui::CalcTextSize(const char* text, const char* text_end, bool hide_text_after_double_hash, float wrap_width)
+ {
++    MenuZh::Visible(text, text_end, hide_text_after_double_hash);
+     ImGuiContext& g = *GImGui;
+ 
+     const char* text_display_end;
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index e498db6..5db5095 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -6,6 +6,8 @@
+ #include "input/input_system.h"
+ 
+ #include "font/Hack_Compressed.h"
++#include "MenuZhFont.h"
++#include "MenuZh.h"
+ 
+ #include <proxies/XeSS_Proxy.h>
+ #include <proxies/XeFG_Proxy.h>
+@@ -10448,10 +10450,12 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
+                                                                   : tabs[i].label;
+ 
+             // Long plugin names are cut at the edge of the sidebar
++            const char* labelEnd = nullptr;
++            MenuZh::Visible(label, labelEnd);
+             drawList->PushClipRect(rectMin, rectMax, true);
+             drawList->AddText(
+                 ImVec2(rectMin.x + 6.0f * menuResScale, rectMin.y + (tabHeight - ImGui::GetTextLineHeight()) * 0.5f),
+-                ImGui::GetColorU32(ImGuiCol_Text), label);
++                ImGui::GetColorU32(ImGuiCol_Text), label, labelEnd);
+             drawList->PopClipRect();
+         }
+ 
+@@ -11262,6 +11266,10 @@ bool MenuCommon::RenderMenu()
+ 
+ void MenuCommon::Init(HWND InHwnd, bool isUWP)
+ {
++    wchar_t language[32] = {};
++    const auto languageFile = Util::DllPath().parent_path() / L"RTX40MFG-UI.ini";
++    GetPrivateProfileStringW(L"Overlay", L"Language", L"en", language, ARRAYSIZE(language), languageFile.c_str());
++    MenuZh::enabled.store(_wcsicmp(language, L"zh-CN") == 0, std::memory_order_relaxed);
+     // Reset shutdown flag in case of re-init
+     State::Instance().isShuttingDown = false;
+ 
+@@ -11320,7 +11328,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
+         }
+     }
+ 
+-    if (io.Fonts->Fonts.empty() && Config::Instance()->UseHQFont.value_or_default())
++    if (io.Fonts->Fonts.empty())
+     {
+         ImFontAtlas* atlas = io.Fonts;
+         atlas->Clear();
+@@ -11337,11 +11345,22 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
+                 atlas->AddFontFromFileTTF(wstring_to_string(Config::Instance()->TTFFontPath.value()).c_str(), fontSize,
+                                           &fontConfig, io.Fonts->GetGlyphRangesDefault());
+         }
+-        else
++        if (!io.FontDefault)
+         {
+-            io.FontDefault = atlas->AddFontFromMemoryCompressedBase85TTF(hack_compressed_compressed_data_base85,
+-                                                                         fontSize, &fontConfig);
++            if (Config::Instance()->UseHQFont.value_or_default())
++                io.FontDefault = atlas->AddFontFromMemoryCompressedBase85TTF(hack_compressed_compressed_data_base85,
++                                                                             fontSize, &fontConfig);
++            else
++            {
++                fontConfig.SizePixels = fontSize;
++                io.FontDefault = atlas->AddFontDefault(&fontConfig);
++            }
+         }
++
++        ImFontConfig cjk;
++        cjk.MergeMode = true;
++        cjk.FontDataOwnedByAtlas = false;
++        atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kMenuFont), sizeof(kMenuFont), fontSize, &cjk, kMenuGlyphs);
+     }
+ 
+     if (!Config::Instance()->OverlayMenu.value_or_default())

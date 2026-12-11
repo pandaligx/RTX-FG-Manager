@@ -162,7 +162,30 @@ impl Game {
             }
         }
         target.guard_exes = guards.into_values().collect();
+        target.mfg_host_entry = self.mfg_host_entry();
+        target.mfg_menu_language = self.mfg_menu_language();
         target
+    }
+    pub fn mfg_host_entry(&self) -> &'static str {
+        self.extra
+            .get("mfg_host_entry")
+            .and_then(|value| value.as_str())
+            .and_then(|entry| {
+                if entry == crate::mfg_nightly::EXISTING_ONLY {
+                    Some(crate::mfg_nightly::EXISTING_ONLY)
+                } else {
+                    crate::mfg_nightly::host_entry(entry)
+                }
+            })
+            .unwrap_or(crate::mfg_nightly::DEFAULT_HOST)
+    }
+    pub fn mfg_menu_language(&self) -> Option<&'static str> {
+        match self.extra.get("mfg_menu_language").and_then(|v| v.as_str()) {
+            Some("zh-CN") => Some("zh-CN"),
+            Some("en") => Some("en"),
+            Some("region") => Some("region"),
+            _ => None,
+        }
     }
     pub fn deployment_directory(&self) -> PathBuf {
         self.deployment_target(Path::new(&self.exe)).directory

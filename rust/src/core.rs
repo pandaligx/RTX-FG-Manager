@@ -292,6 +292,9 @@ pub struct DeploymentTarget {
     /// mutations and identify sibling runtime journals during restoration;
     /// they never become implicit patch deployment or cleanup targets.
     pub guard_exes: Vec<PathBuf>,
+    /// Used only for a fresh MFG plugin host. Existing hosts keep their filename.
+    pub mfg_host_entry: &'static str,
+    pub mfg_menu_language: Option<&'static str>,
 }
 impl DeploymentTarget {
     pub fn for_game(exe: &Path) -> Self {
@@ -299,6 +302,8 @@ impl DeploymentTarget {
             game_exe: exe.into(),
             directory: exe.parent().unwrap_or(exe).into(),
             guard_exes: Vec::new(),
+            mfg_host_entry: crate::mfg_nightly::DEFAULT_HOST,
+            mfg_menu_language: None,
         }
     }
     pub fn custom(exe: &Path, directory: &Path) -> Self {
@@ -306,6 +311,8 @@ impl DeploymentTarget {
             game_exe: exe.into(),
             directory: directory.into(),
             guard_exes: Vec::new(),
+            mfg_host_entry: crate::mfg_nightly::DEFAULT_HOST,
+            mfg_menu_language: None,
         }
     }
     pub fn validate(&self, must_exist: bool) -> Result<Self> {
@@ -328,6 +335,8 @@ impl DeploymentTarget {
             game_exe,
             directory,
             guard_exes: guards.into_values().collect(),
+            mfg_host_entry: self.mfg_host_entry,
+            mfg_menu_language: self.mfg_menu_language,
         })
     }
     pub fn is_custom(&self) -> bool {
@@ -1260,6 +1269,11 @@ fn deploy_prepared_files(
     } else {
         BTreeMap::new()
     };
+    let private_sl = if nightly.is_empty() {
+        None
+    } else {
+        Some(crate::runtime_files::opti_streamline::Component::take_verified(&mut data)?)
+    };
     let mut expected =
         deployment_names_for_version(backend, proxies, upstream_version.or(payload_version))?;
     if backend == crate::encore::BACKEND
@@ -1295,6 +1309,7 @@ fn deploy_prepared_files(
     // A bundled host is only a candidate for explicit ASI mode, never a game proxy.
     let mfg_host = if backend == crate::rtxmfg::BACKEND {
         data.remove(crate::mfg_host::PAYLOAD)
+            .filter(|_| target.mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY)
     } else {
         None
     };
@@ -1374,9 +1389,10 @@ fn deploy_prepared_files(
     let selected = normalize_proxies(proxies)?;
     let mfg_plugin = backend == crate::rtxmfg::BACKEND && selected == [crate::mfg_plugin::ENTRY];
     let bootstrap_host = mfg_plugin
+        && target.mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY
         && existing.is_none()
         && !nightly.is_empty()
-        && !no_links(&dir.join("OptiScaler.ini"))?.try_exists()?;
+        && crate::mfg_plugin::find_host(&target)?.is_none();
     if mfg_plugin {
         ensure!(
             crate::mfg_plugin::supported(upstream_version),
@@ -1490,7 +1506,12 @@ fn deploy_prepared_files(
             explicit_overrides,
             mfg_host.as_deref().filter(|_| mfg_plugin),
         )?;
-        crate::rtxmfg_settings::apply_locked(&target, None, mfg_overrides)?;
+        crate::rtxmfg_settings::apply_install_locked(
+            &target,
+            None,
+            mfg_overrides,
+            upstream_version,
+        )?;
         return Ok(DeploymentOutcome {
             message,
             patch_written: true,
@@ -1603,6 +1624,12 @@ fn deploy_prepared_files(
             && r.selected() == selected
             && status_at(&target).starts_with("已部署")
         {
+            if mfg_plugin && let Some(host) = &mfg_host {
+                ensure!(
+                    digest(&crate::mfg_plugin::host_file(&target)?)? == hash(host),
+                    "当前安装仍使用旧版 OptiScaler 主文件。请先卸载此方案，再重新安装以更新游戏内菜单。"
+                );
+            }
             ensure!(
                 data.iter()
                     .filter(|(name, _)| name.as_str() != config
@@ -1663,10 +1690,14 @@ fn deploy_prepared_files(
                     atomic_json(&root.join(MARKER), &r)?;
                 }
                 if backend == crate::rtxmfg::BACKEND {
-                    crate::rtxmfg_settings::apply_locked(
+                    if let Some((_, component)) = &private_sl {
+                        component.install_locked(&target)?;
+                    }
+                    crate::rtxmfg_settings::apply_install_locked(
                         &target,
                         Some((&current, &updated)),
                         mfg_overrides,
+                        upstream_version,
                     )?;
                     return Ok(DeploymentOutcome {
                         message: "参数已应用；下次启动游戏生效。".into(),
@@ -1792,6 +1823,9 @@ fn deploy_prepared_files(
                 crate::mfg_host::install_locked(&target, bytes)?;
             }
             crate::mfg_plugin::enable_locked(&target)?;
+            if let Some((_, component)) = &private_sl {
+                component.install_locked(&target)?;
+            }
         }
         fs::create_dir_all(root.join("cache"))?;
         fs::create_dir_all(root.join("logs"))?;
@@ -1812,7 +1846,12 @@ fn deploy_prepared_files(
             published.push(n.clone());
         }
         if backend == crate::rtxmfg::BACKEND {
-            crate::rtxmfg_settings::apply_locked(&target, None, mfg_overrides)?;
+            crate::rtxmfg_settings::apply_install_locked(
+                &target,
+                None,
+                mfg_overrides,
+                upstream_version,
+            )?;
         }
         Ok(())
     })();

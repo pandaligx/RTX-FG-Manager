@@ -4,7 +4,7 @@ use super::*;
 
 pub const KIND: &str = "optiscaler-sl";
 pub const VERSION: &str = "2.14.16";
-const DIRECTORY: &str = "OptiScaler/streamline";
+pub(super) const DIRECTORY: &str = "OptiScaler/streamline";
 
 fn package() -> Result<Package> {
     let p = bundled_package("encorefg")?;
@@ -136,6 +136,34 @@ pub fn installed(target: &core::DeploymentTarget) -> Result<bool> {
 
 pub struct Component(BTreeMap<String, PathBuf>);
 impl Component {
+    /// Extract only the six known private files before validating the patch's own file list.
+    pub(crate) fn take_verified(
+        files: &mut BTreeMap<String, Vec<u8>>,
+    ) -> Result<(tempfile::TempDir, Self)> {
+        let dir = tempfile::tempdir()?;
+        let mut paths = BTreeMap::new();
+        for asset in package()?
+            .files
+            .into_iter()
+            .filter(|f| f.name.ends_with(".dll"))
+        {
+            let bytes = files
+                .remove(&format!("{DIRECTORY}/{}", asset.name))
+                .with_context(|| format!("缺少配套 Streamline 文件：{}", asset.name))?;
+            ensure!(
+                bytes.len() as u64 == asset.bytes && core::hash(&bytes) == asset.sha256,
+                "配套 Streamline 文件损坏：{}",
+                asset.name
+            );
+            let path = dir.path().join(&asset.name);
+            fs::write(&path, bytes)?;
+            #[cfg(windows)]
+            verify_signer(&asset.name, &path)?;
+            paths.insert(asset.name, path);
+        }
+        Ok((dir, Self(paths)))
+    }
+
     pub fn prepare(
         github: bool,
         cancel: &AtomicBool,
@@ -160,7 +188,23 @@ impl Component {
             r.backend == crate::optiscaler_nr::BACKEND && !r.cache_pending,
             "请先安装 OptiScaler"
         );
-        if installed(&t)? {
+        self.install_locked(&t)
+    }
+
+    pub(crate) fn install_locked(&self, t: &core::DeploymentTarget) -> Result<()> {
+        if installed(t)? {
+            return Ok(());
+        }
+        // An externally installed complete set belongs to its owner. Never claim it for removal.
+        let members = package()?.files;
+        let mut complete = true;
+        for asset in members.iter().filter(|a| a.name.ends_with(".dll")) {
+            complete &= matches(
+                &core::no_links(&t.directory.join(DIRECTORY).join(&asset.name))?,
+                &asset.sha256,
+            )?;
+        }
+        if complete {
             return Ok(());
         }
         let paths = self
@@ -168,8 +212,7 @@ impl Component {
             .keys()
             .map(|n| t.directory.join(DIRECTORY).join(n))
             .collect::<Vec<_>>();
-        let members = package()?.files;
-        install_locked_with(&t, KIND, &paths, &self.0, |source, dest| {
+        install_locked_with(t, KIND, &paths, &self.0, |source, dest| {
             let asset = members
                 .iter()
                 .find(|a| {

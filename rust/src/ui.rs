@@ -95,6 +95,7 @@ enum Command {
     RetrySave,
     Focus(String),
     Proxy(String, bool),
+    MfgInstallChoice(String, &'static str, &'static str),
     Scheme(usize),
     Language(String),
     Themes,
@@ -806,29 +807,33 @@ impl Manager {
                 self.c.focus = Some(exe.clone());
                 self.c.inspect(exe);
             }
+            Command::MfgInstallChoice(exe, key, value) => {
+                if !self.c.busy
+                    && !self.c.read_only
+                    && self.c.focus.as_ref() == Some(&exe)
+                    && let Some(game) = self.c.games.iter_mut().find(|g| g.exe == exe)
+                {
+                    game.extra.insert(key.into(), json!(value));
+                    self.c.save();
+                }
+            }
             Command::Proxy(name, yes) => {
                 if !self.c.busy {
                     let mut p = self.c.proxies();
+                    let single = self.c.catalog.selection_limit(&self.c.cloud_scheme()) == 1
+                        || matches!(
+                            self.c.parameter_profile().as_str(),
+                            rtx_fg_manager::anr::PROFILE | rtx_fg_manager::optiscaler_nr::PROFILE
+                        );
                     if yes && !p.contains(&name) {
                         // Plugin mode and DLL mode are distinct loading methods.
-                        if name.ends_with(".asi")
-                            || matches!(
-                                self.c.parameter_profile().as_str(),
-                                rtx_fg_manager::anr::PROFILE
-                                    | rtx_fg_manager::optiscaler_nr::PROFILE
-                            )
-                        {
+                        if name.ends_with(".asi") || single {
                             p.clear();
                         } else {
                             p.retain(|n| !n.ends_with(".asi"));
                         }
                         p.push(name)
-                    } else if !yes
-                        && !(matches!(
-                            self.c.parameter_profile().as_str(),
-                            rtx_fg_manager::anr::PROFILE | rtx_fg_manager::optiscaler_nr::PROFILE
-                        ) && p.len() == 1)
-                    {
+                    } else if !yes && (!single || p.len() > 1) {
                         p.retain(|p| *p != name)
                     }
                     if p.is_empty() {
@@ -2427,6 +2432,56 @@ impl Manager {
             .when(self.c.boolean("preset_expanded", false), |d| d.child(fields.flex_shrink_0()))
             .into_any_element()
     }
+    fn mfg_install_picker(
+        &self,
+        key: &'static str,
+        title: &str,
+        current: &'static str,
+        choices: Vec<(&'static str, SharedString)>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let exe = self.c.focus.clone().unwrap_or_default();
+        let view = cx.entity().downgrade();
+        let label = choices
+            .iter()
+            .find(|(value, _)| *value == current)
+            .map(|(_, label)| label.clone())
+            .unwrap_or_default();
+        div()
+            .v_flex()
+            .gap_1()
+            .child(div().text_sm().child(self.t(title)))
+            .child(
+                Button::new(key)
+                    .small()
+                    .w_full()
+                    .label(label)
+                    .icon(IconName::ChevronDown)
+                    .disabled(self.c.busy || self.c.read_only)
+                    .dropdown_menu(move |mut menu, _, _| {
+                        for (value, label) in &choices {
+                            let value = *value;
+                            let view = view.clone();
+                            let exe = exe.clone();
+                            menu = menu.item(
+                                PopupMenuItem::new(label.clone())
+                                    .checked(current == value)
+                                    .on_click(move |_, window, cx| {
+                                        let _ = view.update(cx, |this, cx| {
+                                            this.act(
+                                                Command::MfgInstallChoice(exe.clone(), key, value),
+                                                window,
+                                                cx,
+                                            )
+                                        });
+                                    }),
+                            );
+                        }
+                        menu
+                    }),
+            )
+            .into_any_element()
+    }
     fn proxy_panel(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let proxies = self.c.proxies();
         let mut checks = div().grid().grid_cols(2).gap_2().w_full().min_w_0();
@@ -2453,7 +2508,11 @@ impl Manager {
                             .min_h(rems(1.5))
                             .min_w_0()
                             .truncate()
-                            .child(n),
+                            .child(if n == rtx_fg_manager::mfg_plugin::ENTRY {
+                                "MFGUnlocker.asi"
+                            } else {
+                                n
+                            }),
                     )
                     .tooltip(n)
                     .checked(proxies.iter().any(|s| s == n))
@@ -2469,7 +2528,7 @@ impl Manager {
             );
         }
         let proxy_hint = if self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE {
-            "独立安装选一个 DLL。选 MFGUnlocker.asi 时，1.7.3 会为新安装配好 OptiScaler 10 nightly。"
+            "MFG 单独使用时选一个 DLL。搭配 OptiScaler 时选 MFGUnlocker.asi。"
         } else if self.c.parameter_profile() == rtx_fg_manager::encore::PROFILE {
             "Insert 打开菜单。建议单选 DLL；ASI 不能与 DLL 同装。多选可能冲突，Bink 原件须保留为 Hooked 文件。"
         } else if self.c.parameter_profile() == rtx_fg_manager::presets::MFG_VULKAN {
@@ -2505,6 +2564,67 @@ impl Manager {
                     )),
             )
             .child(checks)
+            .when(
+                self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE
+                    && self
+                        .c
+                        .catalog
+                        .selected(&self.c.cloud_scheme())
+                        .upstream_version
+                        .as_deref()
+                        == Some("1.7.3"),
+                |mut panel| {
+                    let Some(game) = self
+                        .c
+                        .games
+                        .iter()
+                        .find(|g| self.c.focus.as_ref() == Some(&g.exe))
+                    else {
+                        return panel;
+                    };
+                    if proxies == [rtx_fg_manager::mfg_plugin::ENTRY] {
+                        use rtx_fg_manager::mfg_nightly::{EXISTING_ONLY, HOST_ENTRIES};
+                        let current = game.mfg_host_entry();
+                        let mut choices: Vec<_> = HOST_ENTRIES
+                            .iter()
+                            .map(|&name| (name, name.into()))
+                            .collect();
+                        choices.push((EXISTING_ONLY, self.t("只安装插件，沿用已有 OptiScaler")));
+                        let hint = match current {
+                            EXISTING_ONLY => {
+                                "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。"
+                            }
+                            "OptiScaler.asi" => "OptiScaler.asi 需要游戏已有 ASI 加载器。",
+                            _ => "新安装使用所选名称。已有 OptiScaler 时沿用原文件名。",
+                        };
+                        panel = panel
+                            .child(self.mfg_install_picker(
+                                "mfg_host_entry",
+                                "OptiScaler 加载入口",
+                                current,
+                                choices,
+                                cx,
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(self.t(hint)),
+                            );
+                    }
+                    panel.child(self.mfg_install_picker(
+                        "mfg_menu_language",
+                        "MFG 菜单语言",
+                        game.mfg_menu_language().unwrap_or("region"),
+                        vec![
+                            ("region", self.t("地区默认")),
+                            ("zh-CN", "简体中文".into()),
+                            ("en", "English".into()),
+                        ],
+                        cx,
+                    ))
+                },
+            )
             .child(
                 div()
                     .text_xs()

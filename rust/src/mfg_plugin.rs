@@ -48,6 +48,12 @@ pub fn validate_host(target: &core::DeploymentTarget) -> Result<()> {
 }
 
 pub(crate) fn host_file(target: &core::DeploymentTarget) -> Result<std::path::PathBuf> {
+    let host = find_host(target)?.context("未在游戏 EXE 旁找到 OptiScaler 10；可选择独立安装")?;
+    validate_config(target)?;
+    Ok(host)
+}
+
+pub(crate) fn find_host(target: &core::DeploymentTarget) -> Result<Option<std::path::PathBuf>> {
     ensure!(
         target.game_exe.parent() == Some(target.directory.as_path()),
         "MFG 插件模式请使用游戏 EXE 所在目录；配置和 OptiScaler 主文件必须在此目录"
@@ -75,7 +81,10 @@ pub(crate) fn host_file(target: &core::DeploymentTarget) -> Result<std::path::Pa
             found = Some(path);
         }
     }
-    let found = found.context("未在游戏 EXE 旁找到 OptiScaler 10；可选择独立安装")?;
+    Ok(found)
+}
+
+pub(crate) fn validate_config(target: &core::DeploymentTarget) -> Result<()> {
     let bytes = read_config(&target.directory)?;
     let (text, _) = diagnostics::decode_ini(&bytes)?;
     for (section, key, expected) in [
@@ -96,7 +105,7 @@ pub(crate) fn host_file(target: &core::DeploymentTarget) -> Result<std::path::Pa
         }
     }
     diagnostics::edit_ini(&bytes, SECTION, KEY, "true")?;
-    Ok(found)
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -217,7 +226,9 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
         diagnostics::edit_ini(&before, SECTION, KEY, "true")? == applied,
         "OptiScaler 恢复记录无效"
     );
-    if core::no_links(&target.directory.join(CONFIG))?.exists() {
+    if core::no_links(&target.directory.join(CONFIG))?.exists()
+        && !crate::mfg_nightly::owns_config(target)?
+    {
         let current = read_config(&target.directory)?;
         let after = restored(&before, &applied, &current)?;
         replace(target, &current, &after)?;

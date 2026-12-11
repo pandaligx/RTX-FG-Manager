@@ -75,12 +75,36 @@ fn replace(path: &std::path::Path, expected: Option<&[u8]>, next: Option<&[u8]>)
     }
     Ok(())
 }
-fn ui_edit(target: &core::DeploymentTarget, values: &Values) -> Result<Option<Edit>> {
-    if !values.keys().any(|k| rtxmfg::is_sidecar_key(k)) {
+fn with_menu_language(
+    mut bytes: Vec<u8>,
+    region: &str,
+    selection: Option<&str>,
+) -> Result<Vec<u8>> {
+    let (text, _) = crate::diagnostics::decode_ini(&bytes)?;
+    if selection.is_some() || crate::diagnostics::ini_value(&text, "Overlay", "Language")?.is_none()
+    {
+        let language = match selection {
+            Some(lang @ ("zh-CN" | "en")) => lang,
+            _ if region == "domestic" => "zh-CN",
+            _ => "en",
+        };
+        bytes = crate::diagnostics::edit_ini(&bytes, "Overlay", "Language", language)?;
+    }
+    Ok(bytes)
+}
+fn ui_edit(
+    target: &core::DeploymentTarget,
+    values: &Values,
+    init_locale: bool,
+) -> Result<Option<Edit>> {
+    if !init_locale && !values.keys().any(|k| rtxmfg::is_sidecar_key(k)) {
         return Ok(None);
     }
     let before = read(&path(target, rtxmfg::UI_CONFIG)?)?;
-    let after = rtxmfg::configure_ui(before.as_deref().unwrap_or_default(), values)?;
+    let mut after = rtxmfg::configure_ui(before.as_deref().unwrap_or_default(), values)?;
+    if init_locale {
+        after = with_menu_language(after, &crate::win::region(), target.mfg_menu_language)?;
+    }
     ensure!(after.len() <= LIMIT, "MFG 配置文件过大");
     Ok((before.as_deref() != Some(&after)).then(|| Edit {
         name: rtxmfg::UI_CONFIG.into(),
@@ -95,7 +119,7 @@ pub fn preflight(
     values: &Values,
 ) -> Result<()> {
     rtxmfg::validate_version(version, values)?;
-    ui_edit(target, values)?;
+    ui_edit(target, values, false)?;
     Ok(())
 }
 pub fn read_ui_at(target: &core::DeploymentTarget) -> Result<Values> {
@@ -165,6 +189,27 @@ pub fn apply_locked(
     json: Option<(&[u8], &[u8])>,
     values: &Values,
 ) -> Result<()> {
+    apply_edits_locked(target, json, values, false)
+}
+
+pub(crate) fn apply_install_locked(
+    target: &core::DeploymentTarget,
+    json: Option<(&[u8], &[u8])>,
+    values: &Values,
+    version: Option<&str>,
+) -> Result<()> {
+    let localized = version
+        .and_then(|v| semver::Version::parse(v.trim_start_matches('v')).ok())
+        .is_some_and(|v| v >= semver::Version::new(1, 7, 3));
+    apply_edits_locked(target, json, values, localized)
+}
+
+fn apply_edits_locked(
+    target: &core::DeploymentTarget,
+    json: Option<(&[u8], &[u8])>,
+    values: &Values,
+    init_locale: bool,
+) -> Result<()> {
     recover_locked(target)?;
     core::assert_target_stopped(target)?;
     let mut edits = Vec::new();
@@ -179,7 +224,7 @@ pub fn apply_locked(
             after: STANDARD.encode(after),
         });
     }
-    if let Some(edit) = ui_edit(target, values)? {
+    if let Some(edit) = ui_edit(target, values, init_locale)? {
         edits.push(edit);
     }
     if edits.is_empty() {
@@ -218,4 +263,38 @@ pub fn apply_locked(
         return Err(error);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+
+    #[test]
+    fn menu_language_uses_region_until_player_selects_one() -> Result<()> {
+        for (region, expected) in [("domestic", "zh-CN"), ("github", "en")] {
+            let bytes = with_menu_language(Vec::new(), region, None)?;
+            let (text, _) = crate::diagnostics::decode_ini(&bytes)?;
+            assert_eq!(
+                crate::diagnostics::ini_value(&text, "Overlay", "Language")?.as_deref(),
+                Some(expected)
+            );
+            for previous in ["auto", "en", "zh-CN", "fr"] {
+                let bytes = format!("[Overlay]\r\nLanguage={previous}\r\n").into_bytes();
+                assert_eq!(with_menu_language(bytes.clone(), region, None)?, bytes);
+                for (choice, result) in [("region", expected), ("zh-CN", "zh-CN"), ("en", "en")] {
+                    let changed = with_menu_language(bytes.clone(), region, Some(choice))?;
+                    assert_eq!(
+                        crate::diagnostics::ini_value(
+                            &crate::diagnostics::decode_ini(&changed)?.0,
+                            "Overlay",
+                            "Language"
+                        )?
+                        .as_deref(),
+                        Some(result)
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 }

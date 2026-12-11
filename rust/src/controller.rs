@@ -3387,7 +3387,7 @@ impl Controller {
                 for (_, targets, game, scheme, series, proxies, _, _) in &jobs {
                     // Keep invalid destinations out of both downloads and their UI plan.
                     if targets.iter().any(|exe| ensure_directory_outside_data(&game.deployment_target(std::path::Path::new(exe)).directory,&data).is_err()) { continue; }
-                    if let Ok(files) = cloud::download_files(&catalog, scheme, *series, proxies) {
+                    if let Ok(files) = cloud::download_files_for_host(&catalog, scheme, *series, proxies, game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY) {
                         queue.extend(files);
                     }
                     if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
@@ -3484,11 +3484,12 @@ impl Controller {
                                 rtx_fg_manager::runtime_files::prepare_encore_selected_sources(std::slice::from_ref(&target),choice,catalog.prefer_github,&cancel,&mut|transfer|c.send(Event::PayloadProgress(cloud::CloudProgress{transfer,proxy:"Encore runtimes".into(),package_index:1,package_count:1})))?;
                             }
                         }
-                        cloud::prepare_with_progress(
+                        cloud::prepare_for_host(
                             &catalog,
                             &scheme,
                             series,
                             &proxies,
+                            game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY,
                             &cancel,
                             |p| c.send(Event::PayloadProgress(p)),
                         )

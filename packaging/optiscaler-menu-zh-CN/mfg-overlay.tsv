@@ -1,0 +1,30 @@
+Custom	自定义
+Upscaling	超分辨率
+Frame Gen	帧生成
+Latency	延迟
+Textures	纹理
+Compatibility	兼容性
+Menu	菜单
+Quirks	游戏兼容设置
+Status	状态
+FG Input	帧生成输入
+FG Output	帧生成输出
+Frame Generation	帧生成
+DLSSG via Streamline	通过 Streamline 使用 DLSS 帧生成
+MFG Unlocker	MFG 多帧生成
+ON	已开启
+OFF	已关闭
+Off	关闭
+None	无
+Save Settings	保存设置
+Waiting for DLSS	等待游戏启用 DLSS
+Please select %s as upscaler from game options and load a save game to enable Opti settings.\nUpscalers don't always work in menus.	在游戏设置中选择超分辨率（%s），再进入游戏即可调整。\n部分游戏在主菜单中不会启用超分辨率。
+Please select %s Frame Generation in the game options\nYou might need to select %s first	请在游戏设置中开启 %s 帧生成。\n部分游戏需要先选择 %s 超分辨率。
+Detected	检测结果
+Status:	状态：
+ON %dx	已开启 %dx
+DLSSG Settings	DLSS 帧生成设置
+Dynamic MFG	动态多帧生成
+Default (2X)	默认（2X）
+Yes	是
+No	否

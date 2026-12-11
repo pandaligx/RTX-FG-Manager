@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+MFG_CATALOG_DIGEST = "6505f0e61c6119e50569bb252a738eb6562f7bc4b1da0a916a782599771a1fa7"
 PRINTF = re.compile(r"%(?:%|[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|ll|I64|I32|[hjltzL])?[diouxXfFeEgGaAcspn])")
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "s": " ", "=": "=", "\\": "\\"}
 
@@ -37,12 +38,32 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("font", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--mfg-catalog", type=Path, help="MFG Unlocker v1.7.3 zh-CN.po")
     args = p.parse_args()
     font_sha = hashlib.sha256(args.font.read_bytes()).hexdigest()
     if font_sha != "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b":
         p.error("Use the pinned Noto Sans CJK SC Regular font")
     args.out.mkdir(parents=True, exist_ok=True)
     table = load_table()
+    if args.mfg_catalog:
+        catalog = args.mfg_catalog.read_text(encoding="utf-8-sig")
+        digest = hashlib.sha256(catalog.replace("\r\n", "\n").encode()).hexdigest()
+        if digest != MFG_CATALOG_DIGEST:
+            p.error("Use the pinned MFG Unlocker v1.7.3 Simplified Chinese catalog")
+        for block in catalog.split("\n\n"):
+            fields = {}
+            field = None
+            for line in block.splitlines():
+                if line.startswith(("msgid ", "msgstr ")):
+                    field, literal = line.split(" ", 1)
+                    fields[field] = json.loads(literal)
+                elif field and line.startswith('"'):
+                    fields[field] += json.loads(line)
+            if fields.get("msgid") and fields.get("msgstr"):
+                table[fields["msgid"]] = fields["msgstr"]
+        for line in (ROOT / "mfg-overlay.tsv").read_text(encoding="utf-8").splitlines():
+            key, value = line.split("\t")
+            table[unescape(key)] = unescape(value)
     literal = lambda s: json.dumps(s, ensure_ascii=False)
     def safe_format(k, v):
         return PRINTF.findall(k) == PRINTF.findall(v) and '%' not in PRINTF.sub('',v)

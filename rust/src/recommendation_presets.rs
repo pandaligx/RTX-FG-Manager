@@ -271,11 +271,12 @@ pub fn execute_with_options(
     }
     let mut queue = Vec::new();
     if action.installs() {
-        queue.extend(cloud::download_files(
+        queue.extend(cloud::download_files_for_host(
             catalog,
             &recipe.scheme,
             series,
             &recipe.entries,
+            game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
         )?);
     }
     let shared_nr = recipe.runtimes.as_ref().is_some_and(|r| {
@@ -364,11 +365,12 @@ pub fn execute_with_options(
                 },
             )?;
         }
-        let prepared = cloud::prepare_with_progress(
+        let prepared = cloud::prepare_for_host(
             catalog,
             &recipe.scheme,
             series,
             &recipe.entries,
+            game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
             cancel,
             &mut progress,
         )?;

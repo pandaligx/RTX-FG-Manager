@@ -1,4 +1,12 @@
 {
+  "MFG 菜单语言": ["MFG menu language","Язык меню MFG","MFG メニューの言語","MFG 메뉴 언어"],
+  "地区默认": ["Regional default","По региону","地域の既定値","지역 기본값"],
+  "OptiScaler 加载入口": ["OptiScaler loader","Точка загрузки OptiScaler","OptiScaler の読み込み方法","OptiScaler 로더"],
+  "只安装插件，沿用已有 OptiScaler": ["Plugin only (keep installed OptiScaler)","Только плагин (сохранить установленный OptiScaler)","プラグインのみ（既存の OptiScaler を使用）","플러그인만 설치 (기존 OptiScaler 사용)"],
+  "OptiScaler.asi 需要游戏已有 ASI 加载器。": ["OptiScaler.asi requires an existing ASI loader.","Для OptiScaler.asi требуется установленный загрузчик ASI.","OptiScaler.asi には既存の ASI ローダーが必要です。","OptiScaler.asi에는 기존 ASI 로더가 필요합니다."],
+  "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。": ["Requires OptiScaler 10 nightly-20261122 or later in the game folder.","В папке игры требуется OptiScaler 10 nightly-20261122 или новее.","ゲームには OptiScaler 10 nightly-20261122 以降が必要です。","게임에 OptiScaler 10 nightly-20261122 이상이 설치되어 있어야 합니다."],
+  "新安装使用所选名称。已有 OptiScaler 时沿用原文件名。": ["A new install uses the selected name. Existing hosts keep their filename.","Новая установка использует выбранное имя. Существующий файл сохраняет своё имя.","新規インストールには選択した名前を使います。既存のファイル名は維持されます。","새 설치에는 선택한 이름을 사용하고 기존 파일의 이름은 유지합니다."],
+  "MFG 单独使用时选一个 DLL。搭配 OptiScaler 时选 MFGUnlocker.asi。": ["Select one DLL for MFG alone, or MFGUnlocker.asi for use with OptiScaler.","Для отдельной установки MFG выберите одну DLL, а для OptiScaler — MFGUnlocker.asi.","MFG 単体では DLL を 1 つ、OptiScaler と併用する場合は MFGUnlocker.asi を選択します。","MFG만 사용할 때는 DLL 하나를, OptiScaler와 함께 사용할 때는 MFGUnlocker.asi를 선택하세요."],
   "独立安装选一个 DLL。选 MFGUnlocker.asi 时，1.7.3 会为新安装配好 OptiScaler 10 nightly。": ["Choose one DLL for standalone mode. For a fresh install, MFGUnlocker.asi sets up OptiScaler 10 nightly with version 1.7.3.","Для отдельной установки выберите одну DLL. При чистой установке 1.7.3 вариант MFGUnlocker.asi добавит OptiScaler 10 nightly.","単体で使う場合は DLL を 1 つ選択します。1.7.3 の新規インストールで MFGUnlocker.asi を選ぶと OptiScaler 10 nightly も設定されます。","단독 설치는 DLL 하나를 선택하세요. 1.7.3을 새로 설치할 때 MFGUnlocker.asi를 선택하면 OptiScaler 10 nightly도 설정됩니다."],
   "第二遍重复应用上次变化": ["Reuse the previous change on pass 2","Повторить предыдущее изменение на втором проходе","2 回目で前回の変化を再適用","2차 패스에서 이전 변화 재적용"],
   "第三遍重复应用上次变化": ["Reuse the previous change on pass 3","Повторить предыдущее изменение на третьем проходе","3 回目で前回の変化を再適用","3차 패스에서 이전 변화 재적용"],

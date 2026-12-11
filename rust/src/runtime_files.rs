@@ -1751,6 +1751,12 @@ fn install_locked_with(
         if kind == yanyun::KIND && prior.is_none() {
             yanyun::snapshot_log(target, &folder)?;
         }
+        if kind == opti_streamline::KIND
+            && prior.is_none()
+            && !core::no_links(&target.directory.join(opti_streamline::DIRECTORY))?.try_exists()?
+        {
+            core::write_new(&folder.join("created-streamline-directory"), b"")?;
+        }
         for p in destinations {
             core::assert_target_stopped(target)?;
             let e = record
@@ -1973,6 +1979,16 @@ fn remove_locked_impl(
         r.complete = complete;
     }
     if r.entries.is_empty() {
+        if kind == opti_streamline::KIND {
+            let marker = core::no_links(&folder.join("created-streamline-directory"))?;
+            if marker.try_exists()? {
+                let directory = core::no_links(&target.directory.join(opti_streamline::DIRECTORY))?;
+                if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() {
+                    fs::remove_dir(directory)?;
+                }
+                fs::remove_file(marker)?;
+            }
+        }
         if kind == yanyun::KIND {
             yanyun::forget_log(&folder)?;
         }

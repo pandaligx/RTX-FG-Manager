@@ -856,6 +856,11 @@ impl Catalog {
         let Some(policy) = self.scheme_policies.get(id) else {
             return 0;
         };
+        if policy.parameter_profile == crate::rtxmfg::PROFILE
+            && self.selected(id).upstream_version.as_deref() == Some("1.7.3")
+        {
+            return 1;
+        }
         if matches!(
             policy.parameter_profile.as_str(),
             crate::upstream040::PROFILE
@@ -1500,13 +1505,26 @@ pub fn download_files(
     series: usize,
     proxies: &[String],
 ) -> Result<Vec<crate::transfer::DownloadFile>> {
+    download_files_for_host(c, scheme, series, proxies, true)
+}
+pub fn download_files_for_host(
+    c: &Catalog,
+    scheme: &str,
+    series: usize,
+    proxies: &[String],
+    with_nightly: bool,
+) -> Result<Vec<crate::transfer::DownloadFile>> {
     ensure!(c.is_installable(scheme), "Scheme retired or unavailable");
     let mut files = Vec::new();
     for proxy in core::normalize_proxies(proxies)? {
         let p = selected_package(c, scheme, series, &proxy)?;
         files.push(p.download_file());
-        if crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy) {
+        if with_nightly
+            && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
+        {
             files.push(crate::mfg_nightly::package().download_file());
+            files.push(crate::mfg_nightly::menu_package().download_file());
+            files.push(crate::runtime_files::opti_streamline::download_file()?);
         }
     }
     if scheme == crate::optiscaler_nr::SCHEME {
@@ -1528,6 +1546,17 @@ pub fn prepare_with_progress(
     scheme: &str,
     series: usize,
     proxies: &[String],
+    cancel: &AtomicBool,
+    report: impl FnMut(CloudProgress),
+) -> Result<Prepared> {
+    prepare_for_host(c, scheme, series, proxies, true, cancel, report)
+}
+pub fn prepare_for_host(
+    c: &Catalog,
+    scheme: &str,
+    series: usize,
+    proxies: &[String],
+    with_nightly: bool,
     cancel: &AtomicBool,
     mut report: impl FnMut(CloudProgress),
 ) -> Result<Prepared> {
@@ -1566,7 +1595,13 @@ pub fn prepare_with_progress(
         "ASI plugin mode cannot be combined with DLL entries"
     );
     report(CloudProgress {
-        transfer: crate::transfer::Progress::plan(download_files(c, scheme, series, proxies)?),
+        transfer: crate::transfer::Progress::plan(download_files_for_host(
+            c,
+            scheme,
+            series,
+            proxies,
+            with_nightly,
+        )?),
         proxy: String::new(),
         package_index: 0,
         package_count: 0,
@@ -1639,8 +1674,10 @@ pub fn prepare_with_progress(
             );
             out.insert(name, bytes);
         }
-        if crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy) {
-            for (name, bytes) in base_archive(
+        if with_nightly
+            && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
+        {
+            for (name, bytes) in opti_distribution::prepare(
                 c,
                 crate::mfg_nightly::package(),
                 cancel,
@@ -1648,6 +1685,19 @@ pub fn prepare_with_progress(
             )? {
                 ensure!(out.insert(name, bytes).is_none(), "OptiScaler 配套文件重复");
             }
+            let mut menu = base_archive(
+                c,
+                crate::mfg_nightly::menu_package(),
+                cancel,
+                &mut package_progress,
+            )?;
+            let host = menu
+                .remove(crate::mfg_host::PAYLOAD)
+                .context("缺少双语 OptiScaler 主文件")?;
+            ensure!(
+                out.insert(crate::mfg_host::PAYLOAD.into(), host).is_some(),
+                "缺少原配套 OptiScaler 主文件"
+            );
         }
     }
     for p in c
@@ -1694,10 +1744,11 @@ fn remember_images(files: &BTreeMap<String, Vec<u8>>, mfg_plugin: bool) -> Resul
     };
     for (n, b) in files {
         if mfg_plugin
-            && crate::mfg_nightly::package()
-                .files
-                .iter()
-                .any(|f| f.name == *n)
+            && (n.starts_with("OptiScaler/streamline/")
+                || crate::mfg_nightly::package()
+                    .files
+                    .iter()
+                    .any(|f| f.name == *n))
         {
             continue;
         }

@@ -10,6 +10,12 @@
 
 ## 验证
 
+### MFG Unlocker 配套宿主
+
+MFG Unlocker 1.7.3 使用 dashdogy/OptiScaler 的 `mfgunlocker-v1.7.2` 标签及其子模块。应用 `mfg-1.7.3-host.patch`，将 `MenuZh.h` 复制到 `OptiScaler/menu/`，为这一宿主的所有编译单元定义 `MFG_MENU_RUNTIME_LANGUAGE`。在上一步字体生成命令后加上 `--mfg-catalog <MFG-Unlocker-v1.7.3>/native/locale/zh-CN.po`。按 Release x64 编译后，使用游戏目录中 `RTX40MFG-UI.ini` 的 `[Overlay] Language` 切换菜单语言。
+
+签名宿主后，用 `tools/package_mfg_menu.py` 生成菜单 ZIP 和摘要。配套 Streamline 使用管理器现有的 NVIDIA 运行库包，安装到宿主的 `OptiScaler/streamline/`。
+
 `verify_menu.cpp` 链接同一次构建的 ImGui、ImGui FreeType 对象和 FreeType 库。它会渲染中文字形、点击复选框、调整滑块，检查隐藏控件 ID 和含格式参数的文本。这项测试在独立进程中执行；游戏里的 Insert 菜单需要另外验证。
 
 `tools/package_optiscaler_nr.py` 生成双站分发的中文补丁 ZIP。六份私有 Streamline DLL 复用两站已有的 `encore-added-fg-2.14.16-971b5212c874.zip`。管理器校验每份文件的摘要，并在 Windows 上验证原件的发行者签名。
