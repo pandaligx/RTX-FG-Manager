@@ -2,6 +2,13 @@ name: Build and test Rust manager
 on:
   push:
     branches: [main]
+    # Keep in sync with build-linux.yml. The mirror still checks these files.
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'update.json'
+      - 'update-v2.json'
+      - 'update-linux.json'
   pull_request:
   workflow_dispatch:
     inputs:

@@ -232,7 +232,29 @@ def verify_linux_update(data):
         verify(url, m['bytes'], m['sha256'])
 
 
-def mirror_assets(folder, repo, tag, allow_exe=False):
+def wait_for_installers(tag, manifests, timeout=600):
+    """The release can be visible before the desktop uploads finish."""
+    deadline = time.monotonic() + timeout
+    for manifest in manifests:
+        name = manifest['file']
+        url = asset_url(GC_REPO, tag, name)
+        while True:
+            try:
+                # The same verified bytes are reused by the channel checks.
+                verify(url, manifest['bytes'], manifest['sha256'])
+                break
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+                error.close()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError(f'GitCode {tag} missing {name}. Finish the local upload and retry the mirror.')
+            print(f'Waiting for local upload of {name} to GitCode {tag}', flush=True)
+            time.sleep(min(20, remaining))
+
+
+def mirror_assets(folder, repo, tag, allow_exe=False, *, wait_for_local=False):
     files = list(Path(folder).iterdir())
     if not files or any(not p.is_file() or p.is_symlink() for p in files):
         raise RuntimeError('Asset directory must contain only reviewed regular files')
@@ -248,6 +270,15 @@ def mirror_assets(folder, repo, tag, allow_exe=False):
             expected.add('RTXManager-v4.3.21-x64.exe')
         if any(p.suffix.lower() == '.exe' and p.name not in expected for p in files):
             raise RuntimeError('Unexpected client executable attachment')
+        if wait_for_local and not allow_exe:
+            installers = [modern]
+            linux_path = Path(folder) / linux_release.CHANNEL
+            if linux_path.is_file():
+                linux = linux_release.checked(linux_path.read_bytes())
+                if tag != 'v' + linux['version']:
+                    raise RuntimeError('Linux manifest must match its client release tag')
+                installers.append(linux)
+            wait_for_installers(tag, installers)
     # Both channels follow the locally uploaded and verified executables.
     for path in sorted(files, key=lambda p: (p.name in channels, p.name == 'update-v2.json')):
         if path.suffix.lower() == '.exe' and not allow_exe:

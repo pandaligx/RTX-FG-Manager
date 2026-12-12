@@ -2,7 +2,9 @@ import importlib.util
 import hashlib
 import json
 import os
+import re
 import subprocess
+import urllib.error
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,7 +17,7 @@ spec.loader.exec_module(pub)
 
 
 class ClientAssetRoutingTests(unittest.TestCase):
-    def run_release(self, names):
+    def run_release(self, names, tag='v4.3.31'):
         ci_spec = importlib.util.spec_from_file_location('gitcode_ci_test',
             Path(__file__).resolve().parents[1] / 'tools/gitcode_ci.py')
         ci = importlib.util.module_from_spec(ci_spec)
@@ -23,13 +25,15 @@ class ClientAssetRoutingTests(unittest.TestCase):
             ci_spec.loader.exec_module(ci)
         release = dict(name='4.3.31', body='Reviewed release', targetCommitish='main',
                        assets=[dict(name=name, size=size) for name, size in names])
-        env = dict(RELEASE_TAG='v4.3.31', DESTINATION_TAG='', PAYLOADS='false', ASSET_NAME='')
-        with patch.dict(os.environ, env), \
+        env = dict(RELEASE_TAG=tag, DESTINATION_TAG='', PAYLOADS='false', ASSET_NAME='')
+        # Restoring all of os.environ can drop empty Git settings on Windows.
+        with patch.object(ci, 'os', Mock(environ=env)), \
                 patch.object(pub, 'sync_source'), patch.object(pub, 'sync_release_tag'), \
-                patch.object(pub, 'create_release'), patch.object(pub, 'mirror_assets'), \
+                patch.object(pub, 'create_release'), patch.object(pub, 'mirror_assets') as mirror, \
                 patch.object(ci.subprocess, 'check_output', return_value=json.dumps(release)), \
                 patch.object(ci.subprocess, 'run') as download:
             ci.main()
+            self.assertEqual(mirror.call_args.kwargs['wait_for_local'], tag != 'payloads')
         return [call.args[0][call.args[0].index('--pattern') + 1]
                 for call in download.call_args_list]
 
@@ -47,6 +51,9 @@ class ClientAssetRoutingTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, 'Unexpected stable'):
                 self.run_release([(name, 100)])
 
+    def test_patch_mirror_does_not_wait_for_client_uploads(self):
+        self.assertEqual(self.run_release([('patch.zip', 123)], tag='payloads'), ['patch.zip'])
+
     def test_linux_checksum_keeps_small_asset_size_limit(self):
         with self.assertRaisesRegex(RuntimeError, 'Unexpected asset size'):
             self.run_release([('SHA256SUMS-linux.txt', 2 * 1024 * 1024 + 1)])
@@ -58,6 +65,81 @@ class ClientAssetRoutingTests(unittest.TestCase):
             self.run_release([('THIRD_PARTY_NOTICES.txt', 2 * 1024 * 1024 + 1)])
         with self.assertRaisesRegex(RuntimeError, 'Unexpected stable'):
             self.run_release([('private-notes.txt', 100)])
+
+
+class InstallerHandoffTests(unittest.TestCase):
+    win = dict(schema=2, version='4.3.53', file='RTXManager.exe', bytes=1048576, sha256='a'*64)
+    linux = dict(schema=3, version='4.3.53', file='RTXManager-4.3.53-x86_64.AppImage',
+                 bytes=1048576, sha256='b'*64)
+
+    def missing(self):
+        return urllib.error.HTTPError('https://gitcode.com/', 404, 'Not Found', {}, None)
+
+    def test_upload_lag_then_both_files_available(self):
+        with patch.object(pub, 'verify', side_effect=[self.missing(), None, self.missing(), None]) as verify, \
+                patch.object(pub.time, 'sleep') as sleep:
+            pub.wait_for_installers('v4.3.53', [self.win, self.linux])
+        self.assertEqual(sleep.call_count, 2)
+        for i, file in enumerate([self.win, self.win, self.linux, self.linux]):
+            self.assertEqual(verify.call_args_list[i].args, (
+                pub.asset_url(pub.GC_REPO, 'v4.3.53', file['file']), file['bytes'], file['sha256']))
+
+    def test_two_installers_share_the_same_deadline(self):
+        with patch.object(pub.time, 'monotonic', side_effect=[0, 0, 20, 23]), \
+                patch.object(pub.time, 'sleep') as sleep, \
+                patch.object(pub, 'verify', side_effect=[self.missing(), None, self.missing(), self.missing()]), \
+                self.assertRaisesRegex(RuntimeError, 'missing .*AppImage'):
+            pub.wait_for_installers('v4.3.53', [self.win, self.linux], timeout=23)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [20, 3])
+
+    def test_missing_installer_times_out_but_wrong_hash_and_forbidden_fail_immediately(self):
+        for error, expected in [
+                (self.missing(), RuntimeError),
+                (RuntimeError('digest mismatch'), RuntimeError),
+                (urllib.error.HTTPError('https://gitcode.com/', 403, 'Forbidden', {}, None),
+                 urllib.error.HTTPError)]:
+            with self.subTest(error=error), patch.object(pub, 'verify', side_effect=error), \
+                    patch.object(pub.time, 'sleep') as sleep, self.assertRaises(expected) as raised:
+                pub.wait_for_installers('v4.3.53', [self.win], timeout=0)
+            sleep.assert_not_called()
+            if getattr(error, 'code', None) == 404:
+                self.assertIn('missing RTXManager.exe', str(raised.exception))
+            else:
+                self.assertIs(raised.exception, error)
+
+    def test_no_attachment_or_channel_upload_before_installer_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            bridge = pub.client_release.release_manifests({**self.win, 'version':'4.3.21'})
+            (folder/'update.json').write_bytes(bridge['update.json'])
+            (folder/'update-v2.json').write_text(json.dumps(self.win))
+            (folder/'update-linux.json').write_text(json.dumps(self.linux))
+            (folder/'SHA256SUMS.txt').write_text('test')
+            with patch.object(pub, 'wait_for_installers', side_effect=RuntimeError('timeout')) as wait, \
+                    patch.object(pub, 'upload') as upload, self.assertRaisesRegex(RuntimeError, 'timeout'):
+                pub.mirror_assets(folder, pub.GC_REPO, 'v4.3.53', wait_for_local=True)
+            wait.assert_called_once_with('v4.3.53', [self.win, self.linux])
+            upload.assert_not_called()
+
+
+class PublishedDocumentationTests(unittest.TestCase):
+    def test_bilingual_downloads_match_public_channels(self):
+        # The source commit intentionally lands before its new public manifests.
+        # Compare against the promoted channels, never the build version in Cargo.toml.
+        root = Path(__file__).resolve().parents[1]
+        win = pub.client_release.checked((root/'update-v2.json').read_bytes(), 'update-v2.json')
+        pub.client_release.release_manifests(win, (root/'update.json').read_bytes())
+        linux = pub.linux_release.checked((root/'update-linux.json').read_bytes())
+        sites = [f'https://github.com/{pub.GH_REPO}', f'https://gitcode.com/{pub.GC_REPO}']
+        for suffix, primary in zip(('.md', '.zh-CN.md'), sites):
+            readme = (root / ('README'+suffix)).read_text('utf-8')
+            self.assertIn(f"{primary}/releases/download/v{win['version']}/{win['file']}", readme)
+            self.assertEqual(readme.count('docs/downloads-total.svg'), 1)
+            for site in sites:
+                prefix = f"{site}/releases/download/v{linux['version']}/RTXManager-{linux['version']}"
+                self.assertRegex(readme, re.escape(prefix) + r'(?:-[1-9]\d{0,3})?-x86_64\.AppImage')
+            changelog = (root / ('CHANGELOG'+suffix)).read_text('utf-8')
+            self.assertRegex(changelog, r'(?m)^## ' + re.escape(win['version']) + r'(?:\s|$)')
 
 
 class MergeHistoryTests(unittest.TestCase):

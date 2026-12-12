@@ -60,7 +60,7 @@ def main():
                     '--pattern', name, '--dir', folder], check=True)
             print(f'GitHub resource download: {time.monotonic()-started:.3f} seconds',flush=True)
             started = time.monotonic()
-            publish.mirror_assets(Path(folder), repo, destination)
+            publish.mirror_assets(Path(folder), repo, destination, wait_for_local=not payload)
             print(f'GitCode upload and anonymous readback: {time.monotonic()-started:.3f} seconds',flush=True)
     publish.sync_source(Path.cwd())
 

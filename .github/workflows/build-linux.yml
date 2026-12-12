@@ -1,11 +1,17 @@
 name: Build Linux AppImage
 
-# Separate from build.yml so the Windows job stays byte-for-byte unchanged and a
-# Linux packaging failure can never block or alter the signed Windows release.
+# Publish the verified main push artifact for the release SHA. Tagging the
+# same commit must not build a second AppImage with different bytes.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    # Keep in sync with build.yml. The mirror still checks these files.
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'update.json'
+      - 'update-v2.json'
+      - 'update-linux.json'
   pull_request:
   workflow_dispatch:
     inputs:
