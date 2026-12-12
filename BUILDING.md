@@ -8,12 +8,13 @@ Requires x86_64 and glibc 2.35 or newer. The host must provide Vulkan-capable gr
 drivers and the X11/Wayland, FreeType, Fontconfig and base xcb libraries.
 The AppImage includes xkbcommon, its X11 and XCB keyboard dependencies, and XKB keymaps.
 The package does not bundle a driver or Wine/Proton. Use the game's existing prefix.
-无需编译；先赋予 AppImage 执行权限，并使用游戏已有的 Wine/Proton 前缀。
-若系统没有 FUSE，可解包后运行 / If FUSE is unavailable:
+若系统没有 FUSE，在下载目录执行以下命令。将文件名和 Wine 前缀换成你实际使用的路径。
+Without FUSE, run these commands in the download directory. Use the exact filename you downloaded and the game's existing Wine prefix.
 
 ```sh
-chmod +x RTXManager-4.3.48-4-x86_64.AppImage
-./RTXManager-4.3.48-4-x86_64.AppImage --appimage-extract
+image="./RTXManager-4.3.53-x86_64.AppImage"
+chmod +x "$image"
+"$image" --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
 ```
 
