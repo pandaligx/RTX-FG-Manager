@@ -11,7 +11,13 @@ OptiScaler 0.9.97 从所选线路下载中文补丁，并复用已有的 Streaml
 
 GitHub Actions 使用 `mirror-gitcode.yml`。维护者在 GitHub 仓库 Actions Secrets 设置 `GITCODE_TOKEN`，设置有效期，仅开启“项目”和“Repository”读写。GitCode 经典令牌不能限定单个仓库；脚本另外固定目标为上述两个仓库。凭据不写入源码、日志或客户端。工作流只接受主仓库已审核的公开源码，检查新增提交中的文件白名单，快进推送，不强推、不删除远端历史。源码、文档和资源单向从 GitHub 同步。
 
-发布顺序：
+## 仅更新云端补丁
+
+已发布的管理器能直接使用新补丁时，先上传补丁 ZIP 和不可变索引，核对两站下载文件。再把 `cloud/bundles/catalog.json` 和引用的新 `cloud/bundles/indexes/bundles-*.json` 一起推到 `main`，可以同时更新根目录 Markdown 和 `docs/`。保留旧版客户端所需的补丁和版本条件。
+
+这类提交只做兼容性、下载地址、文件大小和 SHA-256 检查，并同步 GitCode。无需手动打包、创建管理器版本或跳过 CI。若同时修改内置清单 `rust/cloud-catalog.json`、程序代码、依赖或打包脚本，仍会完整构建 Windows 和 Linux。拉取请求的检查保持不变。
+
+## 发布管理器
 
 1. `build_scheme_bundles.py --baseline <原展开清单> --output <新目录>` 将已审核本地资源合并为每方案一个完整 ZIP，保留原文件字节。0.4.0 包含所有组件；客户端只提取所选入口。`build_v430_resources.py` 仅用于历史 4.3.0 格式维护。
 2. GitHub、GitCode 使用固定 `payloads` 标签，标题为 **Resources (not a manager update)**。用 `gitcode_publish.py assets --payloads --tag payloads --folder <资源目录>` 同步 GitCode。不要为每个组件或帮助版本创建新发行。附件名包含内容摘要，同名不同内容不可覆盖；上传后核对分发文件。Gitee 已停止新版本发布，保留历史资源。
