@@ -7,8 +7,8 @@ on:
       backfill:
         description: 'Optionally mirror the reviewed NVIDIA stable fallback'
         type: choice
-        options: ['', '310.9.1']
-        default: ''
+        options: ['none', '310.9.1']
+        default: 'none'
 permissions:
   contents: write
 concurrency:
@@ -37,7 +37,7 @@ jobs:
           BACKFILL: ${{ inputs.backfill }}
           RTXFG_UPLOAD_TIMEOUT: '900'
         run: |
-          if ($env:BACKFILL) { python tools/sync_runtimes.py --publish --backfill $env:BACKFILL }
+          if ($env:BACKFILL -and $env:BACKFILL -ne 'none') { python tools/sync_runtimes.py --publish --backfill $env:BACKFILL }
           else { python tools/sync_runtimes.py --publish }
       - uses: actions/upload-artifact@v4
         with:
