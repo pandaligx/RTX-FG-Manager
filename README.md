@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.53/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.53/RTXManager-4.3.53-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## Download
 
-**Version 4.3.52** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.53** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Download | Purpose |
 | :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.52 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.52) | Default domestic source |
-| **GitHub** | [Open 4.3.52 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.52) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/RTXManager-4.3.52-x86_64.AppImage) | Linux x86_64 download |
+| **GitCode** | [Open 4.3.53 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.53) | Default domestic source |
+| **GitHub** | [Open 4.3.53 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.53) | Primary project and fallback |
+| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.53/RTXManager-4.3.53-x86_64.AppImage) | Linux x86_64 domestic mirror |
+| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.53/RTXManager-4.3.53-x86_64.AppImage) | Linux x86_64 download |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.52-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.53-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.52-x86_64.AppImage
-./RTXManager-4.3.52-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.53-x86_64.AppImage
+./RTXManager-4.3.53-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.52/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.53/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -84,11 +84,11 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.52 highlights
+## 4.3.53 highlights
 
-- New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.
-- Fixed MFG plugin removal leaving behind a manager-created `OptiScaler.ini` and a subsequent install incorrectly reporting a missing OptiScaler 10 host. Existing settings and other plugins are preserved.
-- MFG Unlocker 1.7.3 can install a new OptiScaler host under a chosen filename or add just the ASI to an existing host. The MFG menu language can be set at installation and initially defaults to Simplified Chinese or English according to the system region.
+- Updated RTX Encore to 2.7.0. On RTX 30 GPUs, choose Ray Reconstruction preset F under Preset settings → Image quality to adjust the performance option. A compatible runtime is required. Restart the game after changing the switch.
+- Frame generation preset C now supports Refined artifact protection. Some DX12 games can combine Ray Reconstruction with Pre-SR Neural Rendering.
+- Fixed preset F getting lost during import. Upgrades and shared presets preserve your performance setting.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -101,7 +101,7 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 | **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 replaces the older Vulkan entry. Defaults to preset C, kernel mode 2 and 4X. You can select multiple entry DLLs. | Manager / INI |
 | **MFG-Unlocker · 1.7.3** | Choose one DLL for standalone installation. Plugin mode installs the matching OptiScaler nightly in a clean game directory. With an existing compatible host, uninstall restores the original files. | **Backspace** in standalone mode, OptiScaler menu in plugin mode |
 | **MFG-Unlocker · 1.6.1** | Compatibility fallback; XeMFG requires the existing OptiScaler plugin route. | **Backspace** standalone; OptiScaler menu in plugin mode |
-| **RTX Encore · 2.5.3** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
+| **RTX Encore · 2.7.0** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
 | **ANR FG · V.B20** | Includes OptiScaler and 23 model programs for different GPUs and output formats, including Blackwell and scRGB HDR. Choose one entry. Default cap is 6X. | **Insert (Ins)** or manager settings |
 | **OptiScaler-NR-PreSR-MFG · 0.10.10** | Choose one entry point. Adjust neural rendering, the model and frame generation in the manager’s presets. | **Insert** opens the Simplified Chinese in-game menu |
 
@@ -113,7 +113,7 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3-bugfix2 | Supported | Supported | Supported | Supported |
 | MFG-Unlocker · 1.7.3 / 1.6.1 | Supported | Supported | Supported | Supported |
-| RTX Encore · 2.5.3 | Supported | Supported | Supported | Supported |
+| RTX Encore · 2.7.0 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
 | OptiScaler-NR-PreSR-MFG · 0.10.10 | Supported | Supported | Supported | Supported |
 
@@ -155,11 +155,13 @@ Close the game before installing, updating or removing a patch. For a supported 
 </details>
 
 <details>
-<summary><b>Encore 2.5.3 components and existing settings</b></summary>
+<summary><b>Encore 2.7.0 components and existing settings</b></summary>
 
 Select components in **DLSS / XeSS runtimes** and enable features in **Preset settings**. Encore can experimentally add features to games without native DLSS / FG. These features are off by default. The manager backs up the original files when replacing supported components.
 
-MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.3/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.5.3/docs/GAMES-WITHOUT-DLSS.md)
+**Ray Reconstruction Performance** is available on RTX 30 GPUs. Enable Ray Reconstruction in the game, then choose **F (RR2)** under Preset settings → Image quality. The optimization defaults to on with a compatible 310.9.16.0 runtime. Restart the game after changing the switch.
+
+MWSR needs no additional runtime. Use a lower game window resolution with the same aspect ratio as the display. Existing engine choices, JSONC comments and menu settings survive upgrades. [Encore settings](https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/SETTINGS.md) · [Games without DLSS](https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/GAMES-WITHOUT-DLSS.md)
 
 </details>
 

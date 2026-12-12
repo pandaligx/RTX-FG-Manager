@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "version": "4.3.52",
-  "file": "RTXManager-4.3.52-x86_64.AppImage",
-  "bytes": 24939000,
-  "sha256": "e61b615c12856751a72b7b776cffe7cd821edc3a28780d88310aabe1e26dec45",
+  "version": "4.3.53",
+  "file": "RTXManager-4.3.53-x86_64.AppImage",
+  "bytes": 24922616,
+  "sha256": "4be2444c7a1f025037526de3a42f3f15e6547d13d88d6b458360a81d3b525929",
   "notes": {
-    "zh-CN": "## 更新内容\n\n- 新装 MFGUnlocker.asi 搭配 OptiScaler 时，会一并安装配套的 Streamline 2.14.16。游戏内菜单可用简体中文或英语查看当前帧生成状态。《风暴之门》在 RTX 4060 Ti 的 DX12 AI 对局中实测达到 4X，卸载重装并再次启动游戏后，所选的 2X 仍然生效。\n- 修复 MFG 插件卸载后留下管理器创建的 `OptiScaler.ini`、再次安装时误报缺少 OptiScaler 10 的问题。游戏原有的设置和其他插件会保留。\n- MFG Unlocker 1.7.3 支持选择新装 OptiScaler 的入口，也可只给现有 OptiScaler 加装 ASI。安装时可选 MFG 菜单语言，首次默认按系统地区使用简体中文或英语。",
-    "en": "## Release notes\n\n- New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.\n- Fixed MFG plugin removal leaving behind a manager-created `OptiScaler.ini` and a subsequent install incorrectly reporting a missing OptiScaler 10 host. Existing settings and other plugins are preserved.\n- MFG Unlocker 1.7.3 can install a new OptiScaler host under a chosen filename or add just the ASI to an existing host. The MFG menu language can be set at installation and initially defaults to Simplified Chinese or English according to the system region."
+    "zh-CN": "## 更新内容\n\n- 升级 RTX Encore 2.7.0。RTX 30 系列用户可在「预设参数 → 画质」选择光线重建预设 F，调整性能优化。需要兼容的光线重建运行库，更改开关后请重启游戏。\n- 帧生成预设 C 支持精细伪影保护。部分 DX12 游戏可同时使用光线重建和超分前神经渲染。\n- 修复导入时丢失预设 F 的问题。升级和分享方案时保留之前的性能优化设置。\n- 修复后台刷新偶尔中断清理确认的问题。加强配置文件大小和补丁下载地址检查。",
+    "en": "## Release notes\n\n- Updated RTX Encore to 2.7.0. On RTX 30 GPUs, choose Ray Reconstruction preset F under Preset settings → Image quality to adjust the performance option. A compatible runtime is required. Restart the game after changing the switch.\n- Frame generation preset C now supports Refined artifact protection. Some DX12 games can combine Ray Reconstruction with Pre-SR Neural Rendering.\n- Fixed preset F getting lost during import. Upgrades and shared presets preserve your performance setting.\n- Fixed background refreshes occasionally interrupting cleanup confirmation. Added stricter checks for configuration file sizes and patch download addresses."
   }
 }

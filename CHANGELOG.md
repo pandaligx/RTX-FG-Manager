@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.53 — 2026-12-12
+
+- Updated RTX Encore to 2.7.0. On RTX 30 GPUs, choose Ray Reconstruction preset F under Preset settings → Image quality to adjust the performance option. A compatible runtime is required. Restart the game after changing the switch.
+- Frame generation preset C now supports Refined artifact protection. Some DX12 games can combine Ray Reconstruction with Pre-SR Neural Rendering.
+- Fixed preset F getting lost during import. Upgrades and shared presets preserve your performance setting.
+- Fixed background refreshes occasionally interrupting cleanup confirmation. Added stricter checks for configuration file sizes and patch download addresses.
+
 ## 4.3.52 — 2026-12-11
 
 - New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.
