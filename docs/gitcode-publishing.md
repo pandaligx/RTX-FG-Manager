@@ -16,8 +16,11 @@ GitHub Actions 使用 `mirror-gitcode.yml`。维护者在 GitHub 仓库 Actions 
 1. `build_scheme_bundles.py --baseline <原展开清单> --output <新目录>` 将已审核本地资源合并为每方案一个完整 ZIP，保留原文件字节。0.4.0 包含所有组件；客户端只提取所选入口。`build_v430_resources.py` 仅用于历史 4.3.0 格式维护。
 2. GitHub、GitCode 使用固定 `payloads` 标签，标题为 **Resources (not a manager update)**。用 `gitcode_publish.py assets --payloads --tag payloads --folder <资源目录>` 同步 GitCode。不要为每个组件或帮助版本创建新发行。附件名包含内容摘要，同名不同内容不可覆盖；上传后核对分发文件。Gitee 已停止新版本发布，保留历史资源。
 3. 资源齐全后提交 schema 3 清单和索引。源码镜像在提升清单前核对其新国内资源引用，历史 Gitee 包保留原地址。4.3.1 已移除客户端帮助窗口；`cloud/help.json` 和旧帮助 ZIP 仅保留供旧客户端兼容，当前说明在中英文 README。
-4. 客户端完成统一验收，交用户签名一次。助手从本机上传同一份签名 EXE 到 GitHub、GitCode。Actions 永不上传 EXE。4.3.21 最后保留版本化兼容附件；4.3.22 起每版只上传 `RTXManager.exe`。
-5. 同源 EXE 大小与摘要核对后，上传小附件，最后提升更新清单。4.3.21 起使用[双更新通道](client-updates.md)：`update.json` 永久保留过渡版，`update-v2.json` 指向新版。签后不得重建，缺少附件时保持旧清单。
+4. 将验收后的发行源码一次推到 `main`，Windows 和 Linux 各构建一次。用该提交的 Linux 构建产物，核对提交、摘要、离线启动及更新回滚测试。版本标签指向同一提交，不再触发打包。手动构建保留给重试或专项测试。
+5. 从本机把用户签名的 `RTXManager.exe` 和已核验的 AppImage 上传到 GitHub、GitCode。自动化只同步小附件，等待本机上传的两个文件可下载并核对大小和 SHA-256。仅文件暂时不存在时重试，两个文件共用 10 分钟等待时间。摘要不符立即停止。
+6. 两站附件核验通过后，一次提交双语下载说明、更新日志和更新清单。仅修改根目录 Markdown、`docs/` 和下面三个清单时，主分支只执行发布检查和 GitCode 同步，不再编译。若同批改动包含源码或构建输入，仍执行完整构建。拉取请求的检查不变。
+
+保留 [Windows 过渡通道](client-updates.md) `update.json` 指向 4.3.21，新版 Windows 和 Linux 分别使用 `update-v2.json`、`update-linux.json`。缺少附件时保持旧清单，签名后的 Windows 程序不得重建。
 
 `gitcode_publish.py` 从环境变量读取发布凭据，拒绝带凭据的 URL，上传授权不跨重定向传递。自动化仍需首次配置凭据；工作流文件存在不等同于已成功运行。
 
