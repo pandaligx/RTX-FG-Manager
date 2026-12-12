@@ -497,6 +497,43 @@ def validate_bundle_registration(prior, current, index, embedded):
             raise RuntimeError('Bundle registration differs from published scheme')
 
 
+def patch_only_change(before, after):
+    """Match the narrow main-branch build exclusions, including mixed pushes."""
+    catalog = 'cloud/bundles/catalog.json'
+    if catalog not in before or before[catalog] == after.get(catalog):
+        return False
+    for path in before.keys() | after.keys():
+        if before.get(path) == after.get(path):
+            continue
+        if (path in (catalog, 'update.json', 'update-v2.json', 'update-linux.json')
+                or path.startswith('docs/') or ('/' not in path and path.endswith('.md'))
+                or re.fullmatch(r'cloud/bundles/indexes/bundles-[0-9a-f]{20}\.json', path)):
+            continue
+        return False
+    return True
+
+
+def check_patch_routes(previous, current):
+    """A patch-only revision must preserve the client versions served by each scheme."""
+    def routes(catalog):
+        result = {}
+        for scheme in catalog['schemes']:
+            variants = [scheme] + ([scheme['release']] if 'release' in scheme else [])
+            variants.extend(scheme.get('releases', []))
+            for variant in variants:
+                key = (scheme['id'], variant['min_manager_version'])
+                if key in result or not variant['archives']:
+                    raise RuntimeError('Duplicate or empty patch route')
+                result[key] = (scheme['profile'], scheme.get('defaults', {}),
+                               sorted(scheme.get('capabilities', [])))
+        return result
+
+    updated = routes(current)
+    for key, policy in routes(previous).items():
+        if updated.get(key) != policy:
+            raise RuntimeError(f'Patch-only update changes compatibility for {key[0]} from {key[1]}')
+
+
 def verify_metadata_changes(root, review, before, after):
     if any(p.startswith('cloud/') and p.endswith('.json') and p not in after for p in before):
         raise RuntimeError('Published metadata cannot be deleted')
@@ -543,6 +580,18 @@ def verify_metadata_changes(root, review, before, after):
         index = c['index']
         if len(raw) != index['bytes'] or hashlib.sha256(raw).hexdigest() != index['sha256']:
             raise RuntimeError('Bundle index does not match catalog')
+        # A standalone patch leaves the client and its embedded fallback intact.
+        # Check old client routes and the new GitHub downloads as well as GitCode.
+        patch_only = index_path not in before and patch_only_change(before, after)
+        if patch_only:
+            prior = json.loads(review.git(root, 'cat-file', 'blob', before[bundle_path][2], binary=True))
+            check_patch_routes(prior, c)
+            old_index = json.loads(blob(f'cloud/bundles/indexes/{prior["revision"]}.json'))
+            known = {p['archive']: (p['bytes'], p['sha256']) for p in old_index['packages']}
+            github = f'https://github.com/{GH_REPO}/releases/download/payloads/'
+            if index.get('fallback_url') != github + c['revision'] + '.json':
+                raise RuntimeError('Unexpected GitHub bundle index location')
+            verify_metadata_artifact(index['fallback_url'], len(raw), index['sha256'], metadata_digest)
         expected = asset_url(PAYLOAD_REPO, 'payloads', c['revision'] + '.json')
         if index['url'] != expected:
             raise RuntimeError('Bundle index must use Resources')
@@ -558,10 +607,16 @@ def verify_metadata_changes(root, review, before, after):
             url = asset_url(PAYLOAD_REPO, 'payloads', p['archive'])
             if p.get('urls', {}).get('domestic') != url:
                 raise RuntimeError('Bundle must use the GitCode Resources location')
+            if patch_only and p['urls'].get('github') != github + p['archive']:
+                raise RuntimeError('Unexpected GitHub bundle location')
             identity = (p['bytes'], p['sha256'])
+            if patch_only and p['archive'] in known and known[p['archive']] != identity:
+                raise RuntimeError('Cannot replace a published bundle in place')
             if url in seen and seen[url] != identity:
                 raise RuntimeError('Conflicting bundle identity')
             if url not in seen:
+                if patch_only and p['archive'] not in known:
+                    verify_metadata_artifact(p['urls']['github'], *identity, metadata_digest)
                 verify_metadata_artifact(url, *identity, metadata_digest)
                 seen[url] = identity
     for path, entry in after.items():

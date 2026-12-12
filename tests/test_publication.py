@@ -47,15 +47,56 @@ def current_source_export_files():
 
 
 class SourceAllowlistTests(unittest.TestCase):
+    def assert_patch_compatible(self, offline, live):
+        # A cloud hotfix can lead the embedded offline copy. The installed
+        # filenames, loaders and backends must still fit the existing manager.
+        def layout(packages):
+            return [(p['proxy'], tuple(p['backends']), p.get('component', False),
+                     tuple(sorted(f['name'] for f in p['files']))) for p in packages]
+
+        def newest(packages):
+            versions = []
+            for p in packages:
+                if not p.get('component'):
+                    self.assertRegex(p['version'], r'^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$')
+                    versions.append(tuple(map(int, p['version'].split('.'))))
+            self.assertTrue(versions)
+            return max(versions)
+
+        self.assertCountEqual(layout(live), layout(offline))
+        self.assertGreaterEqual(newest(live), newest(offline))
+
+    def test_live_catalog_allows_compatible_hotfix_but_not_changed_layout_or_downgrade(self):
+        old = dict(version='2.5.0', proxy='version.dll', backends=['encore'],
+                   files=[{'name': 'version.dll'}, {'name': 'rtx-encore.jsonc'}])
+        new = {**old, 'version': '2.5.1', 'archive': 'new.zip'}
+        self.assert_patch_compatible([old], [new])
+        for change in (dict(version='2.4.9'), dict(proxy='dxgi.dll'), dict(files=old['files'][:1]),
+                       dict(backends=['other']), dict(component=True)):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.assert_patch_compatible([old], [{**new, **change}])
+
     def test_live_catalog_keeps_every_bundled_scheme_and_archive(self):
         bundled = json.loads((ROOT / 'rust/cloud-catalog.json').read_text('utf-8-sig'))
         compact = json.loads((ROOT / 'cloud/bundles/catalog.json').read_text('utf-8-sig'))
-        index = json.loads((ROOT / 'cloud/bundles/indexes' / (compact['revision'] + '.json')).read_bytes())
+        self.assertRegex(compact['revision'], r'^bundles-[0-9a-f]{20}$')
+        raw = (ROOT / 'cloud/bundles/indexes' / (compact['revision'] + '.json')).read_bytes()
+        self.assertEqual((len(raw), hashlib.sha256(raw).hexdigest()),
+                         (compact['index']['bytes'], compact['index']['sha256']))
+        self.assertLessEqual(len(raw), 1024 * 1024)
+        index = json.loads(raw)
+        self.assertIn(index['schema'], (1, 2))
+        self.assertTrue(0 < len(index['packages']) <= 256)
         version = re.search(r'^version = "([\d.]+)"', (ROOT / 'Cargo.toml').read_text('utf-8'), re.M).group(1)
         def version_tuple(value):
+            self.assertRegex(value, r'^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$')
             return tuple(map(int, value.split('.')))
 
         schemes = {scheme['id']: scheme for scheme in compact['schemes']}
+        self.assertTrue(0 < len(schemes) <= 32)
+        self.assertEqual(len(schemes), len(compact['schemes']))
+        self.assertIn(compact['default_scheme'], schemes)
+        self.assertEqual({p['scheme_id'] for p in index['packages']}, set(schemes))
         suspended = {'rtxfg-0.3.5-dx12-vulkan', 'rtxfg-0.4.1-dx12-vulkan'}
         self.assertEqual(set(schemes), set(bundled['scheme_policies']) - suspended)
         self.assertTrue(suspended.isdisjoint(p['scheme_id'] for p in index['packages']))
@@ -66,6 +107,7 @@ class SourceAllowlistTests(unittest.TestCase):
                             if package['scheme_id'] == scheme_id}
                 scheme = schemes[scheme_id]
                 base = set(scheme['archives'])
+                self.assertTrue(base)
                 current = base
                 declared = base.copy()
                 baseline = version_tuple(scheme['min_manager_version'])
@@ -82,7 +124,12 @@ class SourceAllowlistTests(unittest.TestCase):
                     declared.update(newer)
                     if selected < minimum <= version_tuple(version):
                         selected, current = minimum, newer
-                self.assertEqual(current, archives)
+                if current != archives:
+                    self.assertNotEqual(compact['revision'], bundled['revision'])
+                    live = [p for p in index['packages'] if p['scheme_id'] == scheme_id
+                            and p['archive'] in current]
+                    offline = [p for p in bundled['packages'] if p['scheme_id'] == scheme_id]
+                    self.assert_patch_compatible(offline, live)
                 expected_profile = scheme['profile']
                 if scheme_id in ('upstream-0.3.5-310-9', 'rtxfg-0.4.1-dx12-vulkan'):
                     # The compact base is also read by managers released before 0.4.3.

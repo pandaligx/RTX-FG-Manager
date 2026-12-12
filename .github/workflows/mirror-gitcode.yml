@@ -38,8 +38,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Check download links, both update channels and publisher guards
+      - name: Check patch compatibility, download links and both update channels
         run: |
+          python -B -m unittest discover -s tests -p test_publication.py -k test_live_catalog -v
           python -B -m unittest discover -s tests -p test_gitcode_publish.py -v
           python -B -m unittest discover -s tests -p test_client_release.py -v
           python -B -m unittest discover -s tests -p test_linux_release.py -v

@@ -67,6 +67,81 @@ class ClientAssetRoutingTests(unittest.TestCase):
             self.run_release([('private-notes.txt', 100)])
 
 
+class PatchOnlyTests(unittest.TestCase):
+    catalog = 'cloud/bundles/catalog.json'
+    index = 'cloud/bundles/indexes/bundles-' + 'b' * 20 + '.json'
+
+    def test_lightweight_paths_match_both_build_workflows(self):
+        root = Path(__file__).resolve().parents[1] / '.github/workflows'
+        expected = {'*.md', 'docs/**', self.catalog, 'cloud/bundles/indexes/bundles-*.json',
+                    'update.json', 'update-v2.json', 'update-linux.json'}
+        for filename in ('build.yml', 'build-linux.yml'):
+            workflow = (root / filename).read_text('utf-8')
+            push = workflow.split('  push:\n', 1)[1].split('  pull_request:', 1)[0]
+            self.assertIn('    branches: [main]', push)
+            self.assertIn('    paths-ignore:', push)
+            self.assertEqual(set(re.findall(r"^      - '([^']+)'$", push, re.M)), expected)
+        before = {self.catalog: 'prior'}
+        after = {self.catalog: 'new', self.index: 'index', 'README.md': 'doc', 'docs/a.png': 'a'}
+        self.assertTrue(pub.patch_only_change(before, after))
+        for name in ('rust/cloud-catalog.json', 'rust/src/cloud.rs', 'rust/assets/guide.md',
+                     'Cargo.toml', 'Cargo.lock', 'cloud/runtime-catalog.json',
+                     'packaging/AppRun', 'tools/prepare-build.ps1'):
+            with self.subTest(name=name):
+                self.assertFalse(pub.patch_only_change(before, {**after, name: 'changed'}))
+
+    def test_old_release_thresholds_cannot_disappear_or_change_profile(self):
+        scheme = dict(id='example', profile='example', min_manager_version='4.3.1',
+                      archives=['base.zip'], release=dict(min_manager_version='4.3.37', archives=['old.zip']),
+                      releases=[dict(min_manager_version='4.3.48', archives=['recent.zip'])])
+        before = {'schemes': [scheme]}
+        for changes in [dict(releases=[]), dict(profile='other'), dict(archives=[]),
+                        dict(min_manager_version='4.3.2'), dict(releases=[scheme['release']])]:
+            with self.subTest(changes=changes), self.assertRaises(RuntimeError):
+                pub.check_patch_routes(before, {'schemes': [{**scheme, **changes}]})
+
+    def test_patch_only_verifies_new_index_and_zip_on_both_sites(self):
+        github = f'https://github.com/{pub.GH_REPO}/releases/download/payloads/'
+        domestic = f'https://gitcode.com/{pub.PAYLOAD_REPO}/releases/download/payloads/'
+        def package(key):
+            name = f'example-{key * 12}.zip'
+            return dict(archive=name, archive_prefix='entry', scheme_id='example',
+                        bytes=100, sha256=key * 64, urls=dict(github=github + name, domestic=domestic + name))
+        old, new = package('a'), package('b')
+        scheme = dict(id='example', profile='example', min_manager_version='4.3.1', archives=[old['archive']])
+        previous = dict(revision='bundles-' + 'a' * 20, schemes=[scheme])
+        current = dict(schema=3, revision='bundles-' + 'b' * 20, schemes=[{
+            **scheme, 'release': dict(min_manager_version='4.3.53', archives=[new['archive']])}])
+        before = {self.catalog: ('100644', 'blob', 'prior'),
+                  'cloud/bundles/indexes/'+previous['revision']+'.json': ('100644', 'blob', 'old_index')}
+        after = {**before, self.catalog: ('100644', 'blob', 'next'), self.index: ('100644', 'blob', 'index')}
+
+        def check():
+            raw = json.dumps(dict(schema=2, packages=[old, new, {**new, 'archive_prefix':'second'}])).encode()
+            current['index'] = dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
+                                    url=domestic + current['revision'] + '.json',
+                                    fallback_url=github + current['revision'] + '.json')
+            contents = dict(prior=json.dumps(previous), old_index=json.dumps(dict(packages=[old])),
+                            next=json.dumps(current).encode(), index=raw)
+            review = Mock()
+            review.git.side_effect = lambda root, *args, **kwargs: contents[args[-1]]
+            pub.verify_metadata_changes(Path('.'), review, before, after)
+
+        with patch.object(pub, 'verify_metadata_artifact') as verify:
+            check()
+            self.assertCountEqual([v.args[0] for v in verify.call_args_list],
+                                  [current['index']['url'], current['index']['fallback_url'],
+                                   *new['urls'].values(), old['urls']['domestic']])
+            new['urls']['github'] = github + 'wrong.zip'
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected GitHub'):
+                check()
+            new['urls']['github'] = github + new['archive']
+            new['archive'] = old['archive']
+            new['urls'] = old['urls']
+            with self.assertRaisesRegex(RuntimeError, 'replace a published bundle'):
+                check()
+
+
 class InstallerHandoffTests(unittest.TestCase):
     win = dict(schema=2, version='4.3.53', file='RTXManager.exe', bytes=1048576, sha256='a'*64)
     linux = dict(schema=3, version='4.3.53', file='RTXManager-4.3.53-x86_64.AppImage',

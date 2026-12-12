@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - '*.md'
       - 'docs/**'
+      # Only the live patch catalog and its immutable indexes. Embedded
+      # rust/cloud-catalog.json and all other build inputs still run CI.
+      - 'cloud/bundles/catalog.json'
+      - 'cloud/bundles/indexes/bundles-*.json'
       - 'update.json'
       - 'update-v2.json'
       - 'update-linux.json'
