@@ -12,7 +12,7 @@ The package does not bundle a driver or Wine/Proton. Use the game's existing pre
 Without FUSE, run these commands in the download directory. Use the exact filename you downloaded and the game's existing Wine prefix.
 
 ```sh
-image="./RTXManager-4.3.53-x86_64.AppImage"
+image="./RTXManager-4.3.54-x86_64.AppImage"
 chmod +x "$image"
 "$image" --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"

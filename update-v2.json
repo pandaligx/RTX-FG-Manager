@@ -1,11 +1,11 @@
 {
   "schema": 2,
-  "version": "4.3.53",
+  "version": "4.3.54",
   "file": "RTXManager.exe",
-  "sha256": "e945b0f1fd4a876f7cca7cb7419587af2c384b438ab8449cfa86a5ef8844eba5",
-  "bytes": 52968720,
+  "sha256": "926762c7d93e4b1929246b77ddecb9f3c45f28f2da405baed37b270d3f6e27ad",
+  "bytes": 53450624,
   "notes": {
-    "zh-CN": "## 更新内容\n\n- 升级 RTX Encore 2.7.0。RTX 30 系列用户可在「预设参数 → 画质」选择光线重建预设 F，调整性能优化。需要兼容的光线重建运行库，更改开关后请重启游戏。\n- 帧生成预设 C 支持精细伪影保护。部分 DX12 游戏可同时使用光线重建和超分前神经渲染。\n- 修复导入时丢失预设 F 的问题。升级和分享方案时保留之前的性能优化设置。\n- 修复后台刷新偶尔中断清理确认的问题。加强配置文件大小和补丁下载地址检查。",
-    "en": "## Release notes\n\n- Updated RTX Encore to 2.7.0. On RTX 30 GPUs, choose Ray Reconstruction preset F under Preset settings → Image quality to adjust the performance option. A compatible runtime is required. Restart the game after changing the switch.\n- Frame generation preset C now supports Refined artifact protection. Some DX12 games can combine Ray Reconstruction with Pre-SR Neural Rendering.\n- Fixed preset F getting lost during import. Upgrades and shared presets preserve your performance setting.\n- Fixed background refreshes occasionally interrupting cleanup confirmation. Added stricter checks for configuration file sizes and patch download addresses."
+    "zh-CN": "## 更新内容\n\n- 改善非 Steam 游戏的中文名识别，新增 1,779 条名称记录。《蓝色星原：旅谣》《白银之城》等独立客户端可按安装信息匹配中文名，手动改名仍优先。\n- 游戏库的全选和搜索移到工具栏左侧。点放大镜打开底部悬浮搜索框，按 Esc 收起。搜索时全选只影响当前结果。\n- 修复《白银之城》使用原版 Dlssg_for_sm86 0.4.3-bugfix2 选择 XeSS 帧生成时可能在进入主菜单前报错的问题。应用本地或玩家分享的 XeSS 参数时，管理器会备份 Engine.ini 并将调整后的文件设为只读。切回 DLSS、关闭补丁帧生成或卸载补丁时自动还原。\n- 游戏库改用手柄图标，统一各窗口标题栏与内容区的底色。玩家方案列表不再重复显示英文游戏名。",
+    "en": "## Release notes\n\n- Improved Chinese title matching for non-Steam games with 1,779 additional entries. Standalone games such as Azur Promilia and Silver Palace can now be identified from local installation details. Custom names still take priority.\n- Moved Select all and Search to the left of the library toolbar. Click the magnifying glass to open the floating search field at the bottom. Press Esc to close it. Select all affects only the filtered results.\n- Fixed a startup error that could occur before the Silver Palace main menu with XeSS frame generation and the original Dlssg_for_sm86 0.4.3-bugfix2. Applying a local or shared XeSS preset backs up Engine.ini and makes the adjusted file read-only. Switching back to DLSS, disabling frame generation in the patch or uninstalling the patch restores the file.\n- Added a gamepad icon for the library and matched window title bars to their content backgrounds. Shared plans no longer repeat the English game title above the list."
   }
 }

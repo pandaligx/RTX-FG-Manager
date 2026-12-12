@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.54 — 2026-12-12
+
+- Improved Chinese title matching for non-Steam games with 1,779 additional entries. Standalone games such as Azur Promilia and Silver Palace can now be identified from local installation details. Custom names still take priority.
+- Moved Select all and Search to the left of the library toolbar. Click the magnifying glass to open the floating search field at the bottom. Press Esc to close it. Select all affects only the filtered results.
+- Fixed a startup error that could occur before the Silver Palace main menu with XeSS frame generation and the original Dlssg_for_sm86 0.4.3-bugfix2. Applying a local or shared XeSS preset backs up Engine.ini and makes the adjusted file read-only. Switching back to DLSS, disabling frame generation in the patch or uninstalling the patch restores the file.
+- Added a gamepad icon for the library and matched window title bars to their content backgrounds. Shared plans no longer repeat the English game title above the list.
+
 ## 4.3.53 — 2026-12-12
 
 - Updated RTX Encore to 2.7.0. On RTX 30 GPUs, choose Ray Reconstruction preset F under Preset settings → Image quality to adjust the performance option. A compatible runtime is required. Restart the game after changing the switch.
