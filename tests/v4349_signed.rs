@@ -45,13 +45,13 @@ fn install(
 }
 
 #[test]
-#[ignore = "requires the staged Encore 2.5.3, OptiScaler 0.10.10 and Streamline archives"]
-fn signed_4351_install_share_and_clean() -> Result<()> {
-    ensure!(std::env::var("LOCALAPPDATA")?.ends_with("v4351\\test-profile"));
+#[ignore = "requires the staged Encore 2.7.0, OptiScaler 0.10.10 and Streamline archives"]
+fn signed_4353_install_share_and_clean() -> Result<()> {
+    ensure!(std::env::var("LOCALAPPDATA")?.ends_with("v4353\\test-profile"));
     let catalog = cloud::bundled();
     for (scheme, entry, version) in [
         (optiscaler_nr::SCHEME, "dxgi.dll", "0.10.10"),
-        (rtx_fg_manager::encore::SCHEME, "version.dll", "2.5.3"),
+        (rtx_fg_manager::encore::SCHEME, "version.dll", "2.7.0"),
     ] {
         let temp = tempfile::tempdir()?;
         let dir = temp.path();
@@ -87,6 +87,120 @@ fn signed_4351_install_share_and_clean() -> Result<()> {
         assert!(core::record(dir)?.is_none());
         assert_eq!(fs::read(original)?, b"keep");
         assert_eq!(fs::read_dir(dir)?.count(), 2, "{scheme}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the previous catalog and signed Encore 2.5.3/2.7.0 archives"]
+fn signed_4353_encore_upgrade_share_reinstall() -> Result<()> {
+    use rtx_fg_manager::{encore, encore_components, jsonc::Document};
+    let root = std::path::PathBuf::from(std::env::var("RTXFG_COMPONENT_QA")?);
+    ensure!(std::env::var("LOCALAPPDATA")?.ends_with("v4353\\test-profile"));
+    let old: cloud::Catalog =
+        serde_json::from_slice(&fs::read(root.join("before/rust/cloud-catalog.json"))?)?;
+    let current = cloud::bundled();
+    let scheme = encore::SCHEME;
+    let previous = payload(&old, scheme, "version.dll")?;
+    assert_eq!(previous.version, "2.5.3");
+    let mut stale = old.clone();
+    stale.retain_bundled_versions();
+    assert_eq!(stale.selected(scheme).version, "2.7.0");
+    let tmp = tempfile::tempdir_in(root)?;
+    let mut shared_values = None;
+    for entry in [
+        "version.dll",
+        "winhttp.dll",
+        "winmm.dll",
+        "dinput8.dll",
+        "dxgi.dll",
+        "rtx-encore.asi",
+    ] {
+        let pkg = payload(&current, scheme, entry)?;
+        assert_eq!(pkg.version, "2.7.0");
+        assert_eq!(
+            encore::read(&pkg.files[encore::CONFIG])?["rrPerformance"],
+            "1"
+        );
+        let dir = tmp.path().join(entry.replace('.', "-"));
+        fs::create_dir(&dir)?;
+        let exe = dir.join("GraphicsFixture.exe");
+        fs::copy(std::env::current_exe()?, &exe)?;
+        let target = core::DeploymentTarget::for_game(&exe);
+        let config = dir.join(encore::CONFIG);
+        let context = presets::Context::new(scheme, &pkg.policy, &exe);
+        let install = |p: &cloud::Prepared, values: &presets::Values, intel| {
+            encore_components::deploy(
+                &target,
+                p,
+                &[entry.to_owned()],
+                p.files.clone(),
+                &context,
+                values,
+                encore_components::Components {
+                    patch: true,
+                    intel,
+                    sr: false,
+                    rr: false,
+                    fg: false,
+                    nr: false,
+                    streamline: false,
+                    added_fg: false,
+                },
+            )
+        };
+        let empty = presets::Values::new();
+        if entry == "version.dll" {
+            install(&previous, &empty, true)?;
+            let bytes = encore::configure_for_version(
+                &fs::read(&config)?,
+                &presets::Values::from([("dlssRrPreset".into(), "f".into())]),
+                Some("2.5.3"),
+            )?;
+            let bytes = Document::parse(&bytes)?.set(
+                &["dlssPresets".into(), "rrEncore192".into()],
+                serde_json::json!(false),
+            )?;
+            fs::write(&config, bytes)?;
+            install(&pkg, &empty, false)?;
+            assert!(dir.join(encore::INTEL_FILES[0]).is_file());
+            let snapshot = recommendation_presets::capture(&target, &current, scheme, "2.7.0")?;
+            snapshot.validate(scheme, "2.7.0")?;
+            assert_eq!(snapshot.values["rrPerformance"], "0");
+            assert_eq!(snapshot.values["dlssRrPreset"], "f");
+            assert_eq!(snapshot.defaults["rrPerformance"], "1");
+            shared_values = Some(snapshot.values);
+        } else {
+            install(&pkg, shared_values.as_ref().unwrap(), false)?;
+            assert!(!dir.join(encore::INTEL_FILES[0]).exists());
+        }
+        assert_eq!(
+            core::hash(&fs::read(dir.join(entry))?),
+            core::hash(&pkg.files[entry])
+        );
+        let bytes = fs::read(&config)?;
+        assert!(!String::from_utf8_lossy(&bytes).contains("rrEncore192"));
+        let read = encore::read_for_version(&bytes, Some("2.7.0"))?;
+        assert_eq!(read["rrPerformance"], "0");
+        assert_eq!(read["dlssRrPreset"], "f");
+        fs::create_dir_all(dir.join("rtx-encore-logs"))?;
+        fs::write(
+            dir.join("rtx-encore-logs/rtx-encore.log"),
+            b"RTX Encore 2.7.0",
+        )?;
+        fs::write(dir.join("keep.txt"), b"unrelated")?;
+        assert!(cleanup::clean_outcome_at(&target)?.complete);
+        assert!(!dir.join(core::OWN).exists());
+        assert_eq!(fs::read_dir(&dir)?.count(), 2, "{entry}");
+        if entry == "version.dll" {
+            install(&pkg, &empty, false)?;
+            let fresh = encore::read(&fs::read(&config)?)?;
+            assert_eq!(fresh["rrPerformance"], "1");
+            assert_eq!(fresh["dlssRrPreset"], "game");
+            assert!(cleanup::clean_outcome_at(&target)?.complete);
+        }
+        assert_eq!(fs::read(dir.join("keep.txt"))?, b"unrelated");
+        println!("verified {entry}");
     }
     Ok(())
 }

@@ -1,5 +1,35 @@
 [
   {
+    "version": "4.3.52",
+    "notes": {
+      "zh-CN": "## 更新内容\n\n- 新装 MFGUnlocker.asi 搭配 OptiScaler 时，会一并安装配套的 Streamline 2.14.16。游戏内菜单可用简体中文或英语查看当前帧生成状态。《风暴之门》在 RTX 4060 Ti 的 DX12 AI 对局中实测达到 4X，卸载重装并再次启动游戏后，所选的 2X 仍然生效。\n- 修复 MFG 插件卸载后留下管理器创建的 `OptiScaler.ini`、再次安装时误报缺少 OptiScaler 10 的问题。游戏原有的设置和其他插件会保留。\n- MFG Unlocker 1.7.3 支持选择新装 OptiScaler 的入口，也可只给现有 OptiScaler 加装 ASI。安装时可选 MFG 菜单语言，首次默认按系统地区使用简体中文或英语。",
+      "en": "## Release notes\n\n- New installations of MFGUnlocker.asi with OptiScaler include the matching Streamline 2.14.16 files. The in-game menu shows the active frame generation mode in Simplified Chinese or English. On an RTX 4060 Ti, Stormgate reached 4X in a DX12 AI match and retained 2X after a reinstall and game restart.\n- Fixed MFG plugin removal leaving behind a manager-created `OptiScaler.ini` and a subsequent install incorrectly reporting a missing OptiScaler 10 host. Existing settings and other plugins are preserved.\n- MFG Unlocker 1.7.3 can install a new OptiScaler host under a chosen filename or add just the ASI to an existing host. The MFG menu language can be set at installation and initially defaults to Simplified Chinese or English according to the system region.",
+      "ru": "## Обновление\n- При установке MFGUnlocker.asi с новым OptiScaler добавляется Streamline 2.14.16. Можно выбрать имя загрузчика и язык меню.\n- При удалении очищается созданный менеджером OptiScaler.ini. Существующие настройки игры сохраняются.",
+      "ja": "## 更新内容\n- MFGUnlocker.asi と OptiScaler の新規導入時に Streamline 2.14.16 を追加します。ローダー名とメニュー言語を選べます。\n- 管理ツールが作成した OptiScaler.ini のみ削除し、ゲームの既存設定を保持します。",
+      "ko": "## 업데이트\n- MFGUnlocker.asi와 OptiScaler를 새로 설치하면 Streamline 2.14.16도 설치됩니다. 로더 이름과 메뉴 언어를 선택할 수 있습니다.\n- 제거 시 관리자가 만든 OptiScaler.ini만 정리하고 기존 게임 설정은 유지합니다."
+    }
+  },
+  {
+    "version": "4.3.51",
+    "notes": {
+      "zh-CN": "## 更新内容\n\n- RTX Encore 更新到 2.5.3。此版本沿用 2.5.2 的默认设置。\n- OptiScaler-NR 更新到 0.10.10，集成已签名的 Dlssg_for_sm86 0.4.3-bugfix2。按 Insert 可以在简体中文菜单中调整帧生成内核、神经渲染和动态多帧生成。管理器支持分享新版预设，旧客户端编辑备注时会保留新增设置。\n- MFG-Unlocker 1.7.3 选择插件模式后，可在干净的游戏目录中安装配套 OptiScaler nightly。普通 DLL 模式仍可单独安装。卸载插件会保留已有配置和安装前的日志。\n- 界面升级至 GPUI Kit 0.13.0 和 GPUI Fast 0.1.22。设置、运行库和玩家分享窗口使用新版异步接口。\n",
+      "en": "## What's new\n\n- Updated RTX Encore to 2.5.3. Its default settings match 2.5.2.\n- Updated OptiScaler-NR to 0.10.10 with signed Dlssg_for_sm86 0.4.3-bugfix2 components. Press Insert for the Simplified Chinese menu, including frame-generation kernel selection, neural-rendering controls and dynamic multi-frame generation. New presets can be shared, and older clients preserve them when editing notes.\n- MFG-Unlocker 1.7.3 plugin mode can install the matching OptiScaler nightly in a clean game directory. Standalone DLL installation remains available. Removing the plugin preserves existing host settings and earlier logs.\n- Updated to GPUI Kit 0.13.0 and GPUI Fast 0.1.22. Settings, runtimes and player recommendations use the new asynchronous window API.",
+      "ru": "## Обновление\n- RTX Encore 2.5.3, OptiScaler-NR 0.10.10 и MFG Unlocker 1.7.3. Можно делиться новыми настройками и установить OptiScaler для режима ASI.\n- Обновлены GPUI Kit и GPUI Fast.",
+      "ja": "## 更新内容\n- RTX Encore 2.5.3、OptiScaler-NR 0.10.10、MFG Unlocker 1.7.3 に更新。新しい設定の共有と ASI 用 OptiScaler の導入に対応しました。\n- GPUI Kit と GPUI Fast を更新しました。",
+      "ko": "## 업데이트\n- RTX Encore 2.5.3, OptiScaler-NR 0.10.10 및 MFG Unlocker 1.7.3으로 업데이트했습니다. 새 설정을 공유하고 ASI용 OptiScaler를 설치할 수 있습니다.\n- GPUI Kit와 GPUI Fast를 업데이트했습니다."
+    }
+  },
+  {
+    "version": "4.3.50",
+    "notes": {
+      "zh-CN": "## 本次更新\n- 原版 Dlssg_for_sm86 更新至 0.4.3-bugfix2，修复部分 Windows 10 电脑使用 XeSS 帧生成失败，以及部分游戏搭配 OptiScaler 时黑屏的问题。\n- 从原版 0.4.3 升级可保留现有预设。卸载时会清理补丁在该游戏中生成的编译缓存。",
+      "en": "## What's new\n- Updated stock Dlssg_for_sm86 to 0.4.3-bugfix2. This fixes XeSS frame generation failures on some Windows 10 systems and black screens in some games using OptiScaler.\n- Upgrading from stock 0.4.3 preserves your presets. Uninstalling removes the shader compilation cache created by the patch for that game.",
+      "ja": "通常版 Dlssg_for_sm86 を 0.4.3-bugfix2 に更新しました。一部の Windows 10 環境での XeSS フレーム生成失敗と OptiScaler 使用時の黒画面を修正しました。0.4.3 からの更新時は設定を引き継ぎ、削除時はゲームごとのコンパイルキャッシュを消去します。",
+      "ko": "기본 Dlssg_for_sm86을 0.4.3-bugfix2로 업데이트했습니다. 일부 Windows 10 환경의 XeSS 프레임 생성 오류와 OptiScaler 사용 시 검은 화면 문제를 수정했습니다. 0.4.3에서 업데이트하면 설정이 유지되며, 패치 제거 시 해당 게임의 컴파일 캐시를 정리합니다.",
+      "ru": "Оригинальный Dlssg_for_sm86 обновлён до 0.4.3-bugfix2. Исправлены сбои генерации кадров XeSS в некоторых системах Windows 10 и чёрный экран при использовании OptiScaler. При обновлении с 0.4.3 настройки сохраняются. При удалении очищается созданный патчем кеш компиляции для этой игры."
+    }
+  },
+  {
     "version": "4.3.49",
     "notes": {
       "zh-CN": "## 本次更新\n- Dlssg_for_sm86 原版和三角洲 DX12/Vulkan 方案升级到 0.4.3。默认 DLSS 4X，DLSS 最高 6X，XeSS 最高 4X。超分辨率和光线重建默认关闭，可在预设中调整。\n- MFG Unlocker 升级到 1.7.3，修复部分游戏使用 XeMFG 时倍率停在 2X 的问题。\n- OptiScaler 升级到 0.10.0，保留简体中文菜单，采用新版 Wine / Proton 默认配置。",

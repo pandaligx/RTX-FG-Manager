@@ -823,13 +823,26 @@ impl Record {
         Ok(())
     }
 }
-pub fn read_json(path: &Path, max: u64) -> Result<serde_json::Value> {
+pub(crate) const CONFIG_LIMIT: u64 = 1024 * 1024;
+
+/// Bound the read itself as well as the size check. Game and cache files can
+/// change while a different process is writing them.
+pub(crate) fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>> {
     no_links(path)?;
     let file = File::open(path)?;
-    ensure!(file.metadata()?.len() <= max, "文件超过大小限制");
+    let info = file.metadata()?;
+    ensure!(info.is_file() && info.len() <= max, "文件类型或大小异常");
     let mut data = Vec::new();
-    file.take(max + 1).read_to_end(&mut data)?;
+    data.try_reserve_exact(usize::try_from(info.len().saturating_add(1))?)?;
+    file.take(max.saturating_add(1)).read_to_end(&mut data)?;
     ensure!(data.len() as u64 <= max, "文件超过大小限制");
+    Ok(data)
+}
+pub(crate) fn read_config(path: &Path) -> Result<Vec<u8>> {
+    read_bounded(path, CONFIG_LIMIT)
+}
+pub fn read_json(path: &Path, max: u64) -> Result<serde_json::Value> {
+    let data = read_bounded(path, max)?;
     Ok(serde_json::from_slice(
         data.strip_prefix(&[239, 187, 191]).unwrap_or(&data),
     )?)
@@ -977,8 +990,7 @@ pub fn apply_parameters_at(
         "补丁文件已变化，请刷新后检查"
     );
     let ini = no_links(&dir.join(config_name(&record.backend)))?;
-    ensure!(ini.metadata()?.len() <= 1024 * 1024, "INI 文件过大");
-    let before = fs::read(&ini)?;
+    let before = read_config(&ini)?;
     let after = if record.backend == crate::encore::BACKEND {
         crate::encore::configure_for_version(
             &before,
@@ -991,6 +1003,7 @@ pub fn apply_parameters_at(
     } else {
         context.configure(&before, values)?
     };
+    ensure!(after.len() as u64 <= CONFIG_LIMIT, "配置文件过大");
     if record.backend == crate::encore::BACKEND
         && crate::encore::supports_200(
             record
@@ -1021,7 +1034,7 @@ pub fn apply_parameters_at(
     temp.write_all(&after)?;
     temp.as_file().sync_all()?;
     no_links(&ini)?;
-    ensure!(fs::read(&ini)? == before, "INI 已变化，请刷新后重试");
+    ensure!(read_config(&ini)? == before, "INI 已变化，请刷新后重试");
     assert_target_stopped(&target)?;
     temp.persist(&ini)?;
     #[cfg(windows)]
@@ -1435,6 +1448,7 @@ fn deploy_prepared_files(
             crate::diagnostics::edit_ini(&data[config], "Logging", "Level", &level.to_string())?;
         data.insert(config.into(), bytes);
     }
+    ensure!(data[config].len() as u64 <= CONFIG_LIMIT, "配置文件过大");
     let root = no_links(&dir.join(OWN))?;
     if backend == crate::encore::BACKEND
         && let Some(old) = existing.as_ref().filter(|r| {
@@ -1639,7 +1653,7 @@ fn deploy_prepared_files(
             );
             {
                 let ini = no_links(&dir.join(config))?;
-                let current = fs::read(&ini)?;
+                let current = read_config(&ini)?;
                 let updated = if backend == crate::encore::BACKEND {
                     let empty = crate::presets::Values::new();
                     crate::encore::configure_for_version(
@@ -1675,6 +1689,7 @@ fn deploy_prepared_files(
                 } else {
                     crate::presets::merge_context(&current, &data[config], backend, context)?
                 };
+                ensure!(updated.len() as u64 <= CONFIG_LIMIT, "配置文件过大");
                 if let Some(context) = context {
                     r.scheme_id = Some(context.scheme.clone());
                     if target.is_custom() {
@@ -1710,7 +1725,7 @@ fn deploy_prepared_files(
                     )?;
                     ensure!(!stage.exists(), "存在未完成的配置更新，请先卸载补丁");
                     write_new(&stage, &updated)?;
-                    ensure!(fs::read(&ini)? == current, "配置已变化，请刷新后重试");
+                    ensure!(read_config(&ini)? == current, "配置已变化，请刷新后重试");
                     assert_target_stopped(&target)?;
                     if let Err(error) = win::replace_existing(&stage, &ini) {
                         let _ = fs::remove_file(&stage);

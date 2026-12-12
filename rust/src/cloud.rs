@@ -1206,7 +1206,7 @@ pub fn refresh_with_options(
                 &mut progress,
             )?;
             stage = "索引或方案配置无效";
-            let mut c = compact.expand(&fs::read(index)?)?;
+            let mut c = compact.expand(&core::read_bounded(&index, request.limit)?)?;
             c.prefer_github = prefer_github;
             c.validate()?;
             retain_newer_baseline(&mut c, &bundled());
@@ -1236,7 +1236,7 @@ pub fn refresh_with_options(
 
 pub fn unpack(p: &Package, bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     ensure!(
-        bytes.len() as u64 == p.bytes && core::hash(bytes) == p.sha256,
+        p.bytes <= LIMIT && bytes.len() as u64 == p.bytes && core::hash(bytes) == p.sha256,
         "Cloud archive integrity mismatch"
     );
     let mut z = zip::ZipArchive::new(Cursor::new(bytes))?;
@@ -1368,7 +1368,7 @@ fn base_archive(
     ensure!(!cancel.load(Ordering::Relaxed), "下载已取消");
     if path.is_file()
         && path.metadata()?.len() == p.bytes
-        && let Ok(files) = unpack(p, &fs::read(&path)?)
+        && let Ok(files) = unpack(p, &core::read_bounded(&path, p.bytes.min(LIMIT))?)
     {
         report(crate::transfer::Progress {
             completed: p.bytes,
@@ -1415,7 +1415,7 @@ fn base_archive(
     // UI comes from the transfer, never from this local filename.
     let partial = core::no_links(&root.join(format!("{}.{}.download.zip", p.sha256, order[0])))?;
     crate::transfer::download(&request, &partial, cancel, &mut report)?;
-    let bytes = fs::read(&partial)?;
+    let bytes = core::read_bounded(&partial, p.bytes.min(LIMIT))?;
     let files = unpack(p, &bytes)?;
     ensure!(!cancel.load(Ordering::Relaxed), "下载已取消");
     use std::io::Write;
@@ -1867,10 +1867,11 @@ mod tests {
             released.selected("dlssg-transfusion-1.4.5.3").version,
             "2.5.2"
         );
-        assert_eq!(
-            current.selected("dlssg-transfusion-1.4.5.3").version,
-            "2.5.3"
-        );
+        let before_270 = parse()?.expand_for_manager_version(&index, "4.3.52")?;
+        assert_eq!(before_270.selected(crate::encore::SCHEME).version, "2.5.3");
+        let next = parse()?.expand_for_manager_version(&index, "4.3.53")?;
+        assert_eq!(next.selected(crate::encore::SCHEME).version, "2.7.0");
+        assert_eq!(current.selected(crate::encore::SCHEME).version, "2.7.0");
         let pre_miles = parse()?.expand_for_manager_version(&index, "4.3.39")?;
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;
         assert_eq!(hf1.selected(crate::rtxmfg_upgrade::SCHEME).version, "1.7.1");
@@ -1883,6 +1884,7 @@ mod tests {
             &pre_miles,
             &hf1,
             &previous,
+            &before_270,
             &current,
             &offline_catalog(),
         ] {

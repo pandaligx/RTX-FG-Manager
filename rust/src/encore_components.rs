@@ -2,7 +2,7 @@
 use crate::{cloud, core, encore, presets};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -144,11 +144,11 @@ pub(crate) fn keep_existing_intel(
 }
 fn owned_bytes(target: &core::DeploymentTarget, old: &core::Record, name: &str) -> Result<Vec<u8>> {
     let path = core::no_links(&target.directory.join(name))?;
-    ensure!(
-        path.metadata()?.len() <= 128 * 1024 * 1024,
-        "补丁文件大小异常"
-    );
-    let bytes = fs::read(path)?;
+    let bytes = if name == encore::CONFIG {
+        core::read_config(&path)?
+    } else {
+        core::read_bounded(&path, 128 * 1024 * 1024)?
+    };
     ensure!(
         name == encore::CONFIG || old.hashes.get(name) == Some(&core::hash(&bytes)),
         "已安装文件被修改，请先检查：{name}"
@@ -159,6 +159,7 @@ fn owned_bytes(target: &core::DeploymentTarget, old: &core::Record, name: &str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     #[test]
     fn default_and_old_saved_choices_preserve_native_streamline() {
         assert!(!Components::default().streamline);

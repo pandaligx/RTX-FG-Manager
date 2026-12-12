@@ -121,7 +121,7 @@ fn upstream_template_covers_every_editable_field_and_conservative_cloud_defaults
     encore::validate_cloud_config(encore::DEFAULT_CONFIG).unwrap();
     let read = encore::read(encore::DEFAULT_CONFIG).unwrap();
     assert_eq!(read, encore::defaults_for_version(Some("2.2.0")));
-    assert_eq!(encore::fields().len(), 183);
+    assert_eq!(encore::fields().len(), 184);
     assert_eq!(read["menuKey"], "45");
     assert_eq!(read["nrOpenFastProjection"], "1");
     assert_eq!(read["nrFastProcessing"], "1");
@@ -131,6 +131,63 @@ fn upstream_template_covers_every_editable_field_and_conservative_cloud_defaults
         assert!(unique.insert(&f.key));
         assert!(encore::valid_value(&f.key, &f.default));
     }
+}
+
+#[test]
+fn encore270_preserves_explicit_rr_choice_and_gates_the_switch() {
+    let v = Some("2.7.0");
+    let legacy_nr = encore::configure_for_version(b"{}", &values(&[("nrPreset", "2")]), v).unwrap();
+    assert_eq!(encore::read(&legacy_nr).unwrap()["dlssNrPreset"], "b");
+    assert!(encore::configure_for_version(b"{}", &values(&[("nrPreset", "9")]), v).is_err());
+    let f = encore::field("rrPerformance").unwrap();
+    let old = br#"{
+        // keep my game options
+        "dlssPresets":{"dlssRrPreset":"f","rrEncore192":false},
+        "vendor":{"rrEncore192":true}
+    }"#;
+    assert_eq!(
+        encore::read_for_version(old, v).unwrap()["rrPerformance"],
+        "0"
+    );
+    let updated = encore::configure_for_version(old, &Values::new(), v).unwrap();
+    let text = String::from_utf8_lossy(&updated);
+    assert!(text.contains("// keep my game options"));
+    assert!(text.contains(r#""vendor":{"rrEncore192":true}"#));
+    assert_eq!(text.matches("rrEncore192").count(), 1);
+    assert!(text.contains("rrPerformance"));
+    assert_eq!(
+        encore::configure_for_version(&updated, &Values::new(), v).unwrap(),
+        updated
+    );
+    let both = br#"{"dlssPresets":{"rrEncore192":true,"rrPerformance":false}}"#;
+    assert_eq!(
+        encore::read_for_version(both, v).unwrap()["rrPerformance"],
+        "0"
+    );
+    assert_eq!(
+        encore::read_for_version(b"{}", v).unwrap()["rrPerformance"],
+        "1"
+    );
+    assert!(!encore::field_enabled(&f.key, &Values::new(), None));
+    assert!(encore::field_enabled(
+        &f.key,
+        &values(&[("dlssRrPreset", "f")]),
+        None
+    ));
+    assert!(encore::requires_restart(f, v));
+    for prior in [None, Some("2.5.3"), Some("2.6.0"), Some("2.7.0-rc.1")] {
+        assert!(!encore::field_available(f, prior));
+        assert!(encore::configure_for_version(old, &values(&[(&f.key, "1")]), prior).is_err());
+    }
+    assert!(!encore::value_available(&f.key, "2", v));
+    assert!(
+        encore::configure_for_version(
+            br#"{"dlssPresets":{"rrEncore192":"false"}}"#,
+            &Values::new(),
+            v
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -426,6 +483,7 @@ fn every_editor_field_can_be_written_and_has_four_translations() {
         assert_eq!(encore::read(&out).unwrap()[&f.key], candidate, "{}", f.key);
         for text in std::iter::once(&f.label)
             .chain(std::iter::once(&f.help))
+            .chain(f.help_270.iter())
             .chain(f.choices.iter().map(|c| &c.label))
         {
             let list = translations[text]

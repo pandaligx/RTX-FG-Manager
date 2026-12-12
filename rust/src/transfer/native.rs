@@ -110,15 +110,33 @@ impl Checkpoint {
     }
 }
 
+/// Check each live destination, including redirects. Reject a bad mirror at
+/// connection time so a valid secondary source and verified cache still work.
+fn download_url(raw: &str, policy: super::UrlPolicy) -> Result<reqwest::Url> {
+    let url = super::validate_url(raw, policy)?;
+    if matches!(policy, super::UrlPolicy::Cloud) {
+        // The supported payload hosts and publisher CDNs all use DNS names.
+        // Do not accept IP literals, single-label intranet names or local zones.
+        let host = url.domain().unwrap_or_default().trim_end_matches('.');
+        ensure!(
+            host.contains('.')
+                && !["localhost", "local", "localdomain", "internal", "home.arpa"]
+                    .iter()
+                    .any(|suffix| host == *suffix
+                        || host.strip_suffix(suffix).is_some_and(|s| s.ends_with('.'))),
+            "下载地址不能指向本机或内网"
+        );
+    }
+    Ok(url)
+}
+
 fn client(policy: super::UrlPolicy) -> Result<reqwest::Client> {
     let builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(15))
         .user_agent("RTXFGManager-transfer/2")
         .redirect(reqwest::redirect::Policy::custom(move |next| {
-            if next.previous().len() >= 8
-                || super::validate_url(next.url().as_str(), policy).is_err()
-            {
+            if next.previous().len() >= 8 || download_url(next.url().as_str(), policy).is_err() {
                 next.error("Unsafe download redirect")
             } else {
                 next.follow()
@@ -345,7 +363,7 @@ async fn transfer(
     counters: Arc<Counters>,
 ) -> Result<()> {
     let client = client(request.policy)?;
-    let url = super::validate_url(&source.url, request.policy)?;
+    let url = download_url(&source.url, request.policy)?;
     let ranged = !sequential && !request.metadata && request.bytes.is_some_and(|n| n > BLOCK);
     let (mut response, permit, active) = retry(|| async {
         let permit = budget().acquire().await.context("下载队列已关闭")?;

@@ -482,5 +482,5 @@ pub fn fetch_metadata(
         progress,
     )?;
     check_cancel(cancel)?;
-    Ok(fs::read(path)?)
+    core::read_bounded(&path, request.limit)
 }

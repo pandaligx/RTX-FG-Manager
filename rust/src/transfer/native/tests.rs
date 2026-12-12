@@ -7,6 +7,30 @@ use std::{
     thread,
 };
 
+#[test]
+fn cloud_requests_and_redirects_reject_local_destinations() {
+    for host in [
+        "127.0.0.1",
+        "[::1]",
+        "192.168.0.1",
+        "localhost.",
+        "pc.local",
+        "service.home.arpa",
+        "intranet",
+    ] {
+        assert!(download_url(&format!("https://{host}/bundle.zip"), UrlPolicy::Cloud).is_err());
+    }
+    for host in [
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "gitcode.com",
+        "file-cdn.gitcode.com",
+        "encore-dl.nometa.fr",
+    ] {
+        assert!(download_url(&format!("https://{host}/bundle.zip"), UrlPolicy::Cloud).is_ok());
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Mode {
     Range,

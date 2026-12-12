@@ -29,14 +29,7 @@ pub fn has_pending(directory: &Path) -> Result<bool> {
 }
 
 fn checked_bytes(path: &Path, maximum: u64) -> Result<Vec<u8>> {
-    core::no_links(path)?;
-    ensure!(
-        path.is_file() && path.metadata()?.len() <= maximum,
-        "升级文件类型或大小异常"
-    );
-    let bytes = fs::read(path)?;
-    ensure!(bytes.len() as u64 <= maximum, "升级文件超过大小限制");
-    Ok(bytes)
+    core::read_bounded(path, maximum).context("无法读取升级文件")
 }
 
 fn matches(path: &Path, hash: &str) -> Result<bool> {

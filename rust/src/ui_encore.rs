@@ -637,12 +637,13 @@ impl EncoreEditor {
             }
             row = row.child(quick);
         }
-        if !field.help.is_empty() {
+        let help = encore::field_help(field, self.version.as_deref());
+        if !help.is_empty() {
             row = row.child(
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(self.t(&field.help)),
+                    .child(self.t(help)),
             );
         }
         if field.key == "nrEngine" {
@@ -780,7 +781,8 @@ impl Render for EncoreEditor {
                     format!(
                         "{} {} {}",
                         self.tr.t(&field.label),
-                        self.tr.t(&field.help),
+                        self.tr
+                            .t(encore::field_help(field, self.version.as_deref())),
                         field.key
                     )
                     .to_lowercase()

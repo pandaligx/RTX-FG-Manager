@@ -85,6 +85,8 @@ pub struct Field {
     pub restart: bool,
     pub dependencies: Vec<String>,
     pub help: String,
+    #[serde(default)]
+    pub help_270: Option<String>,
     pub optional: bool,
     #[serde(default)]
     pub since: Option<String>,
@@ -169,6 +171,19 @@ pub fn supports_250(version: Option<&str>) -> bool {
         .and_then(|v| semver::Version::parse(v).ok())
         .is_some_and(|v| v >= semver::Version::new(2, 5, 0))
 }
+pub fn supports_270(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| semver::Version::parse(v).ok())
+        .is_some_and(|v| v >= semver::Version::new(2, 7, 0))
+}
+pub fn field_help<'a>(field: &'a Field, version: Option<&str>) -> &'a str {
+    if let Some(text) = &field.help_270
+        && supports_270(version)
+    {
+        return text;
+    }
+    &field.help
+}
 /// Apply the manager's resolved locale only to a fresh default, before explicit
 /// per-game values are merged. Other locales retain the upstream default.
 pub fn localize_defaults(values: &mut Values, language: &str) {
@@ -225,7 +240,8 @@ pub fn choice_available(choice: &Choice, version: Option<&str>) -> bool {
 }
 pub fn value_available(key: &str, value: &str, version: Option<&str>) -> bool {
     field(key).is_some_and(|f| {
-        field_available(f, version)
+        valid_value(key, value)
+            && field_available(f, version)
             && (f.kind != FieldKind::Hotkey
                 || value.split(',').count() <= 3
                 || !supports_250(version))
@@ -430,6 +446,7 @@ const RENAMES: &[(&str, &str)] = &[
     ("gpuArchitecture", "gpuSeries"),
     ("patchFlipMetering", "flipMeteringBypass"),
     ("nrPreset", "dlssNrPreset"),
+    ("rrEncore192", "rrPerformance"),
 ];
 fn normalized(key: &str, value: &Value) -> Value {
     if key == "dlssNrPreset"
@@ -802,6 +819,22 @@ fn vsync_value(doc: &Document) -> Result<Option<String>> {
 /// in the caller's upgrade journal; repeated migration is byte-for-byte stable.
 fn migrate_version_fields(bytes: &[u8], version: Option<&str>) -> Result<Vec<u8>> {
     let mut out = bytes.to_vec();
+    if supports_270(version) {
+        // Encore 2.6 used an opt-in key. Keep an explicit false even though
+        // the new default is true. A canonical 2.7 setting takes precedence.
+        let current = path(&["dlssPresets", "rrPerformance"]);
+        let doc = document(&out)?;
+        let (value, paths) = resolve(&doc, &current)?;
+        if let Some(value) = value
+            && paths.iter().any(|p| p != &current)
+        {
+            ensure!(value.is_boolean(), "Invalid Encore rrPerformance");
+            for p in paths.into_iter().filter(|p| p != &current) {
+                out = document(&out)?.remove(&p)?;
+            }
+            out = document(&out)?.set(&current, value)?;
+        }
+    }
     if supports_220(version) {
         let doc = document(&out)?;
         if let Some(legacy) = field("overlayShowGpu")
@@ -884,14 +917,14 @@ pub fn configure_for_version(
     version: Option<&str>,
 ) -> Result<Vec<u8>> {
     for (key, value) in values {
-        let f = field(if key == "nrPreset" {
-            "dlssNrPreset"
-        } else {
-            key
-        })
-        .context("Unknown Encore field")?;
+        // Numeric legacy model IDs are translated by configure() before writing.
+        // Checking the numeric ID against the new letter choices rejects all IDs.
         ensure!(
-            value_available(&f.key, value, version),
+            if key == "nrPreset" {
+                valid_value(key, value)
+            } else {
+                value_available(key, value, version)
+            },
             "Encore setting unavailable in installed version: {key}"
         );
     }

@@ -827,6 +827,19 @@
           "f": "F (RR2)"
         }
       },
+      "rrPerformance": {
+        "values": [
+          "0",
+          "1"
+        ],
+        "since": "2.7.0",
+        "label": "光线重建性能优化",
+        "labels": {
+          "0": "关闭",
+          "1": "开启",
+          "inherit": "跟随游戏"
+        }
+      },
       "dlssFgPreset": {
         "values": [
           "game",

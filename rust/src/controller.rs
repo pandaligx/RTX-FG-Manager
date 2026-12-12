@@ -2771,22 +2771,43 @@ impl Controller {
             })
             .unwrap_or_default()
     }
-    fn retry_fingerprint(&self) -> String {
+    // Cleanup depends on this game's directories and sibling process guards.
+    // A background refresh can populate default presets or resolve a title
+    // while the preview is open. Neither changes the files being confirmed.
+    // delete_confirmed independently revalidates the record and file identities.
+    fn cleanup_fingerprint(&self) -> String {
+        let game = self
+            .games
+            .iter()
+            .find(|game| self.focus.as_ref() == Some(&game.exe));
+        let inputs = json!([
+            self.focus,
+            self.catalog.revision,
+            game.map(|g| (&g.exe, &g.targets, &g.cleanup_only, &g.deployment_dir)),
+        ]);
+        core::hash(inputs.to_string().as_bytes())
+    }
+    fn retry_fingerprint(&self, action: &RetryAction) -> String {
+        if matches!(action, RetryAction::DeleteCleanup(_)) {
+            return self.cleanup_fingerprint();
+        }
         core::hash(serde_json::to_string(&json!({"games": self.games, "focus": self.focus,
             "scheme": self.cloud_scheme(), "catalog":self.catalog.revision,"series": self.cloud_series(), "proxies": self.proxies()})).unwrap_or_default().as_bytes())
     }
     fn retry_request(&self, action: RetryAction) -> RetryRequest {
         RetryRequest {
+            fingerprint: self.retry_fingerprint(&action),
             action,
             epoch: self.status_epoch,
-            fingerprint: self.retry_fingerprint(),
         }
     }
     fn retry_operation(&mut self, request: RetryRequest) {
         if self.busy || self.closing {
             return;
         }
-        if request.epoch != self.status_epoch || request.fingerprint != self.retry_fingerprint() {
+        if request.epoch != self.status_epoch
+            || request.fingerprint != self.retry_fingerprint(&request.action)
+        {
             self.warning = Some("游戏或配置已变化，请重新发起操作。".into());
             return;
         }
@@ -2825,7 +2846,7 @@ impl Controller {
             return;
         }
         if blocked.request.epoch != self.status_epoch
-            || blocked.request.fingerprint != self.retry_fingerprint()
+            || blocked.request.fingerprint != self.retry_fingerprint(&blocked.request.action)
         {
             self.blocked = None;
             self.warning = Some("游戏或配置已变化，请重新发起操作。".into());
@@ -3113,7 +3134,7 @@ impl Controller {
             return;
         };
         let epoch = self.status_epoch;
-        let fingerprint = self.retry_fingerprint();
+        let fingerprint = self.cleanup_fingerprint();
         self.pending_cleanup = None;
         self.begin_work("检查清理内容");
         self.channel.operation(move |c| {
@@ -3160,7 +3181,7 @@ impl Controller {
         let Some((epoch, fingerprint, plans)) = self.pending_cleanup.take() else {
             return;
         };
-        if epoch != self.status_epoch || fingerprint != self.retry_fingerprint() {
+        if epoch != self.status_epoch || fingerprint != self.cleanup_fingerprint() {
             self.warning = Some("游戏或配置已变化，请重新发起操作。".into());
             return;
         }
@@ -4648,7 +4669,7 @@ impl Controller {
                     }
                 }
                 Event::CleanupPreview(epoch, fingerprint, plans) => {
-                    if epoch == self.status_epoch && fingerprint == self.retry_fingerprint() {
+                    if epoch == self.status_epoch && fingerprint == self.cleanup_fingerprint() {
                         self.pending_cleanup = Some((epoch, fingerprint, plans));
                         self.confirm = Some("delete_cleanup".into());
                     } else {
@@ -6105,6 +6126,33 @@ mod tests {
         assert!(c.pending_catalog.is_none());
         assert!(!c.logs.iter().any(|s| s.contains("ignored-on-close")));
         c.tick_close();
+    }
+    #[test]
+    fn cleanup_confirmation_tracks_paths_and_guards_but_ignores_refresh_metadata() {
+        let (_data, mut c) = controller();
+        let exe = r"C:\Games\Demo\demo.exe".to_string();
+        c.games = vec![Game {
+            exe: exe.clone(),
+            ..Default::default()
+        }];
+        c.focus = Some(exe.clone());
+        let before = c.cleanup_fingerprint();
+        c.reset_uninstalled_presets(&exe);
+        c.games[0].title = "Localized title".into();
+        assert_eq!(before, c.cleanup_fingerprint());
+        c.games[0].targets.push(r"C:\Games\Demo\sibling.exe".into());
+        assert_ne!(before, c.cleanup_fingerprint());
+        c.games[0].targets.clear();
+        c.games[0]
+            .cleanup_only
+            .push(r"C:\Games\Old\demo.exe".into());
+        assert_ne!(before, c.cleanup_fingerprint());
+        c.games[0].cleanup_only.clear();
+        c.games[0].deployment_dir = r"C:\Games\Other".into();
+        assert_ne!(before, c.cleanup_fingerprint());
+        c.games[0].deployment_dir.clear();
+        c.games.clear();
+        assert_ne!(before, c.cleanup_fingerprint());
     }
     #[test]
     fn cleanup_with_unverified_stage_is_failed_and_warned_until_recovery_finishes() {

@@ -17,7 +17,7 @@ export function createApi(db, options) {
     if (t-lastCleanup>3600) { cleanExpired(db,t); lastCleanup=t; }
     limit(db,'read:' + auth.fingerprint(ip),t,60,180);
     if (method === 'GET' && route === '/v1/health') return { ok:true, protocol:1 };
-    if (method === 'GET' && route === '/v1/capabilities') return { presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, encore240:1, encore250:1, pipo042:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method === 'GET' && route === '/v1/capabilities') return { presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, encore240:1, encore250:1, encore270:1, pipo042:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'GET' && route === '/v1/health/mail') {
       need(options.mailHealth?.().ok,'mail_unavailable',503);
@@ -50,6 +50,7 @@ export function createApi(db, options) {
     const supportsAuthorName = headers['x-rtxfg-author-name'] === '1';
     const mfg172 = headers['x-rtxfg-mfg172'] === '1';
     const supportsEncore240=headers['x-rtxfg-encore240']==='1';
+    const supportsEncore270=headers['x-rtxfg-encore270']==='1';
     const unsupportedPreset = content => content.presets && (
       content.scheme==='pipo-sm86-10' && headers['x-rtxfg-pipo042']!=='1'
       || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-nr']!=='1'
@@ -102,6 +103,10 @@ export function createApi(db, options) {
         if (!Object.keys(result.content.presets.values).length) delete result.content.presets;
       }
       if(!supportsEncore240 && encore240(result.content.presets)) delete result.content.presets;
+      if (!supportsEncore270 && result.content.presets?.profile === 'rtx_encore_json_v4') {
+        for (const part of ['values','defaults']) delete result.content.presets[part].rrPerformance;
+        if (!Object.keys(result.content.presets.values).length) delete result.content.presets;
+      }
       if(unsupportedPreset(result.content)) delete result.content.presets;
       if(headers['x-rtxfg-anr']!=='1' && result.content.scheme==='anr-fg') delete result.content.presets;
       if(crossStore && requested) {
@@ -216,6 +221,11 @@ export function createApi(db, options) {
       const original=JSON.parse(row.content);content.game=original.game;
       if (!creatorLinks && original.links) content.links = original.links;
       if (!supportsAuthorName && original.authorName) content.authorName = original.authorName;
+      if (!supportsEncore270 && original.scheme === content.scheme && original.patchVersion === content.patchVersion
+          && original.presets?.profile === 'rtx_encore_json_v4' && Object.hasOwn(original.presets.values,'rrPerformance')) {
+        content.presets ??= structuredClone(original.presets);
+        for (const part of ['values','defaults']) content.presets[part].rrPerformance = original.presets[part].rrPerformance;
+      }
       if (!mfg172 && original.scheme === content.scheme && original.patchVersion === content.patchVersion
           && original.presets?.profile === 'rtxmfg_universal_133') {
         for (const part of ['values','defaults']) {

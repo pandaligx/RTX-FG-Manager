@@ -1792,6 +1792,7 @@
     "restart": true,
     "dependencies": [],
     "help": "减少生成帧撕裂和重影；Lite 模式下不生效。需要重启。",
+    "help_270": "减少生成帧撕裂和重影。使用预设 C 时，请同时选择精细保护。",
     "optional": false,
     "source_help": "Anti-tearing and anti-ghosting protection of generated frames (thin geometry, moving shadows). No effect with Lite composition. Restart the game to apply."
   },
@@ -1839,6 +1840,7 @@
     "restart": true,
     "dependencies": [],
     "help": "修改此项会调整帧保护策略；不确定时保留上游默认。",
+    "help_270": "Lite 下的帧保护需要选择精细模式。经典模式沿用原生策略。",
     "optional": false,
     "source_help": "Protection tuning: refined (default) or classic. Restart the game to apply."
   },
@@ -2659,6 +2661,22 @@
     "source_help": "F (RR2) requires Encore 1.5.3 and Ray Reconstruction DLL 310.9.1 or later. Does not enable RR. Encore 1.2+ applies presets live."
   },
   {
+    "key": "rrPerformance",
+    "path": ["dlssPresets", "rrPerformance"],
+    "label": "光线重建性能优化",
+    "group": "image",
+    "kind": "bool",
+    "default": "1",
+    "min": null,
+    "max": null,
+    "choices": [],
+    "restart": true,
+    "dependencies": ["dlssRrPreset=f"],
+    "help": "适用于 RTX 30 系列。选择预设 F 并使用兼容的 310.9.16.0 光线重建文件。支持 DX12 和 Vulkan，超分前神经渲染优先。",
+    "optional": true,
+    "since": "2.7.0"
+  },
+  {
     "key": "dlssFgPreset",
     "path": [
       "dlssPresets",
@@ -2691,6 +2709,7 @@
     "restart": true,
     "dependencies": [],
     "help": "C 自动开启 Lite，需要上游支持的 310.9.16.0；有画质取舍。B 需要游戏提供无 HUD/UI 输入；需要重启。",
+    "help_270": "预设 C 使用 Lite，需要兼容的 310.9.16.0。可用精细帧保护，不支持界面重组。预设 B 需要不含界面的画面输入。",
     "optional": false,
     "source_help": "FG preset: game (no override), a, b or c. A/B use Normal; C automatically enables Lite (faster, with image-quality trade-offs) and needs 310.9.16.0. Fast frame generation remains independent for every preset. Qualified NVIDIA releases 310.6.0.0, 310.7.0.0, 310.7.128.0, 310.7.129.0, 310.8.0.0, 310.9.0.0, 310.9.1.0 and 310.9.16.0; unknown binaries are untouched and logged. B needs compatible HUD-less/UI inputs. Lite keeps NVIDIA's native image policy: frameProtection, protectionTuning and UI recomposition are unavailable. No driver-profile writes. Restart to apply."
   },
@@ -2723,6 +2742,7 @@
     "restart": true,
     "dependencies": [],
     "help": "仅诊断使用，通常保持跟随预设。Lite 下帧保护、保护策略及 UI 重组不生效；需要重启。",
+    "help_270": "仅用于排查问题。通常保持跟随预设，手动选择会覆盖预设。",
     "optional": false,
     "source_help": "Diagnostic-only JSON override; not shown as a menu setting. Leave game to follow the preset (A/B Normal, C Lite) or the game/driver. Only for diagnostics with qualified 310.9.16.0: off forces Normal, on forces Lite, taking priority over the preset. Restart to apply."
   },
@@ -3809,6 +3829,7 @@
       "nrEnabled=1"
     ],
     "help": "Final image 在后处理后、帧生成前处理兼容画面；Vulkan 切换后需重启。Pre-SR 为实验路径，不支持 RR/DLAA。是否生效以游戏菜单为准。",
+    "help_270": "超分前神经渲染可搭配部分 DX12 游戏的光线重建，需要游戏提供深度和投影数据。暂不支持 DLAA 和 Vulkan 光线重建。",
     "optional": true,
     "since": "1.4.0"
   },

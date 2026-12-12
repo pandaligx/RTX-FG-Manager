@@ -63,6 +63,9 @@
           "1"
         ]
       },
+      "vsync": {
+        "values": ["game", "off", "on"]
+      },
       "hairEnabled": {
         "values": [
           "0",
@@ -274,6 +277,9 @@
           "3"
         ]
       },
+      "dlssNrPreset": {
+        "values": ["auto", "a", "b"]
+      },
       "tf_overlay": {
         "values": [
           "0",
@@ -419,8 +425,12 @@
           "b",
           "c",
           "d",
-          "e"
+          "e",
+          "f"
         ]
+      },
+      "rrPerformance": {
+        "values": ["0", "1"]
       },
       "dlssFgPreset": {
         "values": [

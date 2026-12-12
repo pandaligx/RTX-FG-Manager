@@ -1,4 +1,41 @@
 {
+  "光线重建性能优化": ["Ray Reconstruction Performance", "Ускорение реконструкции лучей", "レイ再構成の高速化", "레이 재구성 성능 최적화"],
+  "适用于 RTX 30 系列。选择预设 F 并使用兼容的 310.9.16.0 光线重建文件。支持 DX12 和 Vulkan，超分前神经渲染优先。": [
+    "RTX 30 series only. Select preset F and use a compatible Ray Reconstruction 310.9.16.0 build. Supports DX12 and Vulkan. Pre-SR Neural Rendering takes priority.",
+    "Только RTX 30. Выберите пресет F и совместимую сборку реконструкции лучей 310.9.16.0. Поддерживаются DX12 и Vulkan. Нейронный рендеринг до масштабирования имеет приоритет.",
+    "RTX 30 シリーズ専用。プリセット F と対応するレイ再構成 310.9.16.0 を使用します。DX12 と Vulkan に対応し、超解像処理前のニューラルレンダリングが優先されます。",
+    "RTX 30 시리즈 전용입니다. 프리셋 F와 호환되는 레이 재구성 310.9.16.0 빌드를 사용하세요. DX12와 Vulkan을 지원하며 초해상도 처리 전 신경 렌더링이 우선합니다."
+  ],
+  "减少生成帧撕裂和重影。使用预设 C 时，请同时选择精细保护。": [
+    "Reduces tearing and ghosting in generated frames. For preset C, also select Refined protection.",
+    "Уменьшает разрывы и шлейфы в созданных кадрах. Для пресета C также выберите улучшенную защиту.",
+    "生成フレームのちらつきや残像を抑えます。プリセット C では保護方式も Refined に設定します。",
+    "생성된 프레임의 화면 찢김과 잔상을 줄입니다. 프리셋 C에서는 정밀 보호도 선택하세요."
+  ],
+  "Lite 下的帧保护需要选择精细模式。经典模式沿用原生策略。": [
+    "Frame protection in Lite requires Refined. Classic keeps the native behavior.",
+    "Для защиты кадров в Lite выберите Refined. Классический режим сохраняет штатное поведение.",
+    "Lite のフレーム保護には Refined が必要です。クラシックでは標準の動作を維持します。",
+    "Lite에서 프레임 보호를 사용하려면 정밀 모드를 선택하세요. 클래식은 기본 동작을 유지합니다."
+  ],
+  "预设 C 使用 Lite，需要兼容的 310.9.16.0。可用精细帧保护，不支持界面重组。预设 B 需要不含界面的画面输入。": [
+    "Preset C uses Lite with a compatible 310.9.16.0 build. Refined frame protection is available, but UI recomposition is unavailable. Preset B needs HUD-free input.",
+    "Пресет C использует Lite с совместимой сборкой 310.9.16.0. Поддерживается улучшенная защита кадров без пересборки интерфейса. Пресету B нужен кадр без интерфейса.",
+    "プリセット C は対応する 310.9.16.0 で Lite を使います。Refined 保護に対応し、UI 再合成は使えません。B は HUD のない入力が必要です。",
+    "프리셋 C는 호환되는 310.9.16.0에서 Lite를 사용합니다. 정밀 프레임 보호를 지원하지만 UI 재합성은 지원하지 않습니다. B에는 HUD 없는 입력이 필요합니다."
+  ],
+  "仅用于排查问题。通常保持跟随预设，手动选择会覆盖预设。": [
+    "For diagnostics only. Leave this on Follow preset unless you need to override it.",
+    "Только для диагностики. Обычно следует оставить выбор за пресетом. Ручной выбор имеет приоритет.",
+    "診断用です。通常はプリセットに従います。手動で選択するとプリセットより優先されます。",
+    "진단 전용입니다. 보통은 프리셋을 따르세요. 수동 선택은 프리셋보다 우선합니다."
+  ],
+  "超分前神经渲染可搭配部分 DX12 游戏的光线重建，需要游戏提供深度和投影数据。暂不支持 DLAA 和 Vulkan 光线重建。": [
+    "Pre-SR Neural Rendering supports Ray Reconstruction in DX12 games that supply compatible depth and projection data. DLAA and Vulkan Ray Reconstruction are unsupported.",
+    "Нейронный рендеринг до масштабирования работает с реконструкцией лучей в играх DX12 с подходящими данными глубины и проекции. DLAA и реконструкция лучей в Vulkan не поддерживаются.",
+    "超解像処理前のニューラルレンダリングは適切な深度と投影データを提供する DX12 ゲームのレイ再構成に対応します。DLAA と Vulkan のレイ再構成は非対応です。",
+    "초해상도 처리 전 신경 렌더링은 호환되는 깊이 및 투영 데이터를 제공하는 DX12 게임의 레이 재구성에서 사용할 수 있습니다. DLAA와 Vulkan 레이 재구성은 지원하지 않습니다."
+  ],
   "한국어": ["한국어", "한국어", "한국어", "한국어"],
   "MWSR": ["MWSR", "MWSR", "MWSR", "MWSR"],
   "空间超分无需额外运行库。请使用相同比例的较低窗口分辨率，每轴放大不超过 2 倍。": [

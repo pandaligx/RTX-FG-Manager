@@ -767,7 +767,7 @@ pub fn inspect_at(
             if !path.is_file() || path.metadata()?.len() > 128 * 1024 * 1024 {
                 continue;
             }
-            let bytes = std::fs::read(&path)?;
+            let bytes = crate::core::read_bounded(&path, 128 * 1024 * 1024)?;
             if let Some(found) =
                 crate::cleanup::image_digest(&bytes).and_then(|h| crate::delta::image_scheme(&h))
             {
@@ -834,8 +834,7 @@ pub fn inspect_at(
     if !ini.is_file() {
         return Ok(None);
     }
-    ensure!(ini.metadata()?.len() <= 1024 * 1024, "INI 文件过大");
-    let bytes = std::fs::read(ini)?;
+    let bytes = crate::core::read_config(&ini)?;
     let mut values = if policy.parameter_profile == crate::encore::PROFILE
         && record
             .as_ref()

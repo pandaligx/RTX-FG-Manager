@@ -1322,6 +1322,7 @@ impl Client {
             .header("X-RTXFG-Author-Name", "1")
             .header("X-RTXFG-Encore240", "1")
             .header("X-RTXFG-Encore250", "1")
+            .header("X-RTXFG-Encore270", "1")
             .header("X-RTXFG-Pipo042", "1")
             .header("X-RTXFG-Native-Streamline", "1")
             .header("X-RTXFG-Yanyun-NR", "1")

@@ -1,6 +1,6 @@
 //! Shareable parameter envelopes and byte-exact, conflict-aware configuration history.
 use crate::{
-    core,
+    core, encore,
     presets::{self, Values},
     win,
 };
@@ -47,6 +47,7 @@ pub struct Preview {
     scheme: String,
     protocol: String,
     filename: String,
+    version: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +58,8 @@ pub struct History {
     pub scheme: String,
     pub protocol: String,
     pub filename: String,
+    #[serde(default)]
+    version: Option<String>,
     pub before_hash: String,
     pub after_hash: String,
     before_base64: String,
@@ -166,9 +169,18 @@ pub fn snapshot(
     name: &str,
 ) -> Result<Envelope> {
     let target = target.validate(true)?;
-    let path = config_path(&target, &context.scheme, &context.profile)?;
-    let values = presets::read_values(&fs::read(path)?, &context.profile)?;
-    let (settings, _) = accepted(&context.scheme, &context.profile, &values)?;
+    let (path, version) = config_path(&target, &context.scheme, &context.profile)?;
+    let values = read_settings(
+        &core::read_config(&path)?,
+        &context.profile,
+        version.as_deref(),
+    )?;
+    let (settings, _) = accepted_for_version(
+        &context.scheme,
+        &context.profile,
+        &values,
+        version.as_deref(),
+    )?;
     ensure!(
         valid_game(game) && safe_name(name) && !settings.is_empty(),
         "请选择游戏 ID 并输入配置名称"
@@ -221,7 +233,11 @@ pub fn save_named(target: &core::DeploymentTarget, envelope: &Envelope) -> Resul
     save_envelope(&root.join(format!("{id}.json")), envelope)?;
     Ok(id)
 }
-fn config_path(target: &core::DeploymentTarget, scheme: &str, protocol: &str) -> Result<PathBuf> {
+fn config_path(
+    target: &core::DeploymentTarget,
+    scheme: &str,
+    protocol: &str,
+) -> Result<(PathBuf, Option<String>)> {
     let record = core::record(&target.directory)?.context("请先安装补丁")?;
     target.validate_record(&record)?;
     ensure!(
@@ -234,8 +250,51 @@ fn config_path(target: &core::DeploymentTarget, scheme: &str, protocol: &str) ->
         "补丁文件已变化，请先检查部署记录"
     );
     let path = core::no_links(&target.directory.join(core::config_name(&record.backend)))?;
-    ensure!(path.metadata()?.len() <= 1024 * 1024, "配置文件过大");
-    Ok(path)
+    Ok((path, record.upstream_version.or(record.payload_version)))
+}
+fn read_settings(bytes: &[u8], protocol: &str, version: Option<&str>) -> Result<Values> {
+    if protocol == encore::PROFILE {
+        encore::read_for_version(bytes, version)
+    } else {
+        presets::read_values(bytes, protocol)
+    }
+}
+fn accepted_for_version(
+    scheme: &str,
+    protocol: &str,
+    values: &Values,
+    version: Option<&str>,
+) -> Result<(Values, BTreeMap<String, String>)> {
+    let (mut allowed, mut rejected) = accepted(scheme, protocol, values)?;
+    if protocol == encore::PROFILE {
+        // Pre-1.1 model indices and the old V-Sync toggle are still found in
+        // exported profiles. Prefer an explicit current key if both exist.
+        if let Some(legacy) = allowed.remove("nrPreset") {
+            let preset = match legacy.as_str() {
+                "1" => "a",
+                "2" => "b",
+                _ => "auto",
+            };
+            allowed
+                .entry("dlssNrPreset".into())
+                .or_insert_with(|| preset.into());
+        }
+        if encore::value_available("vsync", "off", version)
+            && let Some(legacy) = allowed.remove("vsyncOff")
+        {
+            allowed
+                .entry("vsync".into())
+                .or_insert_with(|| if legacy == "1" { "off" } else { "game" }.into());
+        }
+        allowed.retain(|key, value| {
+            if encore::value_available(key, value, version) {
+                return true;
+            }
+            rejected.insert(key.clone(), "当前补丁版本不支持此参数".into());
+            false
+        });
+    }
+    Ok((allowed, rejected))
 }
 pub fn preview(
     target: &core::DeploymentTarget,
@@ -243,8 +302,8 @@ pub fn preview(
     values: &Values,
 ) -> Result<Preview> {
     let target = target.validate(true)?;
-    let path = config_path(&target, &context.scheme, &context.profile)?;
-    let before = fs::read(&path)?;
+    let (path, version) = config_path(&target, &context.scheme, &context.profile)?;
+    let before = core::read_config(&path)?;
     preview_bytes(
         &before,
         &context.scheme,
@@ -253,6 +312,7 @@ pub fn preview(
             .unwrap()
             .to_str()
             .context("配置文件名无效")?,
+        version.as_deref(),
         values,
     )
 }
@@ -271,6 +331,7 @@ pub fn select_preview(
         &preview.scheme,
         &preview.protocol,
         &preview.filename,
+        preview.version.as_deref(),
         &values,
     )
 }
@@ -279,20 +340,31 @@ fn preview_bytes(
     scheme: &str,
     protocol: &str,
     filename: &str,
+    version: Option<&str>,
     values: &Values,
 ) -> Result<Preview> {
-    let (allowed, rejected) = accepted(scheme, protocol, values)?;
-    let original = presets::read_values(before, protocol)?;
-    let differences = allowed
+    let (allowed, rejected) = accepted_for_version(scheme, protocol, values, version)?;
+    let original = read_settings(before, protocol, version)?;
+    let changes = allowed
+        .into_iter()
+        .filter(|(k, v)| original.get(k) != Some(v))
+        .collect::<Values>();
+    let differences = changes
         .iter()
-        .filter(|(k, v)| original.get(*k) != Some(*v))
         .map(|(key, after)| Difference {
             key: key.clone(),
             before: original.get(key).cloned(),
             after: after.clone(),
         })
         .collect();
-    let after = presets::configure(before, protocol, &allowed)?;
+    let after = if changes.is_empty() {
+        before.to_vec()
+    } else if protocol == encore::PROFILE {
+        encore::configure_for_version(before, &changes, version)?
+    } else {
+        presets::configure(before, protocol, &changes)?
+    };
+    ensure!(after.len() as u64 <= core::CONFIG_LIMIT, "配置文件过大");
     Ok(Preview {
         differences,
         rejected,
@@ -301,6 +373,7 @@ fn preview_bytes(
         scheme: scheme.into(),
         protocol: protocol.into(),
         filename: filename.into(),
+        version: version.map(str::to_owned),
     })
 }
 pub fn history_root(target: &core::DeploymentTarget) -> Result<PathBuf> {
@@ -318,9 +391,9 @@ pub fn history_root(target: &core::DeploymentTarget) -> Result<PathBuf> {
     core::no_links(&base.join(identity))
 }
 fn replace_expected(path: &Path, before: &[u8], after: &[u8]) -> Result<()> {
-    core::no_links(path)?;
+    ensure!(after.len() as u64 <= core::CONFIG_LIMIT, "配置文件过大");
     ensure!(
-        fs::read(path)? == before,
+        core::read_config(path)? == before,
         "配置在预览后已被修改，请重新预览差异"
     );
     let mut stage = tempfile::NamedTempFile::new_in(path.parent().context("配置路径无效")?)?;
@@ -328,7 +401,7 @@ fn replace_expected(path: &Path, before: &[u8], after: &[u8]) -> Result<()> {
     stage.as_file().sync_all()?;
     core::no_links(path)?;
     ensure!(
-        fs::read(path)? == before,
+        core::read_config(path)? == before,
         "配置发生并发修改，未覆盖后续改动"
     );
     stage.persist(path)?;
@@ -340,13 +413,14 @@ pub fn apply(target: &core::DeploymentTarget, preview: &Preview, name: &str) -> 
     let target = target.validate(true)?;
     let _lock = win::game_lock(&target.directory)?;
     core::assert_target_stopped(&target)?;
-    let path = config_path(&target, &preview.scheme, &preview.protocol)?;
+    let (path, version) = config_path(&target, &preview.scheme, &preview.protocol)?;
+    ensure!(version == preview.version, "补丁版本已变化，请重新预览");
     ensure!(
         path.file_name().and_then(|v| v.to_str()) == Some(&preview.filename),
         "配置目标已变化"
     );
     ensure!(
-        fs::read(&path)? == preview.before,
+        core::read_config(&path)? == preview.before,
         "配置在预览后已被修改，请重新预览"
     );
     let directory = history_root(&target)?;
@@ -359,6 +433,7 @@ pub fn apply(target: &core::DeploymentTarget, preview: &Preview, name: &str) -> 
         scheme: preview.scheme.clone(),
         protocol: preview.protocol.clone(),
         filename: preview.filename.clone(),
+        version,
         before_hash: core::hash(&preview.before),
         after_hash: core::hash(&preview.after),
         before_base64: STANDARD.encode(&preview.before),
@@ -407,7 +482,11 @@ pub fn undo(target: &core::DeploymentTarget, id: &str) -> Result<()> {
         record.id == id && ["prepared", "applied"].contains(&record.state.as_str()),
         "此记录不可撤销"
     );
-    let path = config_path(&target, &record.scheme, &record.protocol)?;
+    let (path, version) = config_path(&target, &record.scheme, &record.protocol)?;
+    ensure!(
+        record.version.is_none() || version == record.version,
+        "补丁版本已变化，不能恢复此配置"
+    );
     ensure!(
         path.file_name().and_then(|v| v.to_str()) == Some(&record.filename),
         "恢复记录不属于当前配置"
@@ -418,7 +497,7 @@ pub fn undo(target: &core::DeploymentTarget, id: &str) -> Result<()> {
         core::hash(&before) == record.before_hash && core::hash(&after) == record.after_hash,
         "恢复记录损坏"
     );
-    if fs::read(&path)? != before {
+    if core::read_config(&path)? != before {
         replace_expected(&path, &after, &before)?;
     }
     record.state = "undone".into();
@@ -428,6 +507,70 @@ pub fn undo(target: &core::DeploymentTarget, id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rr_switch_only_transfers_to_compatible_games() {
+        let input = Values::from([
+            ("rrPerformance".into(), "0".into()),
+            ("dlssRrPreset".into(), "f".into()),
+        ]);
+        let preview = |v| {
+            preview_bytes(
+                b"{}",
+                encore::SCHEME,
+                encore::PROFILE,
+                encore::CONFIG,
+                Some(v),
+                &input,
+            )
+            .unwrap()
+        };
+        let older = preview("2.5.3");
+        assert!(older.rejected.contains_key("rrPerformance"));
+        assert!(!String::from_utf8_lossy(&older.after).contains("rrPerformance"));
+        assert_eq!(older.differences[0].key, "dlssRrPreset");
+        let newer = preview("2.7.0");
+        assert_eq!(newer.differences.len(), 2);
+        let selected = select_preview(&newer, &["rrPerformance".to_owned()].into()).unwrap();
+        let values = encore::read(&selected.after).unwrap();
+        assert_eq!(values["rrPerformance"], "0");
+        assert_eq!(values["dlssRrPreset"], "game");
+    }
+    #[test]
+    fn old_envelopes_migrate_normalized_values_without_writing_unchanged_defaults() {
+        let values = Values::from([
+            ("nrPreset".into(), "1".into()),
+            ("vsyncOff".into(), "1".into()),
+            ("dlssRrPreset".into(), "game".into()),
+        ]);
+        let preview = preview_bytes(
+            b"{}",
+            encore::SCHEME,
+            encore::PROFILE,
+            encore::CONFIG,
+            Some("2.7.0"),
+            &values,
+        )
+        .unwrap();
+        assert!(preview.rejected.is_empty());
+        assert_eq!(preview.differences.len(), 2);
+        let read = encore::read(&preview.after).unwrap();
+        assert_eq!(read["dlssNrPreset"], "a");
+        assert_eq!(read["vsync"], "off");
+        assert!(!String::from_utf8_lossy(&preview.after).contains("dlssRrPreset"));
+    }
+    #[test]
+    fn rejects_large_config_before_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(encore::CONFIG);
+        fs::write(&path, b"{}").unwrap();
+        let big = vec![b' '; core::CONFIG_LIMIT as usize + 1];
+        assert!(replace_expected(&path, b"{}", &big).is_err());
+        assert_eq!(core::read_config(&path).unwrap(), b"{}");
+        fs::write(&path, &big).unwrap();
+        assert!(core::read_config(&path).is_err());
+        assert!(replace_expected(&path, &big, b"{}").is_err());
+        assert_eq!(fs::read(&path).unwrap(), big);
+    }
     #[test]
     fn imports_reject_local_fields_and_keep_unknown_jsonc_bytes() {
         let raw=b"\xef\xbb\xbf{\r\n // Keep me\r\n \"frameGeneration\":{\"mode\":\"game\",\"multiplier\":4}, \"unknown\":123\r\n}";
@@ -441,6 +584,7 @@ mod tests {
             crate::encore::SCHEME,
             crate::encore::PROFILE,
             crate::encore::CONFIG,
+            Some("2.5.3"),
             &values,
         )
         .unwrap();

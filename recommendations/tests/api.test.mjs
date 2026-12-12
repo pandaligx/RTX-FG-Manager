@@ -126,6 +126,32 @@ test('NetEase official-client editions survive publishing, old readers and edits
   assert.equal(page.items[0].content.edition, '网易官服 / 国服 1.1');
 });
 
+test('Encore 2.7 retains RR performance on old clients without losing visible edits',async t=>{
+  const f=fixture(t),u=await f.login();
+  const modern={'x-rtxfg-encore270':'1'};
+  const setup={...content(),patchVersion:'2.7.0',presets:{schema:1,profile:'rtx_encore_json_v4',
+    values:{dlssRrPreset:'f',rrPerformance:'0'},defaults:{dlssRrPreset:'game',rrPerformance:'1'}}};
+  const request=(method,path,body,headers)=>f.call(method,path,body,u.token,'test-ip',16,headers);
+  assert.equal((await request('GET','/v1/capabilities',null,modern)).encore270,1);
+  assert.throws(()=>recipe({...setup,patchVersion:'2.6.0'}));
+  const invalid=structuredClone(setup);
+  invalid.presets.values.rrPerformance='2';
+  assert.throws(()=>recipe(invalid));
+  const posted=await request('POST','/v1/recipes',{submission:randomUUID(),content:setup},modern);
+  const path='/v1/recipes/'+posted.id;
+  assert.deepEqual(posted.content.presets,setup.presets);
+  const old=(await request('GET',path,null,{})).content;
+  assert.deepEqual(old.presets.values,{dlssRrPreset:'f'});
+  assert.deepEqual(old.presets.defaults,{dlssRrPreset:'game'});
+  old.presets.values.dlssRrPreset='e';
+  await request('PUT',path,{revision:1,content:old},{});
+  const updated=(await request('GET',path,null,modern)).content;
+  assert.deepEqual(updated.presets.values,{dlssRrPreset:'e',rrPerformance:'0'});
+  assert.deepEqual(updated.presets.defaults,setup.presets.defaults);
+  await request('PUT',path,{revision:2,content:{...old,patchVersion:'2.5.3'}},{});
+  assert.deepEqual((await request('GET',path,null,modern)).content.presets,old.presets);
+});
+
 test('MWSR and Pipo settings survive legacy reads and edits without mixing forks',async t=>{
   const f=fixture(t),u=await f.login();
   const modern={'x-rtxfg-encore250':'1','x-rtxfg-pipo042':'1'};
