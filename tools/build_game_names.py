@@ -1,4 +1,4 @@
-"""Build a reproducible, CC0, ID-only name catalog from a saved Wikidata query.
+"""Build store identities and display-only Windows labels from Wikidata (CC0).
 
 Fetch explicitly with --fetch; publication remains a separate reviewed operation.
 English titles are search hints, NEVER automatic cross-platform identity keys.
@@ -25,10 +25,69 @@ QUERY_TEMPLATE = '''SELECT ?item ?property ?id ?zh ?en WHERE {
 PROPERTIES = {"P1733": "steam", "P5885": "xbox", "P2725": "gog_slug", "P6278": "epic_slug", "P12727": "gog"}
 QUERIES = [QUERY_TEMPLATE.replace("IDENTITY_CLAUSE", f"?item wdt:{prop} ?id. BIND(wdt:{prop} AS ?property)") for prop in PROPERTIES]
 QUERIES.append(QUERY_TEMPLATE.replace("IDENTITY_CLAUSE", "?item p:P2725 ?statement. ?statement pq:P12727 ?id. BIND(wdt:P12727 AS ?property)"))
+WINDOWS_QUERY = """SELECT ?item ?en ?zh WHERE {
+ hint:Query hint:optimizer "None".
+ ?item wdt:P400 wd:Q1406 ; wdt:P31 wd:Q7889 .
+ ?item rdfs:label ?zh.
+ FILTER(LANG(?zh) IN ("zh-cn","zh-hans","zh"))
+ ?item rdfs:label ?en. FILTER(LANG(?en) = "en")
+}"""
 
 
 def valid_text(s):
     return 0 < len(s) <= 160 and not any(ord(c) < 32 or ord(c) == 127 or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in s)
+
+
+def windows_labels(rows, catalog):
+    """Names only. A PC release does not prove that a user owns a specific store edition."""
+    existing = {entry["id"] for entry in catalog["entries"]}
+    labels = {}
+    for row in rows:
+        qid = row["item"]["value"].rsplit("/", 1)[-1]
+        if qid in existing or not re.fullmatch(r"Q[0-9]{1,19}", qid):
+            continue
+        en, zh = (row[key]["value"].strip() for key in ("en", "zh"))
+        if not valid_text(en) or not valid_text(zh) or not re.search(r"[\u3400-\u9fff]", zh):
+            continue
+        rank = {"zh-cn": 0, "zh-hans": 1, "zh": 2}[row["zh"]["xml:lang"]]
+        candidate = (rank, zh, en)
+        labels[qid] = min(candidate, labels.get(qid, candidate))
+    return [{"id": key, "zh": zh, "en": en} for key, (_, zh, en) in sorted(labels.items())]
+
+
+def publish_labels(root, rows, revision):
+    """Create a two-part manifest for new clients without touching the legacy feed."""
+    cloud = root / "cloud"
+    assets = root / "rust/assets"
+    catalog = json.loads((assets / "game-names.json").read_bytes())
+    old_file = assets / "game-labels.json"
+    old = json.loads(old_file.read_bytes()) if old_file.exists() else {"revision": 0, "entries": []}
+    entries = windows_labels(rows, catalog)
+    if not entries:
+        raise ValueError("Empty Windows labels")
+    if old["entries"]:
+        # Games gaining a store ID legitimately leave the supplemental list.
+        current_ids = {e["id"] for e in catalog["entries"]}
+        previous = {e["id"]: e["zh"] for e in old["entries"] if e["id"] not in current_ids}
+        new = {e["id"]: e["zh"] for e in entries}
+        if (len(previous.keys() - new.keys()) > max(2, len(previous) * .01)
+                or len(new) > len(previous) * 1.3 + 200
+                or sum(previous[k] != new[k] for k in previous.keys() & new.keys()) > max(20, len(previous) * .02)):
+            raise ValueError("Unexpected Windows labels change; retaining previous data")
+    if old["entries"] != entries:
+        old = {"schema": 1, "revision": max(old["revision"] + 1, revision), "entries": entries}
+    data = (json.dumps(old, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    digest = hashlib.sha256(data).hexdigest()
+    name = f"names-{digest[:20]}.json"
+    blob = cloud / "names" / name
+    if blob.exists() and blob.read_bytes() != data:
+        raise ValueError("Immutable Windows labels conflict")
+    blob.write_bytes(data)
+    old_file.write_bytes(data)
+    labels = {"schema": 1, "revision": old["revision"], "file": name, "bytes": len(data), "sha256": digest}
+    manifest = {"schema": 3, "games": json.loads((cloud / "game-names.json").read_bytes()), "labels": labels}
+    (cloud / "game-names-v3.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    print(f'Windows display labels: {len(entries)}; no store IDs or recommendation groups added')
 
 
 def build(rows, revision):
@@ -189,9 +248,17 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("--revision", type=int)
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--windows-labels", action="store_true", help="Refresh display-only Windows game names")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     previous = json.loads((root / 'rust/assets/game-names.json').read_text(encoding='utf-8'))
+    if args.windows_labels:
+        if args.fetch:
+            rows = fetch_rows(WINDOWS_QUERY, time.monotonic() + 120)
+            args.input.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        revision = args.revision or int(datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M'))
+        publish_labels(root, json.loads(args.input.read_bytes()), revision)
+        return
     if args.fetch:
         args.input.write_bytes(fetch())
     revision = args.revision or max(previous['revision'] + 1, int(datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M')))

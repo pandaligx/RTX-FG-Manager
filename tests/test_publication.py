@@ -167,6 +167,7 @@ class SourceAllowlistTests(unittest.TestCase):
                          'rust/assets/encore-defaults.jsonc',
                          'rust/assets/encore-fields.json',
                          'rust/assets/game-names.json', 'cloud/game-names.json',
+                         'rust/assets/game-labels.json', 'cloud/game-names-v3.json',
                          'tools/build_game_names.py', 'docs/game-names.md',
                          'tools/game-name-overrides.json', 'tests/test_game_names.py',
                          '.github/workflows/update-game-names.yml',

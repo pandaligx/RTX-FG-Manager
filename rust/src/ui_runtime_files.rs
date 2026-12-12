@@ -575,7 +575,7 @@ impl Manager {
             .text_sm()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(TitleBar::new().child(div().pl_3().child(self.t("DLSS / XeSS 运行库"))))
+            .child(content_title_bar(cx).child(div().pl_3().child(self.t("DLSS / XeSS 运行库"))))
             .child(
                 div()
                     .v_flex()
@@ -606,9 +606,7 @@ impl Manager {
                                             .object_fit(ObjectFit::Contain)
                                             .into_any_element()
                                     } else {
-                                        Icon::new(IconName::LayoutDashboard)
-                                            .size_4()
-                                            .into_any_element()
+                                        Icon::new(GAME_ICON).size_4().into_any_element()
                                     })
                                     .child(
                                         div()

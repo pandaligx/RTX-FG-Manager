@@ -1,8 +1,12 @@
 # 游戏名称 / Game names
 
-中文界面按“安装记录 → 本机中文元数据 → 已核实组合规则”识别游戏名称。右侧“改名”可查找中文/英文候选、直接输入或恢复自动名称。手动名称始终优先，不被扫描、云端更新或重启覆盖；无法确认时保留原名。名称只用于显示和搜索，不改游戏文件、安装路径、补丁归属或启动方式。
+中文界面优先使用本机中文名、平台记录和已核实的游戏规则。没有平台编号的客户端也能通过安装目录、产品信息和主程序名匹配中文名。右侧“改名”可选择候选、输入自定义名称或恢复自动识别。手动名称始终优先，无法确认时保留原名。
 
-Chinese naming uses launcher records, local localized metadata, then reviewed identification rules. **Rename** searches Chinese/English candidates or accepts a local custom name. Manual names always win. Uncertain matches retain the original name. Naming never changes game files, installation paths, deployment ownership or launch behavior.
+The Chinese interface checks local names, store records and reviewed game rules. Standalone games can also match a Chinese title using the install folder, product metadata and executable name. **Rename** lets you select a candidate, enter a custom name or restore automatic naming. Manual names take priority. Uncertain matches keep the original title.
+
+游戏库工具栏左侧依次是全选和搜索。点击放大镜，在底部悬浮框中输入中文名、英文名或程序名，按 Esc 或点 × 收起。搜索时全选只影响当前结果，其他游戏已勾选的状态会保留。
+
+The first two toolbar icons are **Select all** and **Search**. Click the magnifying glass to search by Chinese title, English title or executable in the floating field at the bottom. Press Esc or click × to close it. Selecting all affects only visible results and keeps earlier selections outside the filter.
 
 ## 读取范围 / Local evidence
 
@@ -19,23 +23,23 @@ Chinese naming uses launcher records, local localized metadata, then reviewed id
 
 读取到平台 ID **不等于**名称库已有该 ID 的中文映射。EA、Ubisoft、Epic 等记录可能只提供英文；缺少已核实映射时仍使用本机中文证据、组合规则或手动改名。本版不承诺所有平台、地区、版本和游戏的自动覆盖。
 
-Registry records must match the current installation or executable. Chinese shortcuts are accepted only when their target is exactly that game's executable with no launcher arguments. Product names are read from version resources and Unity metadata. The adapters are bounded and read-only; they do not launch shortcuts, change permissions, read account databases or upload local paths. Identifying a platform ID does not imply that a Chinese mapping exists for it. Unknown editions and conflicting records remain unresolved.
+注册表图标或无参数快捷方式指向启动器时，管理器还会核对项目目录和游戏程序的关系。遇到 `Client-Win64-Shipping.exe` 这类通用名称，单凭文件名无法判断游戏。识别只用于显示和搜索，不改主程序、部署目标、平台编号或玩家方案归类。
+
+Registry entries and shortcuts without arguments can identify a game-specific launcher when the directory and executable also agree. A generic file name such as `Client-Win64-Shipping.exe` alone cannot identify a game. Display matches never change installation paths, deployment targets, store IDs or recommendation groups. The manager does not run shortcuts or upload local paths.
 
 ## 名称库与独立更新 / Catalog and updates
 
-- 内置约 5,300 条 [Wikidata CC0](https://www.wikidata.org/wiki/Wikidata:Data_access) 记录，保留 Q ID。它不是官方译名全集，也不代表游戏支持 DLSS；少量常用译名通过审核修正。
+- 内置 7,100 多条 [Wikidata CC0](https://www.wikidata.org/wiki/Wikidata:Data_access) 记录，覆盖商店版和独立发行的 Windows 游戏，保留 Q ID。收录游戏名不代表游戏支持 DLSS。
 - 离线可用；启动读取缓存，每天最多自动尝试一次更新，设置中也可手动更新。GitCode 优先、GitHub 回退，并尊重用户线路选择。只请求公共名称库，不提交游戏列表、硬件、用户名或目录。
-- 数据与规则共用版本化名称包，规则只描述 EXE、目录、文件、产品信息和 ID 条件，不包含可执行代码、脚本或任意路径。客户端校验摘要、大小、版本、格式及身份冲突后原子替换；失败保留旧库。
+- 平台名称库与独立游戏名称表分别更新。客户端会校验文件摘要、大小、版本、格式和身份冲突。独立名称表只有中英文名称和 Q ID，不能指定安装路径、执行脚本或创建平台关联。
 - GitHub Actions 每周自动刷新公开名称数据，并在同一流程同步 GitCode。无变化不提交；数据明显缺失、大批重命名或映射冲突时停止，保留旧库。人工审核的特殊规则和译名修正保留，不由网络文本自动生成。
 
 The bundled CC0 catalog works offline. Clients check at most daily and retain the last valid cache on failure. GitHub's weekly workflow refreshes public names and explicitly mirrors to GitCode, since token-created commits do not trigger another push workflow. Curated rules remain reviewed source data. No-change runs create no new revision; incomplete feeds and suspicious bulk changes are rejected. Special launcher formats and new local identification rules can still require maintenance; there is no promise of a universal self-learning translation service.
 
-**4.3.3 发布状态：**名称包和每周自动流程已上线。上游访问失败时保留现有名称库，后续任务会再次尝试；离线识别不受影响。
-
-**4.3.3 release status:** the name package and weekly workflow are published. Failed upstream requests retain the existing catalog for later retry; offline identification remains available.
-
 ## 维护与参考 / Maintenance and references
 
-`tools/build_game_names.py` 从 Wikidata 查询结果生成内置库、不可变 `cloud/names/names-<digest>.json` 和独立 `cloud/game-names.json`；`--fetch` 获取公开数据。`tools/game-name-overrides.json` 保存审核过的译名、ID 补充与规则。`.github/workflows/update-game-names.yml` 负责周期运行；签名 EXE 不通过此流程上传。初次发布应将数据与清单一同提交，后续保留旧不可变文件。
+`.github/workflows/update-game-names.yml` 先运行 `tools/build_game_names.py` 的 `--fetch`，再运行 `--windows-labels --fetch` 补充缺少商店编号的 Windows 游戏。旧版沿用 `cloud/game-names.json`。新版通过 `cloud/game-names-v3.json` 校验两份数据，只下载有变化的文件。发布时同时提交清单和 `cloud/names/` 中新增的文件，保留旧文件。人工核实的译名和规则在 `tools/game-name-overrides.json` 中维护。
+
+The weekly job builds the store catalog first, then adds display-only Windows titles with `--windows-labels --fetch`. Older clients keep using the original manifest. The new manifest references both immutable files so clients can fetch just the changed data.
 
 本机读取格式参考：[Windows 卸载记录](https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key)、[Windows Shell Links](https://learn.microsoft.com/en-us/windows/win32/shell/links)、[Playnite 启动器适配器](https://github.com/JosefNemec/PlayniteExtensions/tree/master/source/Libraries)、[Lutris EA 适配器](https://github.com/lutris/lutris/blob/master/lutris/services/ea_app.py)。本项目自行实现必要的有界读取，不接入这些软件的账户或私人服务。

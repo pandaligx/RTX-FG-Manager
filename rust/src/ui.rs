@@ -18,6 +18,7 @@ use gpui_component::{
     switch::Switch,
     tag::{Tag, TagVariant},
     theme::ThemeMode,
+    toolbar::Toolbar,
     tooltip::Tooltip,
     *,
 };
@@ -50,6 +51,14 @@ mod settings;
 mod tasks;
 #[path = "ui_theme_preview.rs"]
 mod theme_preview;
+
+/// GPUI Kit's default caption is a gradient. Use the same solid fill as the
+/// pane below it in every window, including when switching system themes.
+fn content_title_bar(cx: &App) -> TitleBar {
+    TitleBar::new().bg(cx.theme().background)
+}
+
+const GAME_ICON: gpui::assets::IconName = gpui::assets::IconName::Gamepad2;
 
 #[derive(Clone, PartialEq)]
 enum Command {
@@ -167,6 +176,29 @@ struct GameFilter {
     indices: Vec<usize>,
 }
 impl GameFilter {
+    fn set_checked(&self, c: &mut Controller, checked: bool) {
+        // A search should never add hidden games to a batch.
+        for index in &self.indices {
+            let Some(game) = c.games.get(*index) else {
+                continue;
+            };
+            if checked {
+                c.selected.insert(game.exe.clone());
+            } else {
+                c.selected.remove(&game.exe);
+            }
+        }
+    }
+    fn checked_count(&self, c: &Controller) -> usize {
+        if c.selected.is_empty() || self.indices.len() == c.games.len() {
+            return c.selected.len();
+        }
+        self.indices
+            .iter()
+            .filter_map(|&i| c.games.get(i))
+            .filter(|game| c.selected.contains(&game.exe))
+            .count()
+    }
     fn refresh(&mut self, c: &Controller) {
         if self.revision == Some(c.library_revision) && self.query == c.search {
             return;
@@ -203,6 +235,8 @@ pub struct Manager {
     encore_invalid: Rc<Cell<bool>>,
     c: Controller,
     search: Entity<InputState>,
+    search_open: bool,
+    search_toggle: FocusHandle,
     hags_focus: FocusHandle,
     font_slider: Entity<SliderState>,
     _font_subscription: Subscription,
@@ -317,9 +351,7 @@ impl Manager {
         }
         let mut c = Controller::new(data, state, error, smoke);
         window.set_window_title(&c.text("RTX 帧生成管理器"));
-        if !c.boolean("sidebar_compact_default_v3", false) {
-            c.state["sidebar_collapsed"] = json!(true);
-            c.state["sidebar_compact_default_v3"] = json!(true);
+        if migrate_sidebar_default(&mut c.state) {
             c.save();
         }
         let font_size = preferred_font_size(&c.state);
@@ -350,7 +382,7 @@ impl Manager {
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(c.text("搜索游戏")));
         let subscription = cx.subscribe(&search, |this, state, event, cx| {
-            if matches!(event, InputEvent::Change) {
+            if this.search_open && matches!(event, InputEvent::Change) {
                 this.c.search = state.read(cx).value().to_string();
                 this.filter();
                 cx.notify();
@@ -367,6 +399,7 @@ impl Manager {
                 this.c.state["inspector_width"] = json!(width);
                 this.c.save();
             }
+            cx.notify();
         });
         let theme_choice = c.choice("theme", "跟随系统");
         let language = c.tr.language.clone();
@@ -377,6 +410,8 @@ impl Manager {
             encore_invalid: Rc::new(Cell::new(false)),
             c,
             search,
+            search_open: false,
+            search_toggle: cx.focus_handle().tab_stop(true),
             hags_focus: cx.focus_handle(),
             font_slider,
             _font_subscription: font_subscription,
@@ -776,11 +811,8 @@ impl Manager {
             Command::CustomFolder => self.c.pick_custom_folder(),
             Command::ReleaseNotes => self.release_notes(window, cx),
             Command::All(yes) => {
-                self.c.selected = if yes {
-                    self.c.games.iter().map(|g| g.exe.clone()).collect()
-                } else {
-                    Default::default()
-                }
+                self.filter();
+                self.filtered.set_checked(&mut self.c, yes);
             }
             Command::Game(exe, yes) => {
                 if yes {
@@ -1050,9 +1082,6 @@ impl Manager {
                 ),
             )
     }
-    fn icon(name: IconName) -> Icon {
-        Icon::new(name).size(px(20.))
-    }
     fn recommendation_entry(&self, exe: String, cx: &Context<Self>) -> AnyElement {
         let animate = !cx.reduce_motion();
         let label = self.t("其他玩家分享的方案");
@@ -1211,8 +1240,8 @@ impl Manager {
             );
         let mut navigation = div().v_flex().w_full().gap_1();
         for (page, icon, label) in [
-            (0, IconName::LayoutDashboard, "游戏"),
-            (2, IconName::Settings, "设置"),
+            (0, GAME_ICON, "游戏库"),
+            (2, IconName::Settings.into(), "设置"),
         ] {
             let label = self.t(label);
             navigation = navigation.child(
@@ -1229,7 +1258,7 @@ impl Manager {
                             .w_full()
                             .gap_2()
                             .when(collapsed, |d| d.justify_center())
-                            .child(Self::icon(icon).size_5().flex_shrink_0())
+                            .child(Icon::new(icon).size_5().flex_shrink_0())
                             .when(!collapsed, |d| {
                                 d.child(div().text_sm().child(label.clone()))
                             }),
@@ -1413,15 +1442,32 @@ impl Manager {
         });
         cx.notify();
     }
-    fn scan_button(&self, cx: &Context<Self>) -> AnyElement {
+    fn library_button(
+        &self,
+        id: &'static str,
+        label: &str,
+        action: Command,
+        show_text: bool,
+        cx: &Context<Self>,
+    ) -> Button {
+        let label = self.t(label);
+        let button = self
+            .action_button(id, action, cx)
+            .accessibility_label(label.clone());
+        if show_text {
+            button.label(label)
+        } else {
+            button.tooltip(label)
+        }
+    }
+    fn scan_button(&self, show_text: bool, cx: &Context<Self>) -> AnyElement {
         let view = cx.entity().downgrade();
         let folder = self.t("选择目录扫描");
         let all = self.t("全盘扫描");
         crate::ui_focus::SplitButton::new(
             "scan-split",
-            self.button("scan", "扫描", Command::Scan, cx)
-                .icon(IconName::FolderOpen)
-                .min_w(rems(5.)),
+            self.library_button("scan", "扫描", Command::Scan, show_text, cx)
+                .icon(gpui::assets::IconName::FolderSearch),
         )
         .disabled(self.c.busy)
         .dropdown_menu(move |mut menu, _, _| {
@@ -1445,14 +1491,13 @@ impl Manager {
         })
         .into_any_element()
     }
-    fn add_game_button(&self, cx: &Context<Self>) -> AnyElement {
+    fn add_game_button(&self, show_text: bool, cx: &Context<Self>) -> AnyElement {
         let view = cx.entity().downgrade();
         let label = self.t("添加游戏文件夹（Xbox 等）");
         crate::ui_focus::SplitButton::new(
             "add-game-split",
-            self.button("add", "添加游戏", Command::Pick(false), cx)
-                .icon(IconName::Plus)
-                .min_w(rems(5.)),
+            self.library_button("add", "添加游戏", Command::Pick(false), show_text, cx)
+                .icon(IconName::Plus),
         )
         .disabled(self.c.busy)
         .dropdown_menu(move |menu, _, _| {
@@ -1608,8 +1653,261 @@ impl Manager {
                 })
         });
     }
-    fn library(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn set_library_search(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_open = open;
+        if open {
+            self.search.focus_handle(cx).focus(window, cx);
+        } else {
+            self.search
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            self.c.search.clear();
+            self.filter();
+            self.search_toggle.focus(window, cx);
+        }
+        cx.notify();
+    }
+    fn library_menu(
+        &self,
+        overflow: bool,
+        label_visible: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let mut items = Vec::new();
+        if overflow {
+            items.push((self.t("部署目录"), Command::CustomFolder));
+            items.push((self.t("刷新"), Command::Refresh));
+        }
+        if !self.c.selected.is_empty() {
+            items.push((self.t("安装勾选游戏"), Command::CheckedPatch(false)));
+            items.push((self.t("卸载勾选游戏补丁"), Command::CheckedPatch(true)));
+            if overflow {
+                items.push((
+                    self.t("移除游戏"),
+                    Command::Confirm("remove_checked".into()),
+                ));
+            }
+        }
+        let label = self.t(if overflow {
+            "更多操作"
+        } else {
+            "批量操作"
+        });
+        let view = cx.entity().downgrade();
+        Button::new(if overflow {
+            "library-more"
+        } else {
+            "batch-patches"
+        })
+        .small()
+        .focus_ring(crate::ui_focus::visible(cx))
+        .accessibility_label(label.clone())
+        .icon(if label_visible {
+            IconName::ChevronDown
+        } else {
+            IconName::Ellipsis
+        })
+        .map(|button| {
+            if label_visible {
+                button.label(label)
+            } else {
+                button.tooltip(label)
+            }
+        })
+        .disabled(self.c.busy)
+        .dropdown_menu(move |mut menu, _, _| {
+            for (name, action) in &items {
+                let owner = view.clone();
+                let action = action.clone();
+                menu = menu.item(PopupMenuItem::new(name.clone()).on_click(
+                    move |_, window, cx| {
+                        let _ = owner.update(cx, |this, cx| this.act(action.clone(), window, cx));
+                    },
+                ));
+            }
+            menu
+        })
+    }
+    fn library_toolbar(&self, pane_rems: f32, window: &Window, cx: &Context<Self>) -> Toolbar {
+        let selected = !self.c.selected.is_empty();
+        let rem = window.rem_size();
+        let mut style = window.text_style();
+        style.font_family = cx.theme().font_family.clone();
+        // Use GPUI's cached glyph runs so proportional and CJK labels are
+        // measured in the actual UI font, even on mixed-language desktops.
+        let bar = LibraryBar::fit(pane_rems, selected, |key| {
+            let label = self.t(key);
+            let run = style.to_run(label.len());
+            let line = window
+                .text_system()
+                .shape_line(label, rem * 0.875, &[run], None);
+            f32::from(line.width) / f32::from(rem)
+        });
+        let visible = self.filtered.indices.len();
+        let checked = self.filtered.checked_count(&self.c);
+        let all_checked = visible != 0 && checked == visible;
+        let select_label = self.t(match (self.c.search.is_empty(), all_checked) {
+            (true, false) => "全选",
+            (true, true) => "取消全选",
+            (false, false) => "全选搜索结果",
+            (false, true) => "取消全选搜索结果",
+        });
+        let search_label = self.t(if self.search_open {
+            "收起搜索"
+        } else {
+            "搜索游戏"
+        });
+        let mut actions = Toolbar::new("library-actions")
+            .small()
+            .p_0()
+            .min_h_6()
+            .gap_1p5()
+            .content(
+                self.action_button("all", Command::All(!all_checked), cx)
+                    .accessibility_label(select_label.clone())
+                    .tooltip(select_label)
+                    .disabled(visible == 0)
+                    .toggled(all_checked)
+                    .selected(all_checked)
+                    .icon(if all_checked {
+                        gpui::assets::IconName::SquareCheckBig
+                    } else if checked != 0 {
+                        gpui::assets::IconName::SquareMinus
+                    } else {
+                        gpui::assets::IconName::ListChecks
+                    }),
+            )
+            .content(
+                Button::new("toggle-library-search")
+                    .track_focus(&self.search_toggle)
+                    .small()
+                    .focus_ring(crate::ui_focus::visible(cx))
+                    .aria_expanded(self.search_open)
+                    .selected(self.search_open)
+                    .accessibility_label(search_label.clone())
+                    .tooltip(search_label)
+                    .icon(IconName::Search)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.set_library_search(!this.search_open, window, cx);
+                    })),
+            )
+            .content(div().w_px().h_4().bg(cx.theme().border))
+            .content(self.scan_button(bar.primary, cx))
+            .content(self.add_game_button(bar.primary, cx));
+        if bar.overflow {
+            actions = actions.content(self.library_menu(true, false, cx));
+        } else {
+            actions = actions
+                .content(
+                    self.library_button(
+                        "add-folder",
+                        "部署目录",
+                        Command::CustomFolder,
+                        bar.secondary,
+                        cx,
+                    )
+                    .icon(IconName::FolderOpen)
+                    .disabled(self.c.busy),
+                )
+                .content(
+                    self.library_button("refresh", "刷新", Command::Refresh, bar.secondary, cx)
+                        .icon(Icon::default().path("app/refresh.svg"))
+                        .disabled(self.c.busy),
+                )
+                .when(selected, |actions| {
+                    actions.content(self.library_menu(false, bar.secondary, cx))
+                })
+                .content(
+                    self.library_button(
+                        "remove-checked",
+                        "移除游戏",
+                        Command::Confirm("remove_checked".into()),
+                        bar.secondary,
+                        cx,
+                    )
+                    .icon(Icon::default().path("app/trash.svg"))
+                    .disabled(self.c.busy || !selected),
+                );
+        }
+        actions
+    }
+    fn floating_library_search(&self, cx: &Context<Self>) -> Div {
+        let close_label = self.t("收起搜索");
+        // Keep the content-sized surface above the list. Only the field and
+        // close button intercept clicks, leaving the rest of the list usable.
+        div()
+            .absolute()
+            .left_4()
+            .right_4()
+            .bottom_4()
+            .h_flex()
+            .justify_center()
+            .child(
+                div()
+                    .id("library-search-surface")
+                    .occlude()
+                    .h_flex()
+                    .w_full()
+                    .max_w(rems(24.))
+                    .min_w_0()
+                    .gap_2()
+                    .pl_3()
+                    .pr_1()
+                    .py_1()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().popover)
+                    .text_color(cx.theme().popover_foreground)
+                    .shadow_md()
+                    .on_action(cx.listener(
+                        |this, _: &gpui_component::input::Escape, window, cx| {
+                            this.set_library_search(false, window, cx);
+                        },
+                    ))
+                    .on_mouse_down_out({
+                        let search = self.search.clone();
+                        move |_, window, cx| {
+                            let focus = search.focus_handle(cx);
+                            window.defer(cx, move |window, cx| {
+                                if focus.is_focused(window) {
+                                    window.blur(cx);
+                                }
+                            });
+                        }
+                    })
+                    .child(
+                        Icon::new(IconName::Search)
+                            .small()
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            Input::new(&self.search)
+                                .aria_label(self.t("搜索游戏"))
+                                .appearance(false)
+                                .bordered(false)
+                                .focus_ring(false)
+                                .cleanable(false)
+                                .w_full(),
+                        ),
+                    )
+                    .child(
+                        Button::new("close-library-search")
+                            .small()
+                            .ghost()
+                            .focus_ring(crate::ui_focus::visible(cx))
+                            .accessibility_label(close_label.clone())
+                            .tooltip(close_label)
+                            .icon(IconName::Close)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.set_library_search(false, window, cx);
+                            })),
+                    ),
+            )
+    }
+    fn library(&self, pane_rems: f32, window: &Window, cx: &Context<Self>) -> AnyElement {
         let mut card = div()
+            .relative()
             .v_flex()
             .flex_1()
             .min_h_0()
@@ -1617,131 +1915,7 @@ impl Manager {
             .gap_3()
             .p_4()
             .bg(cx.theme().background)
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_lg()
-                    .child(self.t("游戏库")),
-            )
-            .child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .child(self.scan_button(cx))
-                    .child(self.add_game_button(cx))
-                    .child(
-                        self.button("add-folder", "部署目录", Command::CustomFolder, cx)
-                            .icon(IconName::FolderOpen)
-                            .disabled(self.c.busy),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .gap_2()
-                            .flex_shrink_0()
-                            .child(
-                                self.button("refresh", "刷新", Command::Refresh, cx)
-                                    .icon(Icon::default().path("app/refresh.svg").size(px(14.)))
-                                    .min_w(rems(5.))
-                                    .disabled(self.c.busy),
-                            )
-                            .when(!self.c.selected.is_empty(), |d| {
-                                let view = cx.entity().downgrade();
-                                let install = self.t("安装勾选游戏");
-                                let uninstall = self.t("卸载勾选游戏补丁");
-                                d.child(
-                                    Button::new("batch-patches")
-                                        .label(self.t("批量操作"))
-                                        .icon(IconName::ChevronDown)
-                                        .small()
-                                        .disabled(self.c.busy)
-                                        .dropdown_menu(move |menu, _, _| {
-                                            let owner = view.clone();
-                                            menu.item(PopupMenuItem::new(install.clone()).on_click(
-                                                move |_, window, cx| {
-                                                    let _ = owner.update(cx, |this, cx| {
-                                                        this.act(
-                                                            Command::CheckedPatch(false),
-                                                            window,
-                                                            cx,
-                                                        )
-                                                    });
-                                                },
-                                            ))
-                                            .item(
-                                                PopupMenuItem::new(uninstall.clone()).on_click({
-                                                    let owner = view.clone();
-                                                    move |_, window, cx| {
-                                                        let _ = owner.update(cx, |this, cx| {
-                                                            this.act(
-                                                                Command::CheckedPatch(true),
-                                                                window,
-                                                                cx,
-                                                            )
-                                                        });
-                                                    }
-                                                }),
-                                            )
-                                        }),
-                                )
-                            })
-                            .child(
-                                self.button(
-                                    "remove-checked",
-                                    "移除游戏",
-                                    Command::Confirm("remove_checked".into()),
-                                    cx,
-                                )
-                                .icon(Icon::default().path("app/trash.svg"))
-                                .disabled(self.c.busy || self.c.selected.is_empty()),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .h_flex()
-                    .gap_3()
-                    .child(
-                        Checkbox::new("all")
-                            .focus_ring(crate::ui_focus::visible(cx))
-                            .label(self.t("全选"))
-                            .indeterminate(
-                                !self.c.selected.is_empty()
-                                    && self.c.selected.len() < self.c.games.len(),
-                            )
-                            .checked(
-                                !self.c.games.is_empty()
-                                    && self.c.selected.len() == self.c.games.len(),
-                            )
-                            .on_click(cx.listener(|this, v, window, cx| {
-                                this.act(Command::All(*v), window, cx)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("library-search-surface")
-                            .flex_1()
-                            .min_w_0()
-                            .on_mouse_down_out({
-                                let search = self.search.clone();
-                                move |_, window, cx| {
-                                    let focus = search.focus_handle(cx);
-                                    window.defer(cx, move |window, cx| {
-                                        if focus.is_focused(window) {
-                                            window.blur(cx);
-                                        }
-                                    });
-                                }
-                            })
-                            .child(
-                                Input::new(&self.search)
-                                    .focus_ring(crate::ui_focus::visible(cx))
-                                    .cleanable(true)
-                                    .w_full(),
-                            ),
-                    ),
-            );
+            .child(self.library_toolbar(pane_rems, window, cx));
         if self.c.scan_progress.is_some() {
             card = card.child(self.scan_banner(cx));
         }
@@ -1754,8 +1928,19 @@ impl Manager {
                     .justify_center()
                     .gap_3()
                     .text_color(cx.theme().muted_foreground)
-                    .child(Self::icon(IconName::LayoutDashboard).size(px(40.)))
-                    .child(self.t("添加游戏本体 EXE，或扫描游戏目录")),
+                    .child(
+                        Icon::new(if self.c.search.is_empty() {
+                            GAME_ICON
+                        } else {
+                            IconName::Search.into()
+                        })
+                        .size(px(40.)),
+                    )
+                    .child(self.t(if self.c.search.is_empty() {
+                        "添加游戏本体 EXE，或扫描游戏目录"
+                    } else {
+                        "没有匹配的游戏"
+                    })),
             );
         } else {
             card = card.child(
@@ -1766,8 +1951,13 @@ impl Manager {
                     }),
                 )
                 .flex_1()
+                // Extra scroll range lets the last row clear the floating field.
+                .when(self.search_open, |list| list.pb(rems(3.25)))
                 .min_h_0(),
             );
+        }
+        if self.search_open {
+            card = card.child(self.floating_library_search(cx));
         }
         card.into_any_element()
     }
@@ -1933,7 +2123,7 @@ impl Manager {
                     .into_any_element()
             })
             .unwrap_or_else(|| {
-                Self::icon(IconName::LayoutDashboard)
+                Icon::new(GAME_ICON)
                     .size_10()
                     .text_color(cx.theme().muted_foreground)
                     .into_any_element()
@@ -2231,6 +2421,33 @@ impl Manager {
                     }),
                 ));
             }
+            let silver_xess = self.c.focus.as_ref().is_some_and(|exe| {
+                let installed = self
+                    .c
+                    .deployments
+                    .get(exe)
+                    .and_then(|d| d.parameter_versions.get(&context.scheme))
+                    .filter(|versions| !versions.is_empty());
+                let matches = |version: Option<&str>| {
+                    rtx_fg_manager::silver_palace::eligible(
+                        std::path::Path::new(exe),
+                        &context.scheme,
+                        version,
+                    )
+                };
+                installed.map_or_else(
+                    || {
+                        matches(
+                            self.c
+                                .catalog
+                                .selected(&context.scheme)
+                                .upstream_version
+                                .as_deref(),
+                        )
+                    },
+                    |versions| versions.iter().any(|v| matches(Some(v))),
+                )
+            });
             fields = fields.child(
                 div()
                     .text_xs()
@@ -2345,6 +2562,19 @@ impl Manager {
                                         .child(self.t(help)),
                                 )
                             })
+                        },
+                    )
+                    .when(
+                        silver_xess
+                            && param.key == "fg_engine"
+                            && rtx_fg_manager::silver_palace::uses_xess(&options),
+                        |d| {
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().primary)
+                                    .child(self.t(rtx_fg_manager::silver_palace::NOTICE)),
+                            )
                         },
                     )
                     .when(context.profile == rtx_fg_manager::rtxmfg::PROFILE, |d| {
@@ -3413,7 +3643,7 @@ impl Manager {
                     .into_any_element()
             })
             .unwrap_or_else(|| {
-                Self::icon(IconName::LayoutDashboard)
+                Icon::new(GAME_ICON)
                     .size_8()
                     .text_color(cx.theme().muted_foreground)
                     .into_any_element()
@@ -3682,23 +3912,30 @@ impl Manager {
     }
     fn home(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let layout = self.layout(window);
+        let available = f32::from(window.viewport_size().width) - layout.nav;
+        let rem = f32::from(window.rem_size());
         if layout.compact {
-            return self.library(cx);
+            return self.library(available / rem, window, cx);
         }
         let scale = self.scale();
         let width = self.c.state["inspector_width"]
             .as_f64()
             .filter(|v| v.is_finite())
             .unwrap_or(384. * scale as f64) as f32;
-        let available = f32::from(window.viewport_size().width) - layout.nav;
         let width = width.clamp(320. * scale, (available - 320. * scale).max(320. * scale));
+        let library_width = match self.split_state.read(cx).sizes().as_slice() {
+            [left, right] if *left > px(0.) && *right > px(0.) => {
+                available * f32::from(*left) / f32::from(*left + *right)
+            }
+            _ => available - width,
+        };
         h_resizable("library-inspector-split")
             .with_state(&self.split_state)
             .child(
                 resizable_panel()
                     .size(px(available - width))
                     .size_range(px(320. * scale)..Pixels::MAX)
-                    .child(self.library(cx)),
+                    .child(self.library(library_width / rem, window, cx)),
             )
             .child(
                 resizable_panel()
@@ -4487,7 +4724,7 @@ impl Manager {
                             .into_any_element()
                     })
                     .unwrap_or_else(|| {
-                        Self::icon(IconName::LayoutDashboard)
+                        Icon::new(GAME_ICON)
                             .size_8()
                             .text_color(cx.theme().muted_foreground)
                             .into_any_element()
@@ -4532,7 +4769,7 @@ impl Manager {
             dialog
                 .title(crate::ui_focus::dialog_title(title.clone(), cx))
                 .close_button(false)
-                .icon(Self::icon(status_icon.clone()).size(px(28.)))
+                .icon(Icon::new(status_icon.clone()).size(px(28.)))
                 .width(width)
                 .button_props(props.clone())
                 .footer(
@@ -4768,7 +5005,7 @@ impl Render for Manager {
         // height). A rem-sized sibling drifts above/below its fixed DPI-aware
         // window controls when the user changes the content font size.
         let topbar =
-            TitleBar::new().pl(px(8.)).child(
+            content_title_bar(cx).pl(px(8.)).child(
                 div()
                     .h_flex()
                     .gap(px(4.))
@@ -5109,6 +5346,49 @@ fn preferred_font_size(state: &Value) -> f32 {
         .round()
         .clamp(12., 18.) as f32
 }
+/// All dimensions in rem so the library follows both the pane splitter and font size.
+struct LibraryBar {
+    primary: bool,
+    secondary: bool,
+    overflow: bool,
+}
+impl LibraryBar {
+    fn fit(pane: f32, selected: bool, measure: impl Fn(&str) -> f32) -> Self {
+        // The two leading icons, divider, split buttons and actions have a
+        // fixed footprint. Opening the floating search never resizes them.
+        let icons = 17. + if selected { 1.875 } else { 0. };
+        let available = pane - 2.;
+        let overflow = available < icons;
+        let label = |name: &str| measure(name) + 0.875;
+        let with_primary = icons + label("扫描") + label("添加游戏");
+        let primary = available >= with_primary;
+        let secondary = primary
+            && available
+                >= with_primary
+                    + label("部署目录")
+                    + label("刷新")
+                    + label("移除游戏")
+                    + if selected { label("批量操作") } else { 0. };
+        Self {
+            primary,
+            secondary,
+            overflow,
+        }
+    }
+}
+
+// Preserve the v3 preference, including an explicit choice to expand.
+fn migrate_sidebar_default(state: &mut Value) -> bool {
+    if state["sidebar_compact_default_v3"] == true {
+        return false;
+    }
+    if !state["sidebar_collapsed"].is_boolean() {
+        state["sidebar_collapsed"] = json!(true);
+    }
+    state["sidebar_compact_default_v3"] = json!(true);
+    true
+}
+
 struct LayoutMetrics {
     nav: f32,
     collapsed: bool,
@@ -5145,6 +5425,49 @@ mod layout_tests {
     use super::{GameFilter, deployment_label, fitted_bounds, game_display_name};
     use gpui::component::tag::TagVariant;
     use gpui::{Bounds, point, px, size};
+    #[test]
+    fn sidebar_starts_collapsed_and_remembers_an_explicit_choice() {
+        let mut fresh = serde_json::json!({});
+        assert!(super::migrate_sidebar_default(&mut fresh));
+        assert_eq!(fresh["sidebar_collapsed"], true);
+        fresh["sidebar_collapsed"] = serde_json::json!(false);
+        assert!(!super::migrate_sidebar_default(&mut fresh));
+        assert_eq!(fresh["sidebar_collapsed"], false);
+        let mut old = serde_json::json!({"sidebar_collapsed": false});
+        assert!(super::migrate_sidebar_default(&mut old));
+        assert_eq!(old["sidebar_collapsed"], false);
+        assert!(!super::LayoutMetrics::new(1200., 1., false).collapsed);
+        assert!(super::LayoutMetrics::new(700., 1., false).collapsed);
+        old["sidebar_collapsed"] = serde_json::json!(true);
+        assert!(!super::migrate_sidebar_default(&mut old));
+        assert_eq!(old["sidebar_collapsed"], true);
+        assert!(super::LayoutMetrics::new(1200., 1., true).collapsed);
+    }
+    #[test]
+    fn toolbar_keeps_the_leading_icons_and_fits_localized_action_labels() {
+        for label_rem in [0.875, 1.25, 2.5] {
+            let fit = |pane, checked| {
+                super::LibraryBar::fit(pane, checked, |text| {
+                    assert!(!matches!(text, "搜索游戏" | "全选" | "收起搜索"));
+                    text.chars().count() as f32 * label_rem
+                })
+            };
+            for selected in [false, true] {
+                let narrow = fit(18., selected);
+                assert!(narrow.overflow && !narrow.primary && !narrow.secondary);
+                let regular = fit(22., selected);
+                assert!(!regular.overflow && !regular.primary && !regular.secondary);
+                let wide = fit(100., selected);
+                assert!(wide.primary && wide.secondary && !wide.overflow);
+            }
+            if label_rem == 0.875 {
+                assert!(fit(48., true).secondary);
+                assert!(fit(41., false).secondary);
+            } else {
+                assert!(!fit(48., true).secondary);
+            }
+        }
+    }
     #[test]
     fn runtime_commands_keep_the_displayed_game_after_library_selection_changes() {
         let dir = tempfile::tempdir().unwrap();
@@ -5346,6 +5669,12 @@ mod layout_tests {
         let mut filter = GameFilter::default();
         filter.refresh(&c);
         assert_eq!(filter.indices, [0]);
+        filter.set_checked(&mut c, true);
+        assert_eq!(filter.checked_count(&c), 1);
+        assert_eq!(c.selected.len(), 1);
+        assert!(c.selected.contains(&rows[0].exe));
+        filter.set_checked(&mut c, false);
+        assert!(c.selected.is_empty());
         let revision = c.library_revision;
         c.merge_scan(vec![rows[0].clone()]);
         assert_eq!(c.games.len(), 2);

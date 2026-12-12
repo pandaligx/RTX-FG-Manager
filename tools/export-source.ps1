@@ -148,6 +148,7 @@ if (-not $ExcludeCloudMetadata) {
     Add-Tree 'cloud/bundles' @('.json')
     Add-File 'cloud/help.json' $false
     Add-File 'cloud/game-names.json' $false
+    Add-File 'cloud/game-names-v3.json' $false
     Add-Tree 'cloud/names' @('.json')
 }
 foreach ($name in @('.github/workflows/mirror-gitee.yml', '.github/workflows/payloads.yml', '.github/workflows/cloud-probe.yml')) { Add-File $name $false }

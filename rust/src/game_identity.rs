@@ -65,7 +65,7 @@ fn fields(text: &str) -> BTreeMap<String, String> {
         .map(|m| (m[1].to_ascii_lowercase(), m[2].to_string()))
         .collect()
 }
-fn steam_root(exe: &Path) -> Option<&Path> {
+pub(crate) fn steam_root(exe: &Path) -> Option<&Path> {
     exe.ancestors().find(|p| {
         p.parent().is_some_and(|p| {
             p.file_name()
@@ -222,6 +222,100 @@ pub fn identify(
     let shortcuts = windows::shortcuts(games, cancel);
     identify_records(games, catalog, &records, &shortcuts, cancel)
 }
+
+/// Some uninstall records use the game's launcher as DisplayIcon. It isn't
+/// a rendering target. Only reuse the Chinese label, never its path or IDs.
+pub(crate) fn launcher_label_matches(
+    record: &Install,
+    exe: &Path,
+    root: &Path,
+    program: &str,
+) -> bool {
+    if record.source != "Windows"
+        || !record.keys.is_empty()
+        || !game_names::is_chinese(&record.title)
+        || [
+            "启动器",
+            "启动平台",
+            "游戏中心",
+            "游戏平台",
+            "卸载",
+            "修复工具",
+            "安装程序",
+        ]
+        .iter()
+        .any(|word| record.title.contains(word))
+        || !core::within(exe, root)
+        || !core::within(root, &record.root)
+    {
+        return false;
+    }
+    let Some(dir) = record.root.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let folder = game_names::program_key(dir);
+    // A localized install folder can corroborate a Chinese launcher record
+    // even when the rendering executable has an internal code or a generic name.
+    let localized_folder = folder == game_names::program_key(&record.title)
+        && folder.chars().count() >= 2
+        && !matches!(
+            folder.as_str(),
+            "游戏" | "我的游戏" | "网易游戏" | "腾讯游戏"
+        );
+    let same_project = !game_names::generic_program(program)
+        && program.chars().count() >= 3
+        && !game_names::generic_program(&folder)
+        && game_names::program_base(&folder) == game_names::program_base(program);
+    if !same_project && !localized_folder {
+        return false;
+    }
+    if let Some(icon) = record.executable.as_deref() {
+        let stem = icon
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        if !core::within(icon, &record.root)
+            || !(stem.ends_with("launcher")
+                || stem.ends_with("launcher64")
+                || matches!(stem.as_str(), "uninstall" | "uninst" | "unins000")
+                || game_names::program_key(&stem) == folder
+                || game_names::program_key(&stem) == game_names::program_base(program))
+        {
+            return false;
+        }
+    }
+    // Stop at the first unrelated path component, even for a same-named EXE
+    // nested in a collection, a test build or a sequel.
+    let base = core::key(&record.root);
+    for dir in exe.ancestors().skip(1).take(7) {
+        if core::key(dir) == base {
+            return true;
+        }
+        let part = game_names::program_key(&dir.file_name().unwrap_or_default().to_string_lossy());
+        if part != folder
+            && part != program
+            && part != game_names::program_base(program)
+            && !matches!(
+                part.as_str(),
+                "bin"
+                    | "bin64"
+                    | "binaries"
+                    | "win64"
+                    | "wingdk"
+                    | "x64"
+                    | "x64dx12"
+                    | "game"
+                    | "client"
+                    | "program"
+            )
+        {
+            return false;
+        }
+    }
+    false
+}
+
 fn identify_records(
     games: &[Game],
     catalog: &game_names::Catalog,
@@ -313,13 +407,24 @@ fn identify_records(
         }
         let mut products = windows::products(exe);
         products.extend(installs::unity_products(exe));
-        if !game_names::is_chinese(&identity.title) {
+        let mut has_local_titles = game_names::is_chinese(&identity.title);
+        if !has_local_titles {
             // Existing Chinese names must agree at the same evidence level.
-            let registry_titles: Vec<_> = candidates
+            let mut registry_titles: Vec<_> = candidates
                 .iter()
                 .filter(|i| game_names::is_chinese(&i.title))
                 .map(|i| i.title.clone())
                 .collect();
+            if registry_titles.is_empty() && identity.keys.is_empty() && steam_root(exe).is_none() {
+                let program =
+                    game_names::program_key(&exe.file_name().unwrap_or_default().to_string_lossy());
+                registry_titles.extend(
+                    records
+                        .iter()
+                        .filter(|i| launcher_label_matches(i, exe, root, &program))
+                        .map(|i| i.title.clone()),
+                );
+            }
             let shortcut_titles = shortcuts.get(&core::key(exe)).cloned().unwrap_or_default();
             let product_titles: Vec<_> = products
                 .iter()
@@ -335,6 +440,7 @@ fn identify_records(
                 if names.is_empty() {
                     continue;
                 }
+                has_local_titles = true;
                 if names.len() == 1 {
                     identity.localized_title = (*names.first().unwrap()).clone();
                     if identity.source.is_empty() {
@@ -373,8 +479,23 @@ fn identify_records(
             if identity.source.is_empty() {
                 identity.source = "Catalog rule".into();
             }
+        } else if !has_local_titles
+            && identity.keys.is_empty()
+            && steam_root(exe).is_none()
+            && let Some(label) = catalog.product_label(exe, root, &identity.title, &products)
+        {
+            identity.localized_title = label.to_owned();
         }
-        rows.push((game.exe.clone(), game.root.clone(), identity.value()));
+        let mut value = identity.value();
+        if has_local_titles
+            && !game_names::is_chinese(&identity.title)
+            && identity.localized_title.is_empty()
+        {
+            // Contradictory local labels are stronger evidence than a guessed
+            // executable name. Retry normally on the next local refresh.
+            value["name_ambiguous"] = json!(true);
+        }
+        rows.push((game.exe.clone(), game.root.clone(), value));
     }
     rows
 }
@@ -428,6 +549,119 @@ mod tests {
                 "steam:1203220"
             );
         }
+    }
+    #[test]
+    fn launcher_registry_supplies_only_a_localized_name_in_its_own_installation() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("New Adventure");
+        let game_root = home.join("NewAdventureClient");
+        let folder = game_root.join("Binaries/Win64");
+        fs::create_dir_all(&folder).unwrap();
+        let mut game = Game {
+            root: game_root.display().to_string(),
+            exe: folder
+                .join("NewAdventureClient-Win64-Shipping.exe")
+                .display()
+                .to_string(),
+            ..Default::default()
+        };
+        let mut record = Install::new(home.clone(), "Windows", "新的冒险");
+        record.executable = Some(home.join("Launcher.exe"));
+        let catalog = game_names::bundled();
+        let identify = |game: &Game, records: &[Install]| {
+            identify_records(
+                std::slice::from_ref(game),
+                &catalog,
+                records,
+                &BTreeMap::new(),
+                &AtomicBool::new(false),
+            )[0]
+            .2
+            .clone()
+        };
+        let names = identify(&game, std::slice::from_ref(&record));
+        assert_eq!(names["localized_title"], "新的冒险");
+        assert_eq!(names["title"], "");
+        assert_eq!(names["keys"], json!([]));
+        assert!(!record.matches(&game));
+        let mut conflicting = record.clone();
+        conflicting.title = "另一款冒险".into();
+        let ambiguous = identify(&game, &[record.clone(), conflicting]);
+        assert_eq!(ambiguous["localized_title"], "");
+        assert_eq!(ambiguous["name_ambiguous"], true);
+        for path in [
+            "Other.exe",
+            "NewAdventureClient2-Win64-Shipping.exe",
+            "Client-Win64-Shipping.exe",
+        ] {
+            game.exe = folder.join(path).display().to_string();
+            assert_eq!(
+                identify(&game, std::slice::from_ref(&record))["localized_title"],
+                ""
+            );
+        }
+        game.exe = folder
+            .join("NewAdventureClient-Win64-Shipping.exe")
+            .display()
+            .to_string();
+        record.executable = Some(dir.path().join("Launcher.exe"));
+        assert_eq!(identify(&game, &[record])["localized_title"], "");
+    }
+    #[test]
+    fn short_installation_codes_require_their_matching_project_and_localized_record() {
+        let root = Path::new("D:/NewLibrary/ABC");
+        let binary_root = root.join("ABCClient");
+        let exe = binary_root.join("Binaries/Win64/ABCClient-Win64-Shipping.exe");
+        let mut record = Install::new(root.into(), "Windows", "全新冒险");
+        record.executable = Some(root.join("unins000.exe"));
+        assert!(launcher_label_matches(
+            &record,
+            &exe,
+            &binary_root,
+            "abcclient"
+        ));
+        assert!(!launcher_label_matches(
+            &record,
+            &exe,
+            &binary_root,
+            "abdclient"
+        ));
+        assert!(!launcher_label_matches(
+            &record,
+            &exe,
+            &binary_root,
+            "gameclient"
+        ));
+        record.executable = Some(root.join("OtherTitle.exe"));
+        assert!(!launcher_label_matches(
+            &record,
+            &exe,
+            &binary_root,
+            "abcclient"
+        ));
+    }
+    #[test]
+    fn localized_launcher_folder_can_identify_a_generic_ue_client_but_not_another_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("全新旅程");
+        let folder = home.join("Client/Binaries/Win64");
+        let exe = folder.join("Client-Win64-Shipping.exe");
+        let mut record = Install::new(home.clone(), "Windows", "全新旅程");
+        record.executable = Some(home.join("Launcher.exe"));
+        assert!(launcher_label_matches(&record, &exe, &folder, "client"));
+        for nested in ["OtherGame", "Game2", "Server"] {
+            let other = home.join(nested).join("Client/Binaries/Win64");
+            assert!(!launcher_label_matches(
+                &record,
+                &other.join("Client.exe"),
+                &other,
+                "client"
+            ));
+        }
+        record.title = "不同游戏".into();
+        assert!(!launcher_label_matches(&record, &exe, &folder, "client"));
+        record.title = "全新旅程启动器".into();
+        assert!(!launcher_label_matches(&record, &exe, &folder, "client"));
     }
     #[test]
     fn screenshot_standalone_games_and_manual_override() {

@@ -573,7 +573,9 @@ pub fn upgrade_locked(
                 "提交前升级文件已变化：{name}"
             );
         }
-        core::atomic_json(&marker, &j.new)?;
+        crate::silver_palace::sync_locked(target, &j.new, Some(&files[config]), || {
+            core::atomic_json(&marker, &j.new)
+        })?;
         checkpoint("committed")?;
         finish(target, &j, &core::hash(&raw))?;
         Ok(())

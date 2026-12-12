@@ -1025,18 +1025,18 @@ pub fn apply_parameters_at(
         )?;
         return crate::rtxmfg_settings::apply_locked(&target, Some((&before, &after)), values);
     }
-    if before == after {
-        #[cfg(windows)]
-        crate::miles_profile::after_preset_locked(&target)?;
-        return Ok(());
-    }
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    temp.write_all(&after)?;
-    temp.as_file().sync_all()?;
-    no_links(&ini)?;
-    ensure!(read_config(&ini)? == before, "INI 已变化，请刷新后重试");
-    assert_target_stopped(&target)?;
-    temp.persist(&ini)?;
+    crate::silver_palace::sync_locked(&target, &record, Some(&after), || {
+        if before != after {
+            let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+            temp.write_all(&after)?;
+            temp.as_file().sync_all()?;
+            no_links(&ini)?;
+            ensure!(read_config(&ini)? == before, "INI 已变化，请刷新后重试");
+            assert_target_stopped(&target)?;
+            temp.persist(&ini)?;
+        }
+        Ok(())
+    })?;
     #[cfg(windows)]
     crate::miles_profile::after_preset_locked(&target)?;
     Ok(())
@@ -1719,7 +1719,10 @@ fn deploy_prepared_files(
                         patch_written: false,
                     });
                 }
-                if current != updated {
+                crate::silver_palace::sync_locked(&target, &r, Some(&updated), || {
+                    if current == updated {
+                        return Ok(());
+                    }
                     let stage = no_links(
                         &root.join(format!("{}.config-stage", config.replace('/', "__"))),
                     )?;
@@ -1731,6 +1734,9 @@ fn deploy_prepared_files(
                         let _ = fs::remove_file(&stage);
                         return Err(error.context("配置更新失败，原文件未改变"));
                     }
+                    Ok(())
+                })?;
+                if current != updated {
                     return Ok(DeploymentOutcome {
                         message: "配置已更新；完全退出并重新启动游戏后生效".into(),
                         patch_written: false,
@@ -1806,7 +1812,6 @@ fn deploy_prepared_files(
     if let Some(hash) = legacy_anr_loader {
         crate::anr::remove_legacy_loader(dir, &hash)?;
     }
-    fs::create_dir_all(&root)?;
     let r = Record {
         schema: 3,
         backend: backend.into(),
@@ -1824,9 +1829,11 @@ fn deploy_prepared_files(
         cleanup_pending_reasons: Vec::new(),
     };
     r.validate()?;
+    crate::silver_palace::check_install(&target, &r, &data[config])?;
+    fs::create_dir_all(&root)?;
     write_new(&root.join(MARKER), &serde_json::to_vec(&r)?)?;
     let mut published = Vec::new();
-    let outcome = (|| -> Result<()> {
+    let outcome = crate::silver_palace::sync_locked(&target, &r, Some(&data[config]), || {
         if mfg_plugin {
             if bootstrap_host {
                 crate::mfg_nightly::install_locked(
@@ -1869,7 +1876,7 @@ fn deploy_prepared_files(
             )?;
         }
         Ok(())
-    })();
+    });
     if let Err(e) = outcome {
         for n in published.iter().rev() {
             let q = no_links(&dir.join(n))?;

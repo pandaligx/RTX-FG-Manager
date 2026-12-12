@@ -823,6 +823,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     let existing = core::record(dir)?;
     if let Some(record) = &existing {
         target.validate_record(record)?;
+        crate::silver_palace::sync_locked(&target, record, None, || Ok(()))?;
     }
     let created = existing.is_none();
     let mut record = match if existing.is_some() {

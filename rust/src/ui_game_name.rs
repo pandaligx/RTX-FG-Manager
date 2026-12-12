@@ -11,7 +11,7 @@ pub(super) struct NameEditor {
     name: Entity<InputState>,
     query: Entity<InputState>,
     catalog: Arc<game_names::Catalog>,
-    candidates: Vec<game_names::Entry>,
+    candidates: Vec<game_names::DisplayTitle>,
     error: Option<String>,
     tr: i18n::Translator,
     _subscriptions: Vec<Subscription>,
@@ -46,7 +46,9 @@ impl NameEditor {
         });
         let query_sub = cx.subscribe(&query, |this, _, event, cx| {
             if matches!(event, InputEvent::Change) {
-                this.candidates = this.catalog.search(&this.query.read(cx).value());
+                this.candidates = this
+                    .catalog
+                    .display_candidates(&this.query.read(cx).value());
                 cx.notify();
             }
         });
@@ -58,7 +60,7 @@ impl NameEditor {
             name,
             query,
             catalog: c.game_names.clone(),
-            candidates: c.game_names.search(&original),
+            candidates: c.game_names.display_candidates(&original),
             error: None,
             tr: i18n::Translator::new(&c.tr.language),
             _subscriptions: vec![name_sub, query_sub],
@@ -146,15 +148,15 @@ impl Render for NameEditor {
             );
         }
         for entry in &self.candidates {
-            let name = entry.chinese().to_owned();
+            let name = entry.zh.clone();
             body = body.child(
-                Button::new(SharedString::from(format!("name-candidate-{}", entry.id())))
+                Button::new(SharedString::from(format!("name-candidate-{}", entry.id)))
                     .focus_ring(ring)
                     .ghost()
                     .w_full()
                     .justify_start()
-                    .label(format!("{} · {}", entry.chinese(), entry.original()))
-                    .tooltip(format!("Wikidata · {}", entry.id()))
+                    .label(format!("{} · {}", entry.zh, entry.en))
+                    .tooltip(format!("Wikidata · {}", entry.id))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.name
                             .update(cx, |s, cx| s.set_value(name.clone(), window, cx));

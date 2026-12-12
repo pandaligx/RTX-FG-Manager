@@ -120,12 +120,13 @@ pub(crate) fn registry(cancel: &AtomicBool) -> Vec<Install> {
                                     | "网易游戏"
                             )
                         });
-                    if let Some(root) = root.or_else(|| {
+                    let location = root.or_else(|| {
                         target
                             .as_deref()
                             .and_then(Path::parent)
                             .map(Path::to_path_buf)
-                    }) {
+                    });
+                    if let Some(root) = location {
                         let mut i = Install::new(root, "Windows", &title).with_priority(2);
                         if let Some(id) = name.strip_prefix("Steam App ") {
                             i.add_key(format!("steam:{id}"));
@@ -149,6 +150,17 @@ pub(crate) fn registry(cancel: &AtomicBool) -> Vec<Install> {
                             i.executable = target;
                         }
                         out.push(i);
+                    } else if game_names::is_chinese(&title)
+                        && let Some(uninstaller) = local_uninstaller(&string(&k, "UninstallString"))
+                        && let Some(home) = uninstaller.parent()
+                    {
+                        // This directory is only a display hint. Mark it with
+                        // a non-game target so Install::matches never treats
+                        // the uninstaller as a game or a store registration.
+                        let mut hint =
+                            Install::new(home.into(), "Windows", &title).with_priority(2);
+                        hint.executable = Some(uninstaller);
+                        out.push(hint);
                     }
                 }
             }
@@ -218,6 +230,27 @@ pub(crate) fn registry(cancel: &AtomicBool) -> Vec<Install> {
         }
     }
     out
+}
+/// Read the path of a local product uninstaller, never run the command
+/// or use arbitrary installer arguments as file names.
+fn local_uninstaller(value: &str) -> Option<PathBuf> {
+    let value = value.trim();
+    let executable = if let Some(quoted) = value.strip_prefix('"') {
+        quoted.split_once('"')?.0
+    } else {
+        value.split_whitespace().next()?
+    };
+    let executable = path(executable)?;
+    let name = executable.file_name()?.to_str()?.to_ascii_lowercase();
+    if !matches!(
+        name.as_str(),
+        "uninstall.exe" | "uninst.exe" | "unins000.exe"
+    ) || !executable.is_file()
+    {
+        return None;
+    }
+    executable.parent()?.file_name()?;
+    Some(executable)
 }
 fn icon_path(value: &str) -> Option<PathBuf> {
     let value = value.trim();
@@ -322,6 +355,11 @@ impl Drop for ComApartment {
 }
 pub(crate) fn shortcuts(games: &[Game], cancel: &AtomicBool) -> BTreeMap<String, Vec<String>> {
     let mut out = BTreeMap::<String, Vec<String>>::new();
+    let targets: std::collections::BTreeSet<_> = games
+        .iter()
+        .map(|game| core::key(Path::new(&game.exe)))
+        .collect();
+    let mut launchers = BTreeMap::<String, Vec<Install>>::new();
     // SAFETY: initialized and released on the same background worker. No COM
     // object escapes this function and no link is resolved, launched or saved.
     let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
@@ -379,12 +417,53 @@ pub(crate) fn shortcuts(games: &[Game], cancel: &AtomicBool) -> BTreeMap<String,
             }
             if let Some(target) = shortcut_target(&p) {
                 let key = core::key(&target);
-                if games.iter().any(|g| core::key(Path::new(&g.exe)) == key) {
+                if targets.contains(&key) {
                     let names = out.entry(key).or_default();
                     if !names.contains(&title) {
                         names.push(title);
                     }
+                } else if let Some(parent) = target.parent()
+                    && target
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+                    && target.is_file()
+                {
+                    let home = core::key(parent);
+                    let mut hint = Install::new(parent.into(), "Windows", &title);
+                    hint.executable = Some(target);
+                    launchers.entry(home).or_default().push(hint);
                 }
+            }
+        }
+    }
+    // A launcher shortcut can supply a display name only when it belongs
+    // to this specific project. Never replace an exact executable shortcut.
+    for game in games {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let exe = Path::new(&game.exe);
+        let key = core::key(exe);
+        if out.contains_key(&key) || crate::game_identity::steam_root(exe).is_some() {
+            continue;
+        }
+        let root = Path::new(&game.root);
+        let program =
+            game_names::program_key(&exe.file_name().unwrap_or_default().to_string_lossy());
+        for home in root.ancestors().take(6) {
+            let Some(hints) = launchers.get(&core::key(home)) else {
+                continue;
+            };
+            let names: Vec<_> = hints
+                .iter()
+                .filter(|record| {
+                    crate::game_identity::launcher_label_matches(record, exe, root, &program)
+                })
+                .map(|record| record.title.clone())
+                .collect();
+            if !names.is_empty() {
+                out.insert(key, names);
+                break;
             }
         }
     }
@@ -414,6 +493,32 @@ fn shortcut_target(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod netease_tests {
     use super::netease_game_registration;
+
+    #[test]
+    fn uninstaller_location_is_only_a_read_only_hint_for_a_local_program() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("Test Game");
+        std::fs::create_dir(&folder).unwrap();
+        let uninstall = folder.join("unins000.exe");
+        std::fs::write(&uninstall, b"test fixture").unwrap();
+        assert_eq!(
+            super::local_uninstaller(&format!("\"{}\" /S", uninstall.display())),
+            Some(uninstall.clone())
+        );
+        assert!(super::local_uninstaller("msiexec.exe /X {id}").is_none());
+        assert!(super::local_uninstaller("unins000.exe").is_none());
+        assert!(
+            super::local_uninstaller(&format!(
+                "\"{}\" /q",
+                folder.join("different.exe").display()
+            ))
+            .is_none()
+        );
+        assert!(
+            super::local_uninstaller(&format!("other.exe \"{}\"", uninstall.display())).is_none()
+        );
+        assert!(uninstall.exists());
+    }
 
     #[test]
     fn official_game_needs_both_game_and_publisher_evidence() {

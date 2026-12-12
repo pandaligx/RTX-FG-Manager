@@ -199,6 +199,7 @@ pub fn execute_with_options(
                 normalized == settings.values,
                 "此游戏不支持分享中的部分参数，请手动调整后应用"
             );
+            crate::silver_palace::check_shared(target, &recipe.scheme, &version, &normalized)?;
         }
         if action.installs() {
             core::preflight_install_at(target, &recipe.entries)?;

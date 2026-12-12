@@ -23,7 +23,7 @@ impl Render for SettingsView {
                     .text_sm()
                     .bg(cx.theme().background)
                     .text_color(cx.theme().foreground)
-                    .child(TitleBar::new().child(div().pl_3().child(owner.t("设置"))))
+                    .child(content_title_bar(cx).child(div().pl_3().child(owner.t("设置"))))
                     .child(
                         div()
                             .flex_1()

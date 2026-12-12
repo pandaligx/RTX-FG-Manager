@@ -235,6 +235,7 @@ pub fn apply(mode: ThemeMode, light_name: &str, dark_name: &str, cx: &mut App) -
         && Rc::ptr_eq(&current.light_theme, &light)
         && Rc::ptr_eq(&current.dark_theme, &dark)
         && current.font_family.as_ref() == FONT_FAMILY
+        && current.title_bar == current.background
     {
         return false;
     }
@@ -273,6 +274,9 @@ fn apply_config_with_defaults(
     theme.shadow = defaults.shadow;
     theme.highlight_theme = defaults.highlight_theme;
     theme.apply_config(selected);
+    // TitleBar blends these two colors. Keep the entire title band on the
+    // content surface in every window, without changing the navigation rail.
+    theme.title_bar = theme.background;
     theme.font_family = FONT_FAMILY.into();
     theme.font_size = font_size;
 }
@@ -357,6 +361,21 @@ mod tests {
         config.mode = mode;
         config.is_default = true;
         Rc::new(config)
+    }
+
+    #[test]
+    fn title_bar_tracks_content_across_all_palettes_without_recoloring_sidebar() {
+        let mut theme = Theme::default();
+        for selected in built_in_themes().into_iter().chain([
+            default_theme(ThemeMode::Light),
+            default_theme(ThemeMode::Dark),
+        ]) {
+            let mut expected = Theme::default();
+            expected.apply_config(&selected);
+            apply_config_with_defaults(&mut theme, &selected, &default_theme(selected.mode));
+            assert_eq!(theme.title_bar, theme.background, "{}", selected.name);
+            assert_eq!(theme.sidebar, expected.sidebar, "{}", selected.name);
+        }
     }
 
     #[test]

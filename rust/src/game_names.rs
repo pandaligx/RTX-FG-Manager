@@ -1,6 +1,5 @@
 //! Offline name presentation. Store identities never change deployment paths.
-//! Titles are search hints, not identity keys; only an explicit user choice can
-//! apply a name when no unambiguous platform ID is available.
+//! Local translations are display hints, never store IDs or sharing keys.
 use crate::{core, scanner::Game, transfer};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -13,6 +12,7 @@ use std::{
 
 const LIMIT: u64 = 8 * 1024 * 1024;
 const CACHE: &str = "game-names.json";
+const LABEL_CACHE: &str = "game-labels.json";
 const DOMESTIC: &str =
     "https://api.gitcode.com/api/v5/repos/gcw_qWIjmve7/RTX-FG-Manager/raw/cloud/";
 const GITHUB: &str = "https://raw.githubusercontent.com/pandaligx/RTX-FG-Manager/main/cloud/";
@@ -40,6 +40,54 @@ impl Entry {
         &self.keys
     }
 }
+// These records deliberately have no platform keys. Do not return them from
+// entry(), matched(), rule_match() or the public recommendation search.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DisplayTitle {
+    pub id: String,
+    pub en: String,
+    pub zh: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DisplayTitles {
+    schema: u32,
+    revision: u64,
+    entries: Vec<DisplayTitle>,
+}
+
+impl DisplayTitles {
+    fn parse(data: &[u8]) -> Result<Self> {
+        ensure!(data.len() as u64 <= LIMIT, "名称库文件过大");
+        let titles: Self = serde_json::from_slice(data)?;
+        ensure!(
+            titles.schema == 1
+                && titles.revision > 0
+                && (1..=50000).contains(&titles.entries.len()),
+            "名称库格式无效"
+        );
+        let mut ids = BTreeSet::new();
+        for entry in &titles.entries {
+            ensure!(
+                valid_id(&entry.id)
+                    && ids.insert(&entry.id)
+                    && valid_title(&entry.en)
+                    && valid_title(&entry.zh)
+                    && is_chinese(&entry.zh),
+                "名称库条目无效"
+            );
+        }
+        Ok(titles)
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    id.starts_with('Q')
+        && (2..=20).contains(&id.len())
+        && id[1..].bytes().all(|b| b.is_ascii_digit())
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
@@ -51,6 +99,11 @@ pub struct Catalog {
     rules: Vec<crate::game_name_rules::Rule>,
     #[serde(skip)]
     by_key: BTreeMap<String, usize>,
+    // A collision stays ambiguous, including titles that differ only in punctuation.
+    #[serde(skip)]
+    by_english: BTreeMap<String, Option<usize>>,
+    #[serde(skip)]
+    labels: DisplayTitles,
 }
 pub fn valid_title(value: &str) -> bool {
     !value.trim().is_empty()
@@ -72,6 +125,58 @@ fn search_key(value: &str) -> String {
         .flat_map(char::to_lowercase)
         .filter(|c| c.is_alphanumeric())
         .collect()
+}
+/// Retain edition and sequel numbers. Only strip complete build suffixes,
+/// never arbitrary words in the middle of a title.
+pub(crate) fn program_key(name: &str) -> String {
+    let name = name.trim().to_ascii_lowercase();
+    let stem = name.strip_suffix(".exe").unwrap_or(&name);
+    let title = [
+        "-win64-shipping",
+        "-wingdk-shipping",
+        "-win32-shipping",
+        "_win64_shipping",
+        "_wingdk_shipping",
+        "_win32_shipping",
+        "-win64-release",
+    ]
+    .iter()
+    .find_map(|suffix| stem.strip_suffix(suffix))
+    .unwrap_or(stem);
+    search_key(title)
+}
+
+pub(crate) fn program_base(program: &str) -> &str {
+    ["client64", "client", "game"]
+        .iter()
+        .find_map(|suffix| program.strip_suffix(suffix))
+        .filter(|base| base.chars().count() >= 3)
+        .unwrap_or(program)
+}
+pub(crate) fn generic_program(program: &str) -> bool {
+    matches!(
+        program,
+        "client"
+            | "client64"
+            | "launcher"
+            | "launcher64"
+            | "startgame"
+            | "game"
+            | "gameclient"
+            | "gameclient64"
+            | "unrealgame"
+            | "ue4game"
+            | "ue5game"
+            | "shipping"
+            | "bin"
+            | "bin64"
+            | "binaries"
+            | "win64"
+            | "x64"
+            | "games"
+            | "program"
+            | "application"
+    )
 }
 pub fn valid_key(key: &str) -> bool {
     let Some((platform, id)) = key.split_once(':') else {
@@ -113,11 +218,7 @@ impl Catalog {
         let mut ids = BTreeSet::new();
         for (ix, entry) in catalog.entries.iter().enumerate() {
             ensure!(
-                entry.id.starts_with('Q')
-                    && entry.id.len() <= 20
-                    && entry.id.len() > 1
-                    && entry.id[1..].bytes().all(|b| b.is_ascii_digit())
-                    && ids.insert(&entry.id),
+                valid_id(&entry.id) && ids.insert(&entry.id),
                 "名称库条目 ID 无效或重复"
             );
             ensure!(
@@ -143,13 +244,42 @@ impl Catalog {
                 "名称规则重复或目标无效"
             );
         }
+        catalog.index_titles(DisplayTitles::default());
         Ok(catalog)
+    }
+    fn index_titles(&mut self, mut labels: DisplayTitles) {
+        let known: BTreeSet<_> = self.entries.iter().map(|e| e.id.as_str()).collect();
+        labels
+            .entries
+            .retain(|label| !known.contains(label.id.as_str()));
+        self.labels = labels;
+        self.by_english.clear();
+        for (ix, (en, zh)) in self
+            .entries
+            .iter()
+            .map(|e| (&e.en, &e.zh))
+            .chain(self.labels.entries.iter().map(|e| (&e.en, &e.zh)))
+            .enumerate()
+        {
+            let key = search_key(en);
+            if key.chars().count() >= 5 && !generic_program(&key) && is_chinese(zh) {
+                self.by_english
+                    .entry(key)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(ix));
+            }
+        }
+    }
+    pub fn newer_than(&self, previous: &Self) -> bool {
+        let current = (self.revision, self.labels.revision);
+        let old = (previous.revision, previous.labels.revision);
+        current != old && current.0 >= old.0 && current.1 >= old.1
     }
     pub fn revision(&self) -> u64 {
         self.revision
     }
     pub fn revision_label(&self) -> String {
-        let revision = self.revision.to_string();
+        let revision = self.revision.max(self.labels.revision).to_string();
         if revision.len() == 12 {
             format!("{}-{}-{}", &revision[..4], &revision[4..6], &revision[6..8])
         } else {
@@ -157,7 +287,7 @@ impl Catalog {
         }
     }
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() + self.labels.entries.len()
     }
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -182,7 +312,160 @@ impl Catalog {
         let first = hits.next()?;
         hits.next().is_none().then_some(first)
     }
+    fn translated_key(&self, key: &str) -> Option<&str> {
+        let ix = (*self.by_english.get(key)?)?;
+        if ix < self.entries.len() {
+            Some(self.entries[ix].chinese())
+        } else {
+            Some(&self.labels.entries[ix - self.entries.len()].zh)
+        }
+    }
+
+    /// A product name from PE/Unity can corroborate a registered English
+    /// title even when both the binary and its directory use internal codes.
+    pub(crate) fn product_label(
+        &self,
+        exe: &Path,
+        root: &Path,
+        title: &str,
+        products: &[String],
+    ) -> Option<&str> {
+        if products.is_empty() {
+            return None;
+        }
+        let program = program_key(exe.file_name()?.to_str()?);
+        let registered = search_key(title);
+        let folder = program_key(
+            root.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default(),
+        );
+        let mut labels = products
+            .iter()
+            .map(|value| search_key(value))
+            .filter(|key| {
+                if registered.is_empty() {
+                    *key == program
+                        || key == program_base(&program)
+                        || (core::within(exe, root)
+                            && (*key == folder || key == program_base(&folder)))
+                } else {
+                    *key == registered
+                }
+            })
+            .filter_map(|key| self.translated_key(&key));
+        let first = labels.next()?;
+        labels.all(|label| label == first).then_some(first)
+    }
+
+    /// Fallback for manual imports and standalone launchers. This runs without
+    /// disk access, including for old library rows while identification is pending.
+    fn standalone_label(&self, game: &Game, original: &str) -> Option<&str> {
+        let identity = game.extra.get("name_identity");
+        if identity.is_some_and(|i| i["source"] == "Steam" || i["name_ambiguous"] == true)
+            || crate::game_identity::steam_root(Path::new(&game.exe)).is_some()
+            || keys(game)
+                .iter()
+                .any(|key| key.starts_with("steam:") || self.by_key.contains_key(key))
+        {
+            return None;
+        }
+        let file = game.exe.rsplit(['/', '\\']).next()?;
+        if !file.to_ascii_lowercase().ends_with(".exe") {
+            return None;
+        }
+        let program = program_key(file);
+        let base = program_base(&program);
+        let title = program_key(original);
+        let matches_program = title == program || title == base;
+        let root = Path::new(&game.root);
+        if !game.root.is_empty() && !core::within(Path::new(&game.exe), root) {
+            return None;
+        }
+        let folder = program_key(
+            root.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default(),
+        );
+        let key = if self.by_english.contains_key(&program) {
+            &program
+        } else {
+            base
+        };
+        // A store or registry title corroborated by its own folder can also
+        // identify a generic Client.exe. Never resolve a conflicting sequel.
+        if identity.is_some_and(|i| i["title"].as_str() == Some(original))
+            && (folder == title || program_base(&folder) == title)
+            && (generic_program(&program) || matches_program)
+            && let Some(label) = self.translated_key(&title)
+        {
+            return Some(label);
+        }
+        if !folder.is_empty()
+            && folder != program
+            && folder != base
+            && (self.by_english.contains_key(&folder)
+                || folder
+                    .strip_prefix(key)
+                    .is_some_and(|tail| tail.starts_with(|c: char| c.is_ascii_digit())))
+        {
+            return None;
+        }
+        if identity.is_some_and(|i| i["title"].as_str() == Some(original))
+            && matches_program
+            && let Some(label) = self.translated_key(&title)
+        {
+            return Some(label);
+        }
+        if !matches_program {
+            return None;
+        }
+        // A distinctive full client name is useful even in a custom folder.
+        // Short names require corroboration; never match a title by substring.
+        if folder == program
+            || folder == base
+            || program_base(&folder) == base
+            || key.chars().count() >= 10
+        {
+            return self.translated_key(key);
+        }
+        None
+    }
+    /// Public recommendation candidates must have an established store identity.
     pub fn search(&self, query: &str) -> Vec<Entry> {
+        self.ranked_titles(query, false)
+            .into_iter()
+            .map(|ix| self.entries[ix].clone())
+            .collect()
+    }
+
+    /// The local rename dialog can also offer titles without a store ID.
+    pub fn display_candidates(&self, query: &str) -> Vec<DisplayTitle> {
+        let mut matches = self.ranked_titles(query, true);
+        if matches.is_empty() {
+            let program = program_key(query);
+            let base = program_base(&program);
+            if base != search_key(query) && !generic_program(base) {
+                matches = self.ranked_titles(base, true);
+            }
+        }
+        matches
+            .into_iter()
+            .map(|ix| {
+                if let Some(e) = self.entries.get(ix) {
+                    DisplayTitle {
+                        id: e.id.clone(),
+                        en: e.en.clone(),
+                        zh: e.zh.clone(),
+                    }
+                } else {
+                    self.labels.entries[ix - self.entries.len()].clone()
+                }
+            })
+            .collect()
+    }
+
+    fn ranked_titles(&self, query: &str, include_labels: bool) -> Vec<usize> {
         let query = query.trim().to_lowercase();
         let compact = search_key(&query);
         if compact.chars().count() < 2 {
@@ -191,9 +474,18 @@ impl Catalog {
         let mut hits: Vec<_> = self
             .entries
             .iter()
-            .filter_map(|e| {
-                let en = e.en.to_lowercase();
-                let zh = e.zh.to_lowercase();
+            .map(|e| (&e.en, &e.zh))
+            .chain(
+                include_labels
+                    .then_some(&self.labels.entries)
+                    .into_iter()
+                    .flatten()
+                    .map(|e| (&e.en, &e.zh)),
+            )
+            .enumerate()
+            .filter_map(|(ix, (english, chinese))| {
+                let en = english.to_lowercase();
+                let zh = chinese.to_lowercase();
                 let en_key = search_key(&en);
                 let zh_key = search_key(&zh);
                 let exact = en == query || zh == query;
@@ -209,12 +501,13 @@ impl Catalog {
                     } else {
                         3
                     },
-                    e,
+                    english,
+                    ix,
                 ))
             })
             .collect();
-        hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.en.cmp(&b.1.en)));
-        hits.into_iter().take(8).map(|(_, e)| e.clone()).collect()
+        hits.sort_unstable();
+        hits.into_iter().take(8).map(|(_, _, ix)| ix).collect()
     }
     pub(crate) fn rule_match(
         &self,
@@ -244,16 +537,31 @@ impl Catalog {
     }
 }
 pub fn bundled() -> Catalog {
-    Catalog::parse(include_bytes!("../assets/game-names.json")).expect("bundled game names")
+    let mut catalog =
+        Catalog::parse(include_bytes!("../assets/game-names.json")).expect("bundled game names");
+    let labels = DisplayTitles::parse(include_bytes!("../assets/game-labels.json"))
+        .expect("bundled Windows game titles");
+    catalog.index_titles(labels);
+    catalog
 }
 pub fn cached(data: &Path) -> Catalog {
-    let bundled = bundled();
-    core::read_json(&data.join(CACHE), LIMIT * 2)
-        .ok()
-        .and_then(|v| serde_json::to_vec(&v).ok())
-        .and_then(|v| Catalog::parse(&v).ok())
-        .filter(|c| c.revision >= bundled.revision)
-        .unwrap_or(bundled)
+    let mut catalog = bundled();
+    if let Ok(value) = core::read_json(&data.join(CACHE), LIMIT * 2)
+        && let Ok(bytes) = serde_json::to_vec(&value)
+        && let Ok(mut cached) = Catalog::parse(&bytes)
+        && cached.revision > catalog.revision
+    {
+        cached.index_titles(catalog.labels);
+        catalog = cached;
+    }
+    if let Ok(value) = core::read_json(&data.join(LABEL_CACHE), LIMIT * 2)
+        && let Ok(bytes) = serde_json::to_vec(&value)
+        && let Ok(labels) = DisplayTitles::parse(&bytes)
+        && labels.revision > catalog.labels.revision
+    {
+        catalog.index_titles(labels);
+    }
+    catalog
 }
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -350,6 +658,7 @@ pub fn automatic(game: &Game, catalog: &Catalog, chinese: bool) -> String {
     }
     identified(game, catalog)
         .map(|e| e.zh.clone())
+        .or_else(|| catalog.standalone_label(game, &original).map(str::to_owned))
         .unwrap_or(original)
 }
 pub fn identified<'a>(game: &Game, catalog: &'a Catalog) -> Option<&'a Entry> {
@@ -372,16 +681,23 @@ pub fn display(game: &Game, catalog: &Catalog, chinese: bool) -> String {
         .unwrap_or_else(|| automatic(game, catalog, chinese))
 }
 pub fn matches_query(game: &Game, catalog: &Catalog, query: &str) -> bool {
+    let original = original(game);
+    let automatic = automatic(game, catalog, true);
+    let compact = search_key(query);
+    let file = game.exe.rsplit(['/', '\\']).next().unwrap_or_default();
     [
-        original(game),
-        display(game, catalog, true),
-        game.title.clone(),
+        original.as_str(),
+        &automatic,
+        &game.title,
+        manual(game).unwrap_or_default(),
+        file,
     ]
     .iter()
-    .any(|s| s.to_lowercase().contains(query))
-        || identified(game, catalog).is_some_and(|e| {
-            e.en.to_lowercase().contains(query) || e.zh.to_lowercase().contains(query)
-        })
+    .any(|s| {
+        s.to_lowercase().contains(query)
+            || (!compact.is_empty() && search_key(s).contains(&compact))
+    }) || identified(game, catalog)
+        .is_some_and(|e| e.en.to_lowercase().contains(query) || e.zh.to_lowercase().contains(query))
 }
 
 #[derive(Deserialize)]
@@ -392,6 +708,13 @@ struct Manifest {
     file: String,
     bytes: u64,
     sha256: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExtendedManifest {
+    schema: u32,
+    games: Manifest,
+    labels: Manifest,
 }
 impl Manifest {
     fn validate(&self) -> Result<()> {
@@ -433,40 +756,80 @@ pub fn refresh(
     cancel: &AtomicBool,
 ) -> Result<Catalog> {
     record_check(data, now(), false);
-    let bytes = transfer::fetch_metadata(
-        sources("game-names.json", prefer_github),
-        transfer::UrlPolicy::Official,
-        cancel,
-        |_| {},
-    )?;
-    let manifest: Manifest = serde_json::from_slice(&bytes)?;
+    let mut mirrors = sources("game-names-v3.json", prefer_github);
+    // During a rolling mirror update, a legacy manifest can still refresh IDs.
+    mirrors.extend(sources("game-names.json", prefer_github));
+    let bytes = transfer::fetch_metadata(mirrors, transfer::UrlPolicy::Official, cancel, |_| {})?;
+    let next = refresh_from_manifest(data, current, &bytes, |manifest| {
+        download_part(data, manifest, prefer_github, cancel)
+    })?;
+    record_check(data, now(), true);
+    Ok(next)
+}
+
+fn refresh_from_manifest(
+    data: &Path,
+    current: &Catalog,
+    bytes: &[u8],
+    mut download: impl FnMut(&Manifest) -> Result<Vec<u8>>,
+) -> Result<Catalog> {
+    let (manifest, supplement) = if let Ok(old) = serde_json::from_slice::<Manifest>(bytes) {
+        (old, None)
+    } else {
+        let feed: ExtendedManifest = serde_json::from_slice(bytes)?;
+        ensure!(feed.schema == 3, "名称库更新清单无效");
+        feed.labels.validate()?;
+        (feed.games, Some(feed.labels))
+    };
     manifest.validate()?;
-    if manifest.revision <= current.revision {
-        record_check(data, now(), true);
+    let new_labels = supplement.filter(|m| m.revision > current.labels.revision);
+    if manifest.revision <= current.revision && new_labels.is_none() {
         return Ok(current.clone());
     }
+    // Validate every changed part before replacing either cache. Keep store IDs
+    // and display-only labels independent when a mirror has an older snapshot.
+    let mut next = if manifest.revision > current.revision {
+        let next = Catalog::parse(&download(&manifest)?)?;
+        ensure!(next.revision == manifest.revision, "名称库更新版本不符");
+        next
+    } else {
+        current.clone()
+    };
+    let labels = if let Some(m) = new_labels {
+        let labels = DisplayTitles::parse(&download(&m)?)?;
+        ensure!(labels.revision == m.revision, "名称库更新版本不符");
+        core::atomic_json(&data.join(LABEL_CACHE), &labels)?;
+        labels
+    } else {
+        current.labels.clone()
+    };
+    if next.revision > current.revision {
+        core::atomic_json(&data.join(CACHE), &next)?;
+    }
+    next.index_titles(labels);
+    Ok(next)
+}
+
+fn download_part(
+    data: &Path,
+    manifest: &Manifest,
+    prefer_github: bool,
+    cancel: &AtomicBool,
+) -> Result<Vec<u8>> {
     core::no_links(data)?;
     fs::create_dir_all(data)?;
     let temp = tempfile::Builder::new().prefix("names-").tempdir_in(data)?;
     let request = transfer::Request {
         sources: sources(&format!("names/{}", manifest.file), prefer_github),
         bytes: Some(manifest.bytes),
-        sha256: Some(manifest.sha256),
+        sha256: Some(manifest.sha256.clone()),
         limit: LIMIT,
         metadata: true,
         policy: transfer::UrlPolicy::Official,
     };
     let path = transfer::download(&request, &temp.path().join("names.json"), cancel, |_| {})?;
     ensure!(!cancel.load(Ordering::Relaxed), "名称库更新已取消");
-    let next = replace_cache(data, &fs::read(path)?, manifest.revision)?;
-    record_check(data, now(), true);
-    Ok(next)
-}
-fn replace_cache(data: &Path, bytes: &[u8], revision: u64) -> Result<Catalog> {
-    let next = Catalog::parse(bytes)?;
-    ensure!(next.revision == revision, "名称库更新版本不符");
-    core::atomic_json(&data.join(CACHE), &next)?;
-    Ok(next)
+    Ok(fs::read(path)?)
 }
 
 #[cfg(test)]
@@ -609,15 +972,80 @@ mod tests {
     #[test]
     fn broken_update_retains_cache_and_daily_backoff_works() {
         let t = tempfile::tempdir().unwrap();
-        let bytes = serde_json::to_vec(&catalog()).unwrap();
-        replace_cache(t.path(), &bytes, 1).unwrap();
+        let current = catalog();
+        core::atomic_json(&t.path().join(CACHE), &current).unwrap();
+        let manifest = test_manifest(2);
+        let refresh = |bytes: &[u8]| {
+            refresh_from_manifest(
+                t.path(),
+                &current,
+                &serde_json::to_vec(&manifest).unwrap(),
+                |_| Ok(bytes.to_vec()),
+            )
+        };
         let before = fs::read(t.path().join(CACHE)).unwrap();
-        assert!(replace_cache(t.path(), b"broken", 2).is_err());
-        assert!(replace_cache(t.path(), &bytes, 2).is_err());
+        assert!(refresh(b"broken").is_err());
+        assert!(refresh(&serde_json::to_vec(&current).unwrap()).is_err());
         assert_eq!(fs::read(t.path().join(CACHE)).unwrap(), before);
         assert!(refresh_due(t.path()));
         record_check(t.path(), now(), true);
         assert!(!refresh_due(t.path()));
+    }
+    fn test_manifest(revision: u64) -> serde_json::Value {
+        json!({"schema":1, "revision":revision, "bytes":300,
+            "file":"names-aaaaaaaaaaaaaaaaaaaa.json","sha256":"a".repeat(64)})
+    }
+    #[test]
+    fn display_feed_refreshes_independently_and_never_creates_a_store_id() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let original = bundled();
+        let next = original.labels.revision + 1;
+        let root = t.path();
+        let game = Game {
+            title: "AnotherNewPlace".into(),
+            exe: "D:/G/AnotherNewPlaceClient-WinGDK-Shipping.exe".into(),
+            root: "D:/G".into(),
+            ..Default::default()
+        };
+        assert_eq!(display(&game, &original, true), "AnotherNewPlace");
+        let games = test_manifest(original.revision);
+        let manifest = serde_json::to_vec(&json!({
+            "schema":3,"games":games,"labels":test_manifest(next)
+        }))?;
+        let data = serde_json::to_vec(&json!({"schema":1,"revision":next,
+            "entries":[{"id":"Q91524689001","zh":"新的地方","en":"Another New Place"}]
+        }))?;
+        let refreshed = refresh_from_manifest(root, &original, &manifest, |request| {
+            assert_eq!(request.revision, next);
+            Ok(data.clone())
+        })?;
+        assert!(refreshed.newer_than(&original));
+        assert_eq!(refreshed.revision(), original.revision());
+        assert!(identified(&game, &refreshed).is_none());
+        assert!(refreshed.entry("Q91524689001").is_none());
+        assert_eq!(display(&game, &cached(root), true), "新的地方");
+        let unchanged =
+            refresh_from_manifest(root, &refreshed, &serde_json::to_vec(&games)?, |_| {
+                panic!("legacy manifest must not clear or redownload labels")
+            })?;
+        assert_eq!(display(&game, &unchanged, true), "新的地方");
+        let newer = serde_json::to_vec(&json!({"schema":3,
+            "games":test_manifest(original.revision+1),"labels":test_manifest(next+1)}))?;
+        let mut newer_games = original.clone();
+        newer_games.revision += 1;
+        assert!(
+            refresh_from_manifest(root, &unchanged, &newer, |request| {
+                if request.revision == newer_games.revision {
+                    Ok(serde_json::to_vec(&newer_games)?)
+                } else {
+                    Ok(b"broken".to_vec())
+                }
+            })
+            .is_err()
+        );
+        assert!(!root.join(CACHE).exists());
+        assert_eq!(display(&game, &cached(root), true), "新的地方");
+        Ok(())
     }
     fn catalog() -> Catalog {
         Catalog::parse(&serde_json::to_vec(&json!({"schema":1,"revision":1,"source":"test","entries":[
@@ -646,6 +1074,215 @@ mod tests {
         };
         assert!(identified(&game, &c).is_none());
         assert_eq!(display(&game, &c, true), "007FirstLight");
+    }
+    #[test]
+    fn standalone_clients_localize_existing_rows_without_changing_identity() {
+        let catalog = bundled();
+        for (program, chinese, search) in [
+            ("AzurPromilia", "蓝色星原：旅谣", "azur promilia"),
+            (
+                "SilverPalaceClient-Win64-Shipping",
+                "白银之城",
+                "silver palace",
+            ),
+        ] {
+            let mut game = Game {
+                exe: format!("D:/Games/Install/{program}.EXE"),
+                root: "D:/Games/Install".into(),
+                title: program.into(),
+                ..Default::default()
+            };
+            game.extra
+                .insert("name_identity".into(), json!({"title":"","keys":[]}));
+            assert_eq!(display(&game, &catalog, true), chinese);
+            assert_eq!(display(&game, &catalog, false), program);
+            assert!(matches_query(&game, &catalog, chinese));
+            assert!(matches_query(&game, &catalog, search));
+            assert!(identified(&game, &catalog).is_none());
+            game.extra
+                .insert("title_override".into(), json!("手动命名"));
+            assert_eq!(display(&game, &catalog, true), "手动命名");
+            assert!(matches_query(&game, &catalog, chinese));
+            game.extra.clear();
+            game.title.clear();
+            assert_eq!(display(&game, &catalog, true), chinese);
+        }
+    }
+    #[test]
+    fn localized_fallback_requires_distinctive_and_unambiguous_evidence() {
+        let catalog = Catalog::parse(
+            &serde_json::to_vec(&json!({
+            "schema": 1, "revision": 1, "source": "test", "entries": [
+                {"id":"Q1","en":"Example Adventure","zh":"冒险之旅","keys":["steam:123"]},
+                {"id":"Q2","en":"Example Adventure 2","zh":"冒险之旅 2","keys":["steam:124"]},
+                {"id":"Q3","en":"Another Day","zh":"又一天","keys":["steam:125"]},
+                {"id":"Q4","en":"Another-Day","zh":"明天","keys":["steam:126"]}
+            ]}))
+            .unwrap(),
+        )
+        .unwrap();
+        let make = |folder: &str, exe: &str| Game {
+            exe: format!("D:/Games/{folder}/Binaries/Win64/{exe}.exe"),
+            root: format!("D:/Games/{folder}"),
+            ..Default::default()
+        };
+        let mut g = make(
+            "Example Adventure 2",
+            "ExampleAdventure2Client-Win64-Shipping",
+        );
+        assert_eq!(display(&g, &catalog, true), "冒险之旅 2");
+        assert!(identified(&g, &catalog).is_none());
+        g.extra.insert(
+            "name_identity".into(),
+            json!({"title":"Example Adventure 2 Deluxe"}),
+        );
+        assert_eq!(display(&g, &catalog, true), "Example Adventure 2 Deluxe");
+        g.extra.insert(
+            "name_identity".into(),
+            json!({"keys":["steam:123","steam:124"]}),
+        );
+        assert_eq!(
+            display(&g, &catalog, true),
+            "ExampleAdventure2Client-Win64-Shipping"
+        );
+        for (folder, exe) in [
+            ("Another Day", "AnotherDay"),
+            ("Other", "AnotherDayDemo"),
+            ("Other", "Client-Win64-Shipping"),
+            ("Example Adventure 2", "ExampleAdventure"),
+            ("Example Adventure", "ExampleAdventureDemo"),
+            ("AzurPromilia", "AzurPromilia2"),
+            ("SilverPalace", "SilverPalaceServer-Win64-Shipping"),
+        ] {
+            assert_eq!(display(&make(folder, exe), &catalog, true), exe);
+        }
+    }
+    #[test]
+    fn distinct_windows_titles_work_across_stores_engines_and_offline_imports() {
+        let names = bundled();
+        for (title, exe, zh) in [
+            ("Blade & Soul", "BladeSoulClient-Win64-Shipping", "剑灵"),
+            ("New Install", "JusticeOnline", "逆水寒"),
+            ("Unrelated", "Cyberpunk2077", "赛博朋克2077"),
+            ("New Install", "WutheringWavesClient-Win64-Shipping", "鸣潮"),
+            (
+                "New Install",
+                "BlackMythWukong-WinGDK-Shipping",
+                "黑神话：悟空",
+            ),
+        ] {
+            let g = Game {
+                exe: format!("D:/Games/{title}/{exe}.exe"),
+                root: format!("D:/Games/{title}"),
+                ..Default::default()
+            };
+            assert_eq!(display(&g, &names, true), zh, "{exe}");
+            assert!(identified(&g, &names).is_none());
+        }
+    }
+    #[test]
+    fn display_only_candidates_never_become_recommendation_ids() {
+        let mut names = catalog();
+        names.index_titles(DisplayTitles {
+            schema: 1,
+            revision: 10,
+            entries: vec![DisplayTitle {
+                id: "Q777888".into(),
+                en: "Fictional Journey".into(),
+                zh: "示例旅途".into(),
+            }],
+        });
+        assert!(names.search("Fictional Journey").is_empty());
+        assert!(names.entry("Q777888").is_none());
+        for term in [
+            "Fictional Journey",
+            "示例旅途",
+            "FictionalJourneyClient-Win64-Shipping.exe",
+        ] {
+            let found = names.display_candidates(term);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].zh, "示例旅途");
+        }
+    }
+    #[test]
+    fn offline_bulk_display_matches_both_direct_and_unreal_layouts() {
+        let names = bundled();
+        let mut count = 0;
+        for (key, ix) in &names.by_english {
+            let Some(ix) = *ix else { continue };
+            if key.len() < 10
+                || !key.is_ascii()
+                || names.by_english.contains_key(&format!("{key}client"))
+            {
+                continue;
+            }
+            let expected = if ix < names.entries.len() {
+                &names.entries[ix].zh
+            } else {
+                &names.labels.entries[ix - names.entries.len()].zh
+            };
+            for suffix in [".exe", "Client-Win64-Shipping.exe"] {
+                let g = Game {
+                    exe: format!("D:/Library/LocalInstall/{key}{suffix}"),
+                    root: "D:/Library/LocalInstall".into(),
+                    ..Default::default()
+                };
+                assert_eq!(display(&g, &names, true), *expected, "{key} {suffix}");
+                assert!(identified(&g, &names).is_none());
+                count += 1;
+            }
+        }
+        assert!(
+            count >= 10000,
+            "unexpected loss of catalog coverage: {count}"
+        );
+        println!("display-only synthetic layouts checked: {count}");
+    }
+    #[test]
+    fn document_and_product_evidence_only_agree_inside_the_same_game() {
+        let catalog = bundled();
+        let root = Path::new("D:/Games/Infinity Nikki Game");
+        let exe = root.join("Client/Binaries/Win64/Client-Win64-Shipping.exe");
+        let labels = vec!["Infinity Nikki".to_string()];
+        assert_eq!(
+            catalog.product_label(&exe, root, "", &labels),
+            Some("无限暖暖")
+        );
+        assert!(
+            catalog
+                .product_label(&exe, Path::new("D:/Other"), "", &labels)
+                .is_none()
+        );
+        assert!(
+            catalog
+                .product_label(&exe, root, "Infinity Nikki 2", &labels)
+                .is_none()
+        );
+        let mut game = Game {
+            exe: exe.display().to_string(),
+            root: root.display().to_string(),
+            ..Default::default()
+        };
+        assert_eq!(display(&game, &catalog, true), "Client-Win64-Shipping");
+        game.extra.insert(
+            "name_identity".into(),
+            json!({"source":"Windows","title":"Infinity Nikki"}),
+        );
+        assert_eq!(display(&game, &catalog, true), "无限暖暖");
+        game.extra.clear();
+        game.exe = "D:/Games/Other/InfinityNikkiClient_Win64_Shipping.exe".into();
+        game.root = "D:/Games/Other".into();
+        assert_eq!(display(&game, &catalog, true), "无限暖暖");
+        game.extra
+            .insert("name_identity".into(), json!({"name_ambiguous":true}));
+        assert_eq!(
+            display(&game, &catalog, true),
+            "InfinityNikkiClient_Win64_Shipping"
+        );
+        game.extra.clear();
+        game.exe = "D:/Steam/steamapps/common/Other/InfinityNikki.exe".into();
+        game.root = "D:/Steam/steamapps/common/Other".into();
+        assert_eq!(display(&game, &catalog, true), "InfinityNikki");
     }
     #[test]
     fn exact_ids_only_and_conflicts_do_not_guess() {

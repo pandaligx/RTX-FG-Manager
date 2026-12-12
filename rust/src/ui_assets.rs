@@ -4,7 +4,18 @@ use std::borrow::Cow;
 // The default component bundle excludes catalog-only icons.
 gpui::assets::icon_assets!(
     RecommendationAssets,
-    [UsersRound, Download, Flag, CirclePlay, SquarePen]
+    [
+        UsersRound,
+        Download,
+        Flag,
+        CirclePlay,
+        SquarePen,
+        FolderSearch,
+        Gamepad2,
+        ListChecks,
+        SquareMinus,
+        SquareCheckBig
+    ]
 );
 pub struct Assets;
 impl AssetSource for Assets {
@@ -107,7 +118,7 @@ mod tests {
             "app/gitcode.svg",
             "app/profile-bilibili.svg",
             "app/lgxnglogo.png",
-            "icons/layout-dashboard.svg",
+            "icons/gamepad-2.svg",
             "icons/triangle-alert.svg",
             "icons/check.svg",
             "icons/close.svg",

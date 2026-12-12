@@ -58,6 +58,7 @@ pub mod rtxmfg_upgrade;
 pub mod scanner;
 #[cfg_attr(target_os = "linux", path = "selftest_linux.rs")]
 pub mod selftest;
+pub mod silver_palace;
 pub mod task_progress;
 pub mod transfer;
 pub mod transfusion;

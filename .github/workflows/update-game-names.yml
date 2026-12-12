@@ -31,6 +31,9 @@ jobs:
       - name: Fetch public names and retain reviewed rules
         timeout-minutes: 5
         run: python tools/build_game_names.py "$RUNNER_TEMP/wikidata.json" --fetch
+      - name: Include Windows releases without store IDs
+        timeout-minutes: 3
+        run: python tools/build_game_names.py "$RUNNER_TEMP/windows-games.json" --windows-labels --fetch
       - name: Refresh and validate recommendation game directory
         run: |
           node recommendations/src/build-games.mjs
@@ -41,6 +44,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- rust/assets/game-names.json cloud/game-names.json cloud/names recommendations/src/game-directory.json
+          git add -- rust/assets/game-labels.json cloud/game-names-v3.json
           if ! git diff --cached --quiet; then
             git commit -m 'Update public game name catalog'
             git push origin HEAD:main

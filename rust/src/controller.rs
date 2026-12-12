@@ -4219,7 +4219,7 @@ impl Controller {
             changed = true;
             match e {
                 Event::GameNamesCached(catalog) => {
-                    if !self.closing && catalog.revision() > self.game_names.revision() {
+                    if !self.closing && catalog.newer_than(&self.game_names) {
                         self.game_names = Arc::new(catalog);
                         self.library_revision += 1;
                         self.identify_game_names();
@@ -4254,7 +4254,7 @@ impl Controller {
                     }
                     match result {
                         Ok(catalog) => {
-                            let updated = catalog.revision() > self.game_names.revision();
+                            let updated = catalog.newer_than(&self.game_names);
                             if updated {
                                 self.game_names = Arc::new(catalog);
                                 self.library_revision += 1;

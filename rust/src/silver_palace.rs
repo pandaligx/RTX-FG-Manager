@@ -1,0 +1,501 @@
+//! Silver Palace's UE settings belong to the game, not to the patch archive.
+//! Only the installed original bugfix2 client owns this reversible adjustment.
+use crate::{core, diagnostics, presets, upstream040, win};
+use anyhow::{Context, Result, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use std::{fs, io::Write, path::Path};
+
+const RECEIPT: &str = "silver-palace-engine.json";
+const ENGINE: &str = "Saved/Config/WindowsClient/Engine.ini";
+const SETTINGS: &str = "SystemSettings";
+const KEYS: [&str; 2] = [
+    "r.NGX.DLSS.DilateMotionVectors",
+    "r.Streamline.DilateMotionVectors",
+];
+pub const NOTICE: &str = "将备份 Engine.ini 并设为只读。切回 DLSS 或卸载补丁时自动还原。";
+
+fn project(exe: &Path) -> Option<&Path> {
+    let mut path = exe;
+    for part in ["SilverPalaceClient-Win64-Shipping.exe", "Win64", "Binaries"] {
+        if !path.file_name()?.eq_ignore_ascii_case(part) {
+            return None;
+        }
+        path = path.parent()?;
+    }
+    path.file_name()?
+        .eq_ignore_ascii_case("SilverPalace")
+        .then_some(path)
+}
+
+pub fn eligible(exe: &Path, scheme: &str, version: Option<&str>) -> bool {
+    scheme == upstream040::SCHEME && version == Some(upstream040::BUGFIX2) && project(exe).is_some()
+}
+
+pub fn uses_xess(values: &presets::Values) -> bool {
+    values.get("enabled").is_none_or(|v| v == "1")
+        && values
+            .get("fg_engine")
+            .is_some_and(|v| v.eq_ignore_ascii_case("XeSS"))
+}
+
+fn active(ini: &[u8]) -> Result<bool> {
+    let (text, _) = diagnostics::decode_ini(ini)?;
+    Ok(
+        diagnostics::ini_value(&text, "General", "Enabled")?.is_none_or(|v| v == "1")
+            && diagnostics::ini_value(&text, "FrameGeneration", "Engine")?
+                .is_some_and(|v| v.eq_ignore_ascii_case("XeSS")),
+    )
+}
+
+/// Catch invalid or ambiguous game files before a new patch or a shared
+/// recipe publishes any files. sync_locked repeats this under the lock.
+fn check_engine(target: &core::DeploymentTarget) -> Result<()> {
+    let Some(root) = project(&target.game_exe) else {
+        return Ok(());
+    };
+    if !target.is_custom() {
+        let path = root.join(ENGINE);
+        let current = State::read(&path)?;
+        let receipt = core::no_links(&target.directory.join(core::OWN).join(RECEIPT))?;
+        if receipt.try_exists()? {
+            read_backup(&receipt)?
+                .reconcile(&target.game_exe, &current)?
+                .with_patch()?;
+        } else {
+            current.with_patch()?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn check_shared(
+    target: &core::DeploymentTarget,
+    scheme: &str,
+    version: &str,
+    values: &presets::Values,
+) -> Result<()> {
+    if eligible(&target.game_exe, scheme, Some(version)) && uses_xess(values) {
+        check_engine(target)?;
+    }
+    Ok(())
+}
+
+fn check_scheme(target: &core::DeploymentTarget, record: &core::Record) -> bool {
+    record.backend == upstream040::BACKEND
+        && record.scheme_id.as_deref() == Some(upstream040::SCHEME)
+        && !target.is_custom()
+        && project(&target.game_exe).is_some()
+}
+
+pub(crate) fn check_install(
+    target: &core::DeploymentTarget,
+    record: &core::Record,
+    ini: &[u8],
+) -> Result<()> {
+    if check_scheme(target, record)
+        && record.upstream_version.as_deref() == Some(upstream040::BUGFIX2)
+        && active(ini)?
+    {
+        check_engine(target)?;
+    }
+    Ok(())
+}
+
+fn patched(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut out = bytes.to_vec();
+    for key in KEYS {
+        out = diagnostics::edit_ini(&out, SETTINGS, key, "0")?;
+    }
+    ensure!(
+        out.len() as u64 <= core::CONFIG_LIMIT,
+        "Engine.ini 文件过大"
+    );
+    Ok(out)
+}
+
+// The game rewrites this specific three-switch file in arbitrary order on exit.
+// Never sort general UE config: array entries and repeated settings can be ordered.
+fn renderer_switches(bytes: &[u8]) -> Option<[u8; 3]> {
+    let mut lines = std::str::from_utf8(bytes).ok()?.lines();
+    if lines.next()? != "[/Script/Engine.RendererSettings]" {
+        return None;
+    }
+    let mut values = [None; 3];
+    for line in lines {
+        let (name, v) = line.split_once('=')?;
+        let slot = match name {
+            "r.Streamline.DLSSG.Load" => 0,
+            "r.XeFG.Load" => 1,
+            "r.FidelityFX.FI.Load" => 2,
+            _ => return None,
+        };
+        if !matches!(v, "0" | "1") || values[slot].replace(v.as_bytes()[0]).is_some() {
+            return None;
+        }
+    }
+    Some([values[0]?, values[1]?, values[2]?])
+}
+
+// Merge only our two overrides. A new user setting must not be lost simply
+// because the player or the game made the file writable and saved it again.
+fn restore_edits(original: &[u8], current: &[u8]) -> Result<Vec<u8>> {
+    if let Some(old) = renderer_switches(original)
+        && renderer_switches(current) == Some(old)
+    {
+        return Ok(original.to_vec());
+    }
+    let (before, _) = diagnostics::decode_ini(original)?;
+    let (now, _) = diagnostics::decode_ini(current)?;
+    let mut restored = current.to_vec();
+    for key in KEYS {
+        let prev = diagnostics::ini_value(&before, SETTINGS, key)?;
+        let live = diagnostics::ini_value(&now, SETTINGS, key)?;
+        if live == prev {
+            continue;
+        }
+        ensure!(
+            live.as_deref() == Some("0"),
+            "Engine.ini 中的运动矢量设置已被其他程序修改，原文件和备份均已保留。"
+        );
+        restored = if let Some(prev) = prev {
+            diagnostics::edit_ini(&restored, SETTINGS, key, &prev)?
+        } else {
+            diagnostics::remove_ini_key(&restored, SETTINGS, key)?
+        };
+    }
+    if !before
+        .lines()
+        .any(|l| l.trim().eq_ignore_ascii_case("[SystemSettings]"))
+    {
+        let (text, encoding) = diagnostics::decode_ini(&restored)?;
+        let mut lines = text.split_inclusive('\n').peekable();
+        let mut out = String::with_capacity(text.len());
+        while let Some(line) = lines.next() {
+            if line.trim_end_matches(['\r', '\n']) == "[SystemSettings]"
+                && lines.peek().is_none_or(|l| l.trim().starts_with('['))
+            {
+                continue;
+            }
+            out.push_str(line);
+        }
+        restored = diagnostics::encode_ini(&out, encoding);
+    }
+    Ok(restored)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Backup {
+    schema: u8,
+    game: String,
+    original: Option<String>,
+    readonly: bool,
+    #[cfg(unix)]
+    mode: u32,
+    created_dirs: u8,
+    applied_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_hash: Option<String>,
+}
+
+fn read_backup(receipt: &Path) -> Result<Backup> {
+    Ok(serde_json::from_slice(&core::read_bounded(
+        receipt,
+        2 * core::CONFIG_LIMIT,
+    )?)?)
+}
+
+impl Backup {
+    fn new(exe: &Path, path: &Path, file: &State, applied: &[u8]) -> Result<Self> {
+        let mut created_dirs = 0;
+        for dir in path.ancestors().skip(1).take(3) {
+            if dir.try_exists()? {
+                break;
+            }
+            created_dirs += 1;
+        }
+        Ok(Self {
+            schema: 2,
+            game: core::key(exe),
+            original: file.bytes.as_deref().map(|v| STANDARD.encode(v)),
+            readonly: file.readonly,
+            #[cfg(unix)]
+            mode: file.mode,
+            created_dirs,
+            applied_hash: core::hash(applied),
+            original_hash: file.bytes.as_deref().map(core::hash),
+        })
+    }
+
+    fn original_state(&self, exe: &Path) -> Result<State> {
+        ensure!(
+            matches!(self.schema, 1 | 2)
+                && self.game == core::key(exe)
+                && self.created_dirs <= 3
+                && (self.original.is_none() || self.created_dirs == 0),
+            "Engine.ini 备份与当前游戏不匹配"
+        );
+        let bytes = self
+            .original
+            .as_ref()
+            .map(|v| STANDARD.decode(v))
+            .transpose()?;
+        ensure!(
+            bytes
+                .as_ref()
+                .is_none_or(|b| b.len() as u64 <= core::CONFIG_LIMIT)
+                && (self.schema == 1 || bytes.as_deref().map(core::hash) == self.original_hash)
+                && core::hash(&patched(bytes.as_deref().unwrap_or_default())?) == self.applied_hash,
+            "Engine.ini 备份校验失败"
+        );
+        Ok(State {
+            bytes,
+            readonly: self.readonly,
+            #[cfg(unix)]
+            mode: self.mode & 0o777,
+        })
+    }
+
+    fn reconcile(&self, exe: &Path, current: &State) -> Result<State> {
+        let mut original = self.original_state(exe)?;
+        if current.bytes == original.bytes
+            || current
+                .bytes
+                .as_deref()
+                .is_some_and(|v| core::hash(v) == self.applied_hash)
+        {
+            return Ok(original);
+        }
+        let live = current
+            .bytes
+            .as_deref()
+            .context("Engine.ini 不存在，原备份已保留。")?;
+        let merged = restore_edits(original.bytes.as_deref().unwrap_or_default(), live)?;
+        original.bytes = (original.bytes.is_some() || !merged.is_empty()).then_some(merged);
+        Ok(original)
+    }
+
+    fn prune(&self, path: &Path) {
+        for dir in path
+            .ancestors()
+            .skip(1)
+            .take(usize::from(self.created_dirs))
+        {
+            if core::no_links(dir).is_err() || fs::remove_dir(dir).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct State {
+    bytes: Option<Vec<u8>>,
+    readonly: bool,
+    #[cfg(unix)]
+    mode: u32,
+}
+
+impl State {
+    fn read(path: &Path) -> Result<Self> {
+        core::no_links(path)?;
+        if !path.try_exists()? {
+            return Ok(Self {
+                bytes: None,
+                readonly: false,
+                #[cfg(unix)]
+                mode: 0o600,
+            });
+        }
+        let meta = fs::symlink_metadata(path)?;
+        ensure!(meta.is_file(), "Engine.ini 不是普通文件");
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            use windows::Win32::{
+                Foundation::HANDLE,
+                Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle},
+            };
+            let file = fs::File::open(path)?;
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            // SAFETY: the open file owns the handle for the duration of the query.
+            unsafe {
+                GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info)?;
+            }
+            ensure!(info.nNumberOfLinks == 1, "Engine.ini 为硬链接，未修改");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            ensure!(meta.nlink() == 1, "Engine.ini 为硬链接，未修改");
+        }
+        Ok(Self {
+            bytes: Some(core::read_config(path)?),
+            readonly: meta.permissions().readonly(),
+            #[cfg(unix)]
+            mode: std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o777,
+        })
+    }
+
+    fn with_patch(&self) -> Result<Self> {
+        Ok(Self {
+            bytes: Some(patched(self.bytes.as_deref().unwrap_or_default())?),
+            readonly: true,
+            #[cfg(unix)]
+            mode: self.mode & !0o222,
+        })
+    }
+
+    #[cfg(windows)]
+    fn permissions(&self, path: &Path) -> Result<()> {
+        set_readonly(path, self.readonly)
+    }
+
+    #[cfg(unix)]
+    fn permissions(&self, path: &Path) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        core::no_links(path)?;
+        fs::set_permissions(path, fs::Permissions::from_mode(self.mode))?;
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn set_readonly(path: &Path, readonly: bool) -> Result<()> {
+    core::no_links(path)?;
+    let mut perms = fs::metadata(path)?.permissions();
+    if perms.readonly() != readonly {
+        perms.set_readonly(readonly);
+        fs::set_permissions(path, perms)?;
+    }
+    Ok(())
+}
+
+// All edits replace a single checked file, never truncate a game-owned file in place.
+fn replace(path: &Path, before: &State, after: &State) -> Result<()> {
+    if before == after {
+        return Ok(());
+    }
+    let dir = path.parent().context("Engine.ini 路径无效")?;
+    let staged = if let Some(bytes) = &after.bytes
+        && before.bytes != after.bytes
+    {
+        core::no_links(dir)?;
+        fs::create_dir_all(dir)?;
+        core::no_links(dir)?;
+        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        temp.write_all(bytes)?;
+        temp.as_file().sync_all()?;
+        Some(temp)
+    } else {
+        None
+    };
+    ensure!(
+        State::read(path)? == *before,
+        "Engine.ini 已变化，请刷新后重试"
+    );
+    if before.bytes == after.bytes {
+        return after.permissions(path);
+    }
+    #[cfg(windows)]
+    if before.readonly {
+        set_readonly(path, false)?;
+    }
+    let result = match staged {
+        Some(temp) if before.bytes.is_none() => {
+            temp.persist_noclobber(path).map(drop).map_err(|e| e.error)
+        }
+        Some(temp) => temp.persist(path).map(drop).map_err(|e| e.error),
+        None => fs::remove_file(path),
+    };
+    if let Err(error) = result {
+        #[cfg(windows)]
+        if before.readonly {
+            before.permissions(path)?;
+        }
+        return Err(error.into());
+    }
+    if after.bytes.is_some() {
+        after.permissions(path)?;
+    }
+    Ok(())
+}
+
+/// Called under the patch directory lock. Read the *final* local INI so a
+/// shared preset and a manual edit cannot choose different game settings.
+pub(crate) fn sync_locked<T>(
+    target: &core::DeploymentTarget,
+    record: &core::Record,
+    patch: Option<&[u8]>,
+    commit: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if !check_scheme(target, record) {
+        return commit();
+    }
+    let Some(root) = project(&target.game_exe) else {
+        return commit();
+    };
+    let enable = record.upstream_version.as_deref() == Some(upstream040::BUGFIX2)
+        && patch.map(active).transpose()?.unwrap_or(false);
+    let receipt = core::no_links(&target.directory.join(core::OWN).join(RECEIPT))?;
+    let existing = receipt.try_exists()?;
+    if !enable && !existing {
+        return commit();
+    }
+    let path = core::no_links(&root.join(ENGINE))?;
+    let _lock = win::game_lock(&path)?;
+    let current = State::read(&path)?;
+    let (backup, original, applied) = if existing {
+        let b = read_backup(&receipt)?;
+        let original = b.reconcile(&target.game_exe, &current)?;
+        let applied = if enable {
+            original.with_patch()?
+        } else {
+            current.clone()
+        };
+        (b, original, applied)
+    } else {
+        let applied = current.with_patch()?;
+        if applied == current {
+            return commit();
+        }
+        let b = Backup::new(
+            &target.game_exe,
+            &path,
+            &current,
+            applied.bytes.as_deref().unwrap_or_default(),
+        )?;
+        let mut temp = tempfile::NamedTempFile::new_in(receipt.parent().context("备份目录无效")?)?;
+        serde_json::to_writer(&mut temp, &b)?;
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(&receipt)?;
+        (b, current.clone(), applied)
+    };
+    let desired = if enable { &applied } else { &original };
+    let result = (|| {
+        core::assert_target_stopped(target)?;
+        replace(&path, &current, desired)?;
+        ensure!(State::read(&path)? == *desired, "Engine.ini 写入后校验失败");
+        commit()
+    })();
+    if result.is_err() {
+        let now = State::read(&path)?;
+        if now != current {
+            ensure!(
+                now.bytes == desired.bytes || now.bytes == current.bytes,
+                "Engine.ini 已变化，备份已保留"
+            );
+            replace(&path, &now, &current).context("Engine.ini 还原失败，备份已保留")?;
+        }
+    }
+    if (result.is_ok() && !enable) || (result.is_err() && !existing) {
+        ensure!(
+            core::read_bounded(&receipt, 2 * core::CONFIG_LIMIT)? == serde_json::to_vec(&backup)?,
+            "Engine.ini 备份已变化，未删除"
+        );
+        fs::remove_file(&receipt)?;
+        backup.prune(&path);
+    }
+    result
+}

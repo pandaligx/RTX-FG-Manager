@@ -1,0 +1,17 @@
+{
+  "schema": 3,
+  "games": {
+    "schema": 1,
+    "revision": 202612070324,
+    "file": "names-27a39553c66554e46ec6.json",
+    "bytes": 673440,
+    "sha256": "27a39553c66554e46ec6e6bcb2ec4f239fc692b1d91b07bbe4ba330c38108867"
+  },
+  "labels": {
+    "schema": 1,
+    "revision": 202612120700,
+    "file": "names-df4c10fabf37e23ce974.json",
+    "bytes": 132886,
+    "sha256": "df4c10fabf37e23ce9742c6e1e722104258fdb12504f5b8c6d686efbc582de11"
+  }
+}

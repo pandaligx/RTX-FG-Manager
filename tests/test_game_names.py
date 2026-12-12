@@ -27,6 +27,65 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(directory['entries'], self.catalog['entries'])
         names.validate(self.catalog)
 
+    def test_display_feed_matches_both_bundled_parts_without_changing_store_data(self):
+        feed = json.loads((ROOT / 'cloud/game-names-v3.json').read_bytes())
+        self.assertEqual(feed['schema'], 3)
+        self.assertEqual(feed['games'], json.loads((ROOT / 'cloud/game-names.json').read_bytes()))
+        part = feed['labels']
+        data = (ROOT / 'cloud/names' / part['file']).read_bytes()
+        self.assertEqual(data, (ROOT / 'rust/assets/game-labels.json').read_bytes())
+        self.assertEqual(len(data), part['bytes'])
+        self.assertEqual(names.hashlib.sha256(data).hexdigest(), part['sha256'])
+        labels = json.loads(data)
+        self.assertEqual(labels['revision'], part['revision'])
+        ids = {e['id'] for e in labels['entries']}
+        self.assertEqual(len(ids), len(labels['entries']))
+        self.assertTrue(ids.isdisjoint(e['id'] for e in self.catalog['entries']))
+        for row in labels['entries']:
+            self.assertEqual(set(row), {'id', 'zh', 'en'})
+            self.assertTrue(names.valid_text(row['en']) and names.valid_text(row['zh']))
+        self.assertGreater(len(self.catalog['entries']) + len(ids), 7000)
+
+    def test_new_windows_titles_update_without_store_ids_and_survive_incomplete_queries(self):
+        def row(num, lang='zh', zh='新游戏'):
+            return {'item': {'value': f'http://www.wikidata.org/entity/Q{num}'},
+                    'en': {'value': f'Example {num}'}, 'zh': {'value': zh, 'xml:lang': lang}}
+        rows = [row(i) for i in range(1, 10)] + [
+            row(2, 'zh-hans', '新游戏二'), row(2, 'zh-cn', '新游戏 2'),
+            row(30, zh='bad name'), row(31, zh='字' * 161), row(32, zh='错误\u202e'),
+        ]
+        with tempfile.TemporaryDirectory(prefix='rtxfg-names-feed-') as folder:
+            root = Path(folder)
+            (root / 'cloud/names').mkdir(parents=True)
+            (root / 'rust/assets').mkdir(parents=True)
+            games = root / 'rust/assets/game-names.json'
+            games.write_text('{"entries":[{"id":"Q1"}]}')
+            legacy = root / 'cloud/game-names.json'
+            legacy.write_text('{"revision":101}')
+            feed = root / 'cloud/game-names-v3.json'
+            names.publish_labels(root, rows, 100)
+            initial = feed.read_bytes()
+            labels = root / 'rust/assets/game-labels.json'
+            original = labels.read_bytes()
+            entries = json.loads(original)['entries']
+            self.assertEqual(len(entries), 8)
+            self.assertEqual(entries[0], {'id': 'Q2', 'en': 'Example 2', 'zh': '新游戏 2'})
+            names.publish_labels(root, list(reversed(rows)), 102)
+            self.assertEqual(feed.read_bytes(), initial)
+            for broken in [[], rows[:3]]:
+                with self.assertRaises(ValueError):
+                    names.publish_labels(root, broken, 103)
+                self.assertEqual(labels.read_bytes(), original)
+                self.assertEqual(feed.read_bytes(), initial)
+            # Gaining a store mapping removes the redundant title. The legacy
+            # client manifest and the previous immutable blob remain untouched.
+            games.write_text('{"entries":[{"id":"Q1"},{"id":"Q2"}]}')
+            names.publish_labels(root, rows, 104)
+            self.assertEqual(json.loads(labels.read_bytes())['entries'], entries[1:])
+            self.assertEqual(json.loads(feed.read_bytes())['labels']['revision'], 104)
+            self.assertEqual(legacy.read_text(), '{"revision":101}')
+            self.assertEqual((root / 'cloud/names' / json.loads(initial)['labels']['file']).read_bytes(), original)
+
     def test_catalog_bytes_survive_windows_git_checkout(self):
         # Git for Windows commonly has autocrlf=true. Integrity metadata must
         # describe the checked-out bytes as well as the repository blobs.
@@ -37,7 +96,8 @@ class CatalogTests(unittest.TestCase):
             git('init', '--quiet')
             git('config', 'core.autocrlf', 'true')
             (root / '.gitattributes').write_bytes((ROOT / '.gitattributes').read_bytes())
-            paths = ['cloud/names/names-' + 'a' * 20 + '.json', 'rust/assets/game-names.json']
+            paths = ['cloud/names/names-' + 'a' * 20 + '.json', 'rust/assets/game-names.json',
+                     'rust/assets/game-labels.json']
             data = b'{"entries":[]}\n'
             for name in paths:
                 path = root / name
@@ -85,6 +145,8 @@ class CatalogTests(unittest.TestCase):
         self.assertIn('RELEASE_TAG: \'\'', workflow)
         self.assertIn('git add -- rust/assets/game-names.json cloud/game-names.json cloud/names', workflow)
         self.assertIn('cloud/names recommendations/src/game-directory.json', workflow)
+        self.assertIn('rust/assets/game-labels.json cloud/game-names-v3.json', workflow)
+        self.assertIn('--windows-labels --fetch', workflow)
         self.assertLess(workflow.index('node recommendations/src/build-games.mjs'), workflow.index('git add --'))
         self.assertIn('node --test recommendations/tests/games.test.mjs', workflow)
         self.assertNotIn('--force', workflow)

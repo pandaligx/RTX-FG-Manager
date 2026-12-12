@@ -2069,7 +2069,7 @@ impl Render for Recommendations {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                TitleBar::new().child(
+                content_title_bar(cx).child(
                     div()
                         .h_flex()
                         .gap_2()
@@ -2080,9 +2080,7 @@ impl Render for Recommendations {
                                 .size_4()
                                 .object_fit(ObjectFit::Contain)
                                 .into_any_element(),
-                            None => Icon::new(IconName::LayoutDashboard)
-                                .size_4()
-                                .into_any_element(),
+                            None => Icon::new(GAME_ICON).size_4().into_any_element(),
                         })
                         .child(div().min_w_0().text_sm().child(game_title)),
                 ),
@@ -2266,10 +2264,6 @@ impl Recommendations {
                         })),
                     ),
             );
-            let game_title = game_names::display(&self.game, &self.names, true);
-            if let Some(group) = self.browse_identity().filter(|id| id.name != game_title) {
-                top = top.child(div().text_sm().child(group.name));
-            }
             if let Some(active) = self.identity.as_ref()
                 && rec::GameLink::saved(&self.game, active).is_some()
             {
@@ -2990,6 +2984,26 @@ impl Recommendations {
                 parameters: parts[1] && has_parameters,
                 runtimes: parts[2] && has_runtimes,
             };
+            if action.parameters()
+                && parameter_error.is_none()
+                && rtx_fg_manager::silver_palace::eligible(
+                    std::path::Path::new(&self.game.exe),
+                    &card.content.scheme,
+                    available.as_deref().ok(),
+                )
+                && card
+                    .content
+                    .presets
+                    .as_ref()
+                    .is_some_and(|p| rtx_fg_manager::silver_palace::uses_xess(&p.values))
+            {
+                body = body.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().primary)
+                        .child(self.t(rtx_fg_manager::silver_palace::NOTICE)),
+                );
+            }
             let choices = [
                 (0, self.t("补丁方案"), true),
                 (1, self.t("参数"), has_parameters),

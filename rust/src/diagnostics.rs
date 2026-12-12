@@ -55,7 +55,7 @@ pub fn decode_ini(bytes: &[u8]) -> Result<(String, Encoding)> {
         },
     ))
 }
-fn encode_ini(text: &str, encoding: Encoding) -> Vec<u8> {
+pub(crate) fn encode_ini(text: &str, encoding: Encoding) -> Vec<u8> {
     match encoding {
         Encoding::Utf8 => text.as_bytes().to_vec(),
         Encoding::Utf8Bom => [&[239, 187, 191][..], text.as_bytes()].concat(),
