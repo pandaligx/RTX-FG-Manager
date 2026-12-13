@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.54/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.54/RTXManager-4.3.54-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.55/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.55/RTXManager-4.3.55-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## Download
 
-**Version 4.3.54** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.55** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Download | Purpose |
 | :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.54 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.54) | Default domestic source |
-| **GitHub** | [Open 4.3.54 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.54) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.54/RTXManager-4.3.54-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.54/RTXManager-4.3.54-x86_64.AppImage) | Linux x86_64 download |
+| **GitCode** | [Open 4.3.55 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.55) | Default domestic source |
+| **GitHub** | [Open 4.3.55 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.55) | Primary project and fallback |
+| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.55/RTXManager-4.3.55-x86_64.AppImage) | Linux x86_64 domestic mirror |
+| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.55/RTXManager-4.3.55-x86_64.AppImage) | Linux x86_64 download |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.54-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.55-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.54-x86_64.AppImage
-./RTXManager-4.3.54-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.55-x86_64.AppImage
+./RTXManager-4.3.55-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.54/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.55/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -82,13 +82,15 @@ Open **Setups shared by other players** in the right sidebar. Sort by **Most lik
 
 In this example the author tested 0.4.1 and the current patch is 0.4.3. The details flag the difference before installation. Anyone can browse public setups. Sign in by email to share one or vote.
 
+Select your avatar in the lower left and choose **Link profiles** to add a Bilibili, Douyin or HeyBox profile. Saved links appear on your existing and future setups and follow your account across devices. Clear a link and save to remove it. Each setup can have its own video tutorial.
+
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.54 highlights
+## 4.3.55 highlights
 
-- Added 1,779 entries to improve Chinese title recognition for standalone games. Custom names still take priority.
-- Click the magnifying glass at the upper left of the library to search at the bottom. Select all applies to the results. Press Esc to close search.
-- Fixed a Silver Palace startup error with XeSS and the original Dlssg_for_sm86 0.4.3-bugfix2. Shared presets also back up your game settings. Switching to DLSS or uninstalling the patch restores them.
+- Scans run faster and use less memory in folders with many textures or audio files. Thanks to [@PuerJJJ](https://github.com/PuerJJJ) for [PR #27](https://github.com/pandaligx/RTX-FG-Manager/pull/27).
+- Shared plans load as you scroll. Preview your card and notes before sharing. Your nickname, avatar and linked profiles sync across devices.
+- Click the GPU icon next to a plan to check compatibility. Added six P-series models and fixed a reset issue after replacing a GPU.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -234,7 +236,7 @@ Thanks to [sdli1995 / dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86
 
 | Platform | Contributors |
 | --- | --- |
-| <img src="rust/assets/profile-bilibili.svg" width="18" height="18" alt=""> Bilibili | [大大大怪将军阁下](https://space.bilibili.com/608531525), [云外逸声](https://space.bilibili.com/256887068), [坏坏的帅帅啊](https://space.bilibili.com/296225145) |
+| <img src="rust/assets/profile-bilibili.svg" width="18" height="18" alt=""> Bilibili | [大大大怪将军阁下](https://space.bilibili.com/608531525), [云外逸声](https://space.bilibili.com/256887068), [坏坏的帅帅啊](https://space.bilibili.com/296225145), [qwe91290880](https://space.bilibili.com/2181676) |
 | <img src="rust/assets/profile-heybox.svg" width="18" height="18" alt=""> HeyBox | [落日无序的米莉安](https://www.xiaoheihe.cn/bbs/user_profile_share?user_id=c7cf681e8605&h_src=heyboxapp) (tutorials), [ISHOW操作](https://www.xiaoheihe.cn/bbs/user_profile_share?user_id=da8a6b53a57b&h_src=heyboxapp) |
 | <img src="rust/assets/profile-douyin.svg" width="18" height="18" alt=""> Douyin | [Tamako](https://v.douyin.com/6uPhwo0QQPg/) |
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.3.55 — 2026-12-13
+
+- Game library scans use less memory and run faster in folders with many textures, audio files or other assets. Thanks to [@PuerJJJ](https://github.com/PuerJJJ) for the optimization and regression test in [PR #27](https://github.com/pandaligx/RTX-FG-Manager/pull/27).
+- Shared plans load the next page as you scroll. Add a subtitle and preview your card and formatted notes while editing. The CPU model is filled in automatically. In plan details, you can expand or collapse the notes.
+- Use the profile icon at the bottom left to manage your account. Your nickname, avatar and linked Bilibili, Douyin and HeyBox profiles follow you across devices.
+- Click the GPU icon next to a plan to see supported models by feature. Six P102, P104 and P106 models are now available when renaming a GPU.
+- On Windows, a name backup for a disconnected GPU no longer blocks a reset after moving to a different PC or replacing the card. The backup stays available for the original GPU.
+
 ## 4.3.54 — 2026-12-12
 
 - Improved Chinese title matching for non-Steam games with 1,779 additional entries. Standalone games such as Azur Promilia and Silver Palace can now be identified from local installation details. Custom names still take priority.
