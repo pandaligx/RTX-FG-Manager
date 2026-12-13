@@ -20,12 +20,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Test runtime synchronization boundaries
@@ -39,7 +39,7 @@ jobs:
         run: |
           if ($env:BACKFILL -and $env:BACKFILL -ne 'none') { python tools/sync_runtimes.py --publish --backfill $env:BACKFILL }
           else { python tools/sync_runtimes.py --publish }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: runtime-sync-report
           path: .runtime-sync/report.json
@@ -50,12 +50,12 @@ jobs:
     timeout-minutes: 20
     steps:
       # GITHUB_TOKEN commits do not trigger the normal push mirror workflow.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Mirror validated metadata to GitCode

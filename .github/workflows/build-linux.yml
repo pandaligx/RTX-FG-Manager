@@ -43,11 +43,11 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Restore Linux build cache
         if: ${{ !inputs.repack_published }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -174,8 +174,9 @@ jobs:
             --mount "type=bind,source=$PWD/packaging/test-appimage-offline.sh,target=/test.sh,readonly" \
             rtxfg-offline bash -ec 'bash /test.sh /dist/*.AppImage'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          archive: true
           name: RTXManager-linux-x86_64-appimage
           path: dist/*.AppImage
           if-no-files-found: error
@@ -183,7 +184,7 @@ jobs:
 
       - name: Save Linux build cache
         if: ${{ always() && !inputs.repack_published }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry
