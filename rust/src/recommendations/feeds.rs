@@ -71,14 +71,17 @@ pub enum FeedFilter {
     Reported,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct FeedCursor(Vec<(GameIdentity, u32)>);
 
+#[derive(Clone)]
 pub struct FeedPage {
     pub items: Vec<Card>,
     pub total: u64,
     pub next: Option<FeedCursor>,
     pub notice: Option<&'static str>,
+    pub my_avatar: Option<u8>,
+    pub my_profiles: Option<Box<LinkedProfiles>>,
 }
 
 fn first_routes(
@@ -128,6 +131,44 @@ fn first_routes(
 }
 
 impl Client {
+    /// An offline preview contains public cards only. Do not let an old cursor
+    /// drive paging, or cache a private filter, a personal vote or ownership.
+    pub fn cached_feeds(
+        &self,
+        game: &GameIdentity,
+        names: &game_names::Catalog,
+        catalog: &cloud::Catalog,
+        sort: CardSort,
+    ) -> Option<FeedPage> {
+        let mut keys = vec![game.clone()];
+        if let Some(entry) = game.reviewed_entry(names) {
+            let stable = format!("catalog:{}", entry.id().to_ascii_lowercase());
+            for key in std::iter::once(&stable)
+                .chain(entry.platform_keys())
+                .take(24)
+            {
+                if key != &game.id
+                    && let Ok(identity) = GameIdentity::new(key.clone(), entry.chinese().to_owned())
+                {
+                    keys.push(identity);
+                }
+            }
+        }
+        let mut covered = HashSet::new();
+        let mut pages = Vec::new();
+        for key in keys {
+            if covered.insert(key.id.clone())
+                && let Some(page) = self.cached_sorted(&key, catalog, sort)
+            {
+                covered.extend(page.group_keys.iter().cloned());
+                pages.push((key, 0, page));
+            }
+        }
+        let mut result = merge_pages(pages, sort);
+        result.next = None;
+        (!result.items.is_empty()).then_some(result)
+    }
+
     pub fn browse_feeds(
         &self,
         game: &GameIdentity,
@@ -138,19 +179,12 @@ impl Client {
         sort: CardSort,
     ) -> Result<FeedPage> {
         let first = more.is_none();
-        let routes = more.unwrap_or_else(|| {
-            if let Some(entry) = game.reviewed_entry(names) {
-                // Only a public catalog title leaves the machine on automatic discovery.
-                let matches = self.search(entry.chinese()).unwrap_or_default();
-                first_routes(game, entry, &matches)
-            } else {
-                FeedCursor(vec![(game.clone(), 0)])
-            }
-        });
+        let routes = more.unwrap_or_else(|| FeedCursor(vec![(game.clone(), 0)]));
+        let mut queue = std::collections::VecDeque::from(routes.0);
         let mut pages = Vec::new();
         let mut notice = None;
         let mut failed = None;
-        for (group, offset) in routes.0 {
+        while let Some((group, offset)) = queue.pop_front() {
             let page = match self.browse_sorted(
                 &group,
                 catalog,
@@ -165,12 +199,41 @@ impl Client {
                         notice = Some(offline_cache_notice(&e));
                         page
                     } else {
+                        if group.id == game.id
+                            && let Some(entry) = game.reviewed_entry(names)
+                        {
+                            queue.extend(first_routes(game, entry, &[]).0.into_iter().skip(1));
+                        }
                         failed = Some(e);
                         continue;
                     }
                 }
                 Err(e) => return Err(e),
             };
+            // Modern services describe the merged keys on the first page.
+            // Skip the directory round trip only for a fully covered entry.
+            // Keep the legacy discovery path for unmerged store histories.
+            if first
+                && group.id == game.id
+                && let Some(entry) = game.reviewed_entry(names)
+            {
+                let stable = format!("catalog:{}", entry.id().to_ascii_lowercase());
+                if !page.group_keys.contains(&game.id)
+                    || !page.group_keys.contains(&stable)
+                    || !entry
+                        .platform_keys()
+                        .iter()
+                        .all(|k| page.group_keys.contains(k))
+                {
+                    let matches = self.search(entry.chinese()).unwrap_or_default();
+                    queue.extend(
+                        first_routes(game, entry, &matches)
+                            .0
+                            .into_iter()
+                            .filter(|(g, _)| g.id != game.id && !page.group_keys.contains(&g.id)),
+                    );
+                }
+            }
             pages.push((group, offset, page));
         }
         if let Some(e) = failed {
@@ -181,14 +244,24 @@ impl Client {
         }
         let mut result = merge_pages(pages, sort);
         result.notice = notice;
+        if notice.is_some() {
+            // Do not issue background requests from an incomplete snapshot.
+            result.next = None;
+        }
         Ok(result)
     }
 }
 
 // Each source uses the selected order and the same stable tie breakers. Advance only
 // past the prefix actually displayed so the next global page cannot skip cards.
-fn merge_pages(pages: Vec<(GameIdentity, u32, Page)>, sort: CardSort) -> FeedPage {
+fn merge_pages(mut pages: Vec<(GameIdentity, u32, Page)>, sort: CardSort) -> FeedPage {
     const PAGE_SIZE: usize = 24;
+    let my_avatar = pages.iter().find_map(|(_, _, page)| page.my_avatar);
+    let my_profiles = pages
+        .iter_mut()
+        .filter_map(|(_, _, p)| p.my_profiles.take())
+        .max_by_key(|p| p.revision)
+        .map(Box::new);
     let mut streams = Vec::new();
     let mut rows = Vec::new();
     let mut first_ids = HashSet::new();
@@ -236,6 +309,8 @@ fn merge_pages(pages: Vec<(GameIdentity, u32, Page)>, sort: CardSort) -> FeedPag
         total,
         next: (!next.is_empty()).then_some(FeedCursor(next)),
         notice: None,
+        my_avatar,
+        my_profiles,
     }
 }
 
@@ -267,6 +342,9 @@ mod tests {
                     items,
                     total: 20,
                     next_offset: None,
+                    group_keys: vec![],
+                    my_avatar: None,
+                    my_profiles: None,
                 },
             )
         };
@@ -299,6 +377,9 @@ mod tests {
             total: items.len() as u64,
             items,
             next_offset: None,
+            group_keys: vec![],
+            my_avatar: None,
+            my_profiles: None,
         }
     }
 
@@ -359,6 +440,87 @@ mod tests {
     }
 
     #[test]
+    fn modern_group_opens_in_one_get_and_cached_page_drops_private_state() -> Result<()> {
+        let names = game_names::bundled();
+        let id = identity(STEAM);
+        let entry = id.reviewed_entry(&names).unwrap();
+        let mut data = page(STEAM, (1..=24).rev());
+        data.group_keys = entry.platform_keys().to_vec();
+        data.group_keys.push(LEGACY.into());
+        data.next_offset = Some(24);
+        data.items[0].liked = true;
+        data.items[0].mine = true;
+        data.items[0].avatar = 8;
+        data.items[0].content.cpu_model = "i5-12450H".into();
+        data.items[0].content.subtitle = "2K".into();
+        let mut payload = json!(data);
+        payload["myAvatar"] = json!(11);
+        let (origin, server) = mock_service(vec![(200, payload)]);
+        let dir = tempfile::tempdir()?;
+        let client = online_test_client(dir.path(), origin);
+        let catalog = cloud::bundled();
+        let live = client.browse_feeds(
+            &id,
+            &names,
+            &catalog,
+            FeedFilter::Public,
+            None,
+            CardSort::Likes,
+        )?;
+        assert_eq!(live.items.len(), 24);
+        assert!(live.next.is_some());
+        let calls = server.join().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].contains("application/vnd.rtxfg.cards-v2+json"));
+        assert_eq!(live.my_avatar, Some(11));
+        assert!(live.items[0].mine && live.items[0].liked);
+        let cached = core::read_json(&client.cache_path(STEAM), RESPONSE_LIMIT)?;
+        assert!(cached.get("myAvatar").is_none());
+        assert_eq!(cached["items"][0]["mine"], false);
+        assert_eq!(cached["items"][0]["liked"], false);
+        let mut times = vec![];
+        for _ in 0..25 {
+            let start = std::time::Instant::now();
+            let warm = client
+                .cached_feeds(&id, &names, &catalog, CardSort::Likes)
+                .unwrap();
+            times.push(start.elapsed().as_micros());
+            assert_eq!(warm.items.len(), 24);
+            assert!(warm.next.is_none());
+            let card = &warm.items[0];
+            assert!(!card.mine && !card.liked);
+            assert_eq!(card.avatar, 8);
+            assert!(card.content.card_lines().1.contains("i5-12450H"));
+        }
+        times.sort_unstable();
+        println!(
+            "24-card public cache (25 samples), median={}us p95={}us",
+            times[12], times[23]
+        );
+        assert!(
+            client
+                .cached_feeds(&id, &names, &catalog, CardSort::Downloads)
+                .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_offset_does_not_start_a_scroll_loop() -> Result<()> {
+        let (origin, server) =
+            mock_service(vec![(200, json!({"items":[],"nextOffset":24,"total":60}))]);
+        let data = tempfile::tempdir()?;
+        let client = online_test_client(data.path(), origin);
+        assert!(
+            client
+                .browse(&identity(STEAM), &cloud::bundled(), 24, false, false)
+                .is_err()
+        );
+        assert_eq!(server.join().unwrap().len(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn first_open_collects_both_verified_groups_and_keeps_each_card_route() -> Result<()> {
         let names = game_names::bundled();
         let game: Game =
@@ -371,8 +533,8 @@ mod tests {
             {"id":LEGACY,"name":TITLE,"original":"Arknights: Endfield","keys":[LEGACY,EPIC],"recipes":8},
             {"id":"steam:292030","name":TITLE,"keys":["steam:292030"],"recipes":99}]});
         let (origin, server) = mock_service(vec![
-            (200, directory),
             (200, json!(page(STEAM, [2]))),
+            (200, directory),
             (200, json!(page(LEGACY, (3..11).rev()))),
         ]);
         let data = tempfile::tempdir()?;
@@ -485,6 +647,9 @@ mod tests {
                         items: p.items[offset as usize..end].to_vec(),
                         total: p.total,
                         next_offset: (end < p.items.len()).then_some(end as u32),
+                        group_keys: vec![],
+                        my_avatar: None,
+                        my_profiles: None,
                     };
                     (g, offset, part)
                 })
@@ -528,6 +693,7 @@ mod tests {
         }
         let mut loaded = HashSet::new();
         let mut more = None;
+        let started = std::time::Instant::now();
         loop {
             let page = client.browse_feeds(
                 &identity(STEAM),
@@ -538,6 +704,13 @@ mod tests {
                 CardSort::Likes,
             )?;
             assert!(page.notice.is_none());
+            if loaded.is_empty() {
+                println!(
+                    "First live batch: {} cards in {:?}",
+                    page.items.len(),
+                    started.elapsed()
+                );
+            }
             loaded.extend(page.items.into_iter().map(|c| c.id));
             more = page.next;
             if more.is_none() {

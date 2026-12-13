@@ -33,15 +33,21 @@ export function gameDirectory(db, entries = []) {
     const recipes=Number(db.prepare(`SELECT COUNT(*) n FROM recipes r JOIN users u ON u.id=r.author WHERE r.game IN (${group.map(()=>'?')}) AND r.status!='deleted' ${admin?'':"AND r.status='visible' AND u.blocked=0"+kitVisibilitySql(supportsKit)}`).get(...group).n);
     return {id:canonical,name:data?.name || canonical,original:data?.original || '',keys:group,recipes};
   };
-  const search=(query,admin=false,supportsKit=true)=>{
+  const displayName=id=>{
+    if(id.startsWith('custom:'))return known(id)?.name || id;
+    const canonical=resolve(id);
+    return (known(canonical)||known(id))?.name || canonical;
+  };
+  const matches=(query,admin=false,supportsKit=true)=>{
     const q=text(query,120,true), pattern='%'+q.replace(/[\\%_]/g,c=>'\\'+c)+'%';
     need(q.length>=2 || admin,'query_too_short');
     const records=db.prepare(`SELECT DISTINCT r.game id FROM recipes r JOIN users u ON u.id=r.author
       WHERE r.status!='deleted' ${admin?'':"AND r.status='visible' AND u.blocked=0"+kitVisibilitySql(supportsKit)}
       AND (json_extract(r.content,'$.game.name') LIKE ? ESCAPE '\\' OR r.game=?) ORDER BY r.updated DESC LIMIT 40`).all(pattern,q);
     const catalog=db.prepare("SELECT id FROM game_keys WHERE name LIKE ? ESCAPE '\\' OR original LIKE ? ESCAPE '\\' OR id=? ORDER BY name LIMIT 100").all(pattern,pattern,q);
-    return [...new Set([...records,...catalog].map(r=>resolve(r.id)))].slice(0,20).map(id=>describe(id,admin,supportsKit));
+    return [...new Set([...records,...catalog].map(r=>resolve(r.id)))].slice(0,20);
   };
+  const search=(query,admin=false,supportsKit=true)=>matches(query,admin,supportsKit).map(id=>describe(id,admin,supportsKit));
   const preview=(source,target)=>{
     source=gameId(source);target=gameId(target);
     need(known(source)&&known(target),'game_not_found',404);
@@ -73,5 +79,5 @@ export function gameDirectory(db, entries = []) {
     db.prepare("INSERT INTO audit(actor,action,target,created) VALUES(?,'undo_game_association',?,?)").run(actor,String(last.id),now);
     return {ok:true};
   });
-  return {resolve,ids,describe,search,preview,merge,undo,label:id=>known(id)?.name || id,history:()=>({revision:revision(),history:db.prepare('SELECT id,source,target,created,undone FROM game_mapping_changes ORDER BY id DESC LIMIT 10').all()})};
+  return {resolve,ids,describe,displayName,matches,search,preview,merge,undo,label:id=>known(id)?.name || id,history:()=>({revision:revision(),history:db.prepare('SELECT id,source,target,created,undone FROM game_mapping_changes ORDER BY id DESC LIMIT 10').all()})};
 }

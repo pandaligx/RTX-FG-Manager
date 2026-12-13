@@ -237,6 +237,7 @@ impl Manager {
                     ),
                     ("云外逸声", "https://space.bilibili.com/256887068"),
                     ("坏坏的帅帅啊", "https://space.bilibili.com/296225145"),
+                    ("qwe91290880", "https://space.bilibili.com/2181676"),
                 ],
             ),
             (
@@ -688,7 +689,7 @@ impl Manager {
                     .into_any_element()
                 })
                 .description(self.t(
-                    "卸载已记录的补丁、还原运行库和显卡名称，清空设置与缓存；成功后删除重置备份。",
+                    "卸载已记录的补丁，还原运行库和当前显卡名称，清空设置与缓存。保留未连接显卡的名称备份。",
                 )),
             );
         if let Some(path) = self.c.reset_backup.clone() {

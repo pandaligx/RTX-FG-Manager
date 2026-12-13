@@ -64,6 +64,12 @@ fn rename_and_restore_cycle_updates_a_copied_prefix_registry() -> anyhow::Result
         "DeviceDesc must be renamed"
     );
 
+    for alias in ["NVIDIA P104-100", "NVIDIA P106-090"] {
+        let current = gpu_alias::enumerate()?.remove(0);
+        gpu_alias::apply(current, Some(alias))?;
+        assert_eq!(gpu_alias::enumerate()?[0].name, alias);
+    }
+
     // A backup record must exist so restore is possible.
     gpu_alias::restore_all()?;
     let after = gpu_alias::enumerate()?

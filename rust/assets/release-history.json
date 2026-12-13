@@ -1,5 +1,25 @@
 [
   {
+    "version": "4.3.54",
+    "notes": {
+      "zh-CN": "## 更新内容\n\n- 改善非 Steam 游戏的中文名识别，新增 1,779 条名称记录。《蓝色星原：旅谣》《白银之城》等独立客户端可按安装信息匹配中文名，手动改名仍优先。\n- 游戏库的全选和搜索移到工具栏左侧。点放大镜打开底部悬浮搜索框，按 Esc 收起。搜索时全选只影响当前结果。\n- 修复《白银之城》使用原版 Dlssg_for_sm86 0.4.3-bugfix2 选择 XeSS 帧生成时可能在进入主菜单前报错的问题。应用本地或玩家分享的 XeSS 参数时，管理器会备份 Engine.ini 并将调整后的文件设为只读。切回 DLSS、关闭补丁帧生成或卸载补丁时自动还原。\n- 游戏库改用手柄图标，统一各窗口标题栏与内容区的底色。玩家方案列表不再重复显示英文游戏名。",
+      "en": "## Release notes\n\n- Improved Chinese title matching for non-Steam games with 1,779 additional entries. Standalone games such as Azur Promilia and Silver Palace can now be identified from local installation details. Custom names still take priority.\n- Moved Select all and Search to the left of the library toolbar. Click the magnifying glass to open the floating search field at the bottom. Press Esc to close it. Select all affects only the filtered results.\n- Fixed a startup error that could occur before the Silver Palace main menu with XeSS frame generation and the original Dlssg_for_sm86 0.4.3-bugfix2. Applying a local or shared XeSS preset backs up Engine.ini and makes the adjusted file read-only. Switching back to DLSS, disabling frame generation in the patch or uninstalling the patch restores the file.\n- Added a gamepad icon for the library and matched window title bars to their content backgrounds. Shared plans no longer repeat the English game title above the list.",
+      "ru": "## Обновление\n\n- Для игр вне Steam добавлено 1 779 китайских названий. Названия, заданные вручную, имеют приоритет.\n- Поиск и выбор всех игр перенесены влево. Esc закрывает панель поиска. При фильтрации выбираются только видимые результаты.\n- Исправлен возможный сбой при запуске Silver Palace с XeSS в оригинальном Dlssg_for_sm86 0.4.3-bugfix2. Сохраняется резервная копия Engine.ini. При возврате к DLSS, отключении генерации кадров в патче или удалении патча файл восстанавливается.\n- Обновлены значок библиотеки и оформление окон. В списке общих настроек больше не дублируется английское название игры.",
+      "ja": "## 更新内容\n\n- Steam 以外のゲームの中国語名を 1,779 件追加しました。手動で設定した名前が優先されます。\n- 全選択と検索をツールバーの左に移しました。Esc で検索を閉じます。絞り込み中は検索結果だけが選択されます。\n- Silver Palace で通常版 Dlssg_for_sm86 0.4.3-bugfix2 の XeSS を選ぶと起動時にエラーになる問題を修正しました。Engine.ini をバックアップし、DLSS に戻したとき、パッチのフレーム生成を無効にしたとき、またはパッチを削除したときに復元します。\n- ライブラリのアイコンとタイトルバーの色を変更し、共有プランでの英語名の重複表示を解消しました。",
+      "ko": "## 업데이트\n\n- Steam 외 게임의 중국어 이름 1,779개를 추가했습니다. 직접 입력한 이름을 우선합니다.\n- 전체 선택과 검색을 도구 모음 왼쪽으로 옮겼습니다. Esc로 검색창을 닫을 수 있으며 검색 중에는 결과만 선택됩니다.\n- Silver Palace에서 원본 Dlssg_for_sm86 0.4.3-bugfix2의 XeSS 사용 시 발생하던 시작 오류를 수정했습니다. Engine.ini를 백업한 뒤 DLSS로 전환하거나 패치의 프레임 생성을 끄거나 패치를 삭제하면 복원합니다.\n- 라이브러리 아이콘과 창 제목 표시줄 색상을 변경하고 공유 목록에서 영어 게임 이름이 중복 표시되던 문제를 해결했습니다."
+    }
+  },
+  {
+    "version": "4.3.53",
+    "notes": {
+      "zh-CN": "## 更新内容\n- RTX Encore 升级到 2.7.0。RTX 30 系列可在光线重建预设 F 下使用性能优化。需要兼容的光线重建文件，更改后请重启游戏。\n- 帧生成预设 C 支持精细帧保护。部分 DX12 游戏可同时使用光线重建和超分前神经渲染。\n- 修复导入配置时丢失预设 F 的问题。旧版的光线重建性能设置会保留。加强配置和下载文件检查。",
+      "en": "## What's new\n- RTX Encore 2.7.0 adds Ray Reconstruction Performance for RTX 30 GPUs with preset F and a compatible runtime. Restart the game after changing this option.\n- Frame generation preset C supports Refined protection. Compatible DX12 games can combine Pre-SR Neural Rendering with Ray Reconstruction.\n- Imports retain preset F and previous performance settings. Configuration and download checks have been strengthened.",
+      "ru": "## Обновление\n- RTX Encore 2.7.0 ускоряет реконструкцию лучей на RTX 30 с пресетом F и совместимой библиотекой. После изменения перезапустите игру.\n- Для пресета C доступна улучшенная защита кадров. В совместимых играх DX12 нейронный рендеринг до масштабирования работает с реконструкцией лучей.\n- При импорте сохраняются пресет F и настройки ускорения. Улучшена проверка файлов.",
+      "ja": "## 更新内容\n- RTX Encore 2.7.0 に更新。RTX 30 シリーズではプリセット F と対応ランタイムでレイ再構成を高速化できます。変更後はゲームを再起動してください。\n- プリセット C が Refined 保護に対応。対応する DX12 ゲームで超解像処理前のニューラルレンダリングとレイ再構成を併用できます。\n- 読み込み時にプリセット F と既存の高速化設定を保持し、ファイルの検証を強化しました。",
+      "ko": "## 업데이트\n- RTX Encore 2.7.0에서 RTX 30 시리즈는 프리셋 F와 호환 런타임으로 레이 재구성 성능을 높일 수 있습니다. 변경 후 게임을 다시 시작하세요.\n- 프리셋 C에서 정밀 보호를 지원합니다. 호환되는 DX12 게임에서 초해상도 처리 전 신경 렌더링과 레이 재구성을 함께 사용할 수 있습니다.\n- 가져올 때 프리셋 F와 기존 최적화 설정을 유지하며 파일 검사를 강화했습니다."
+    }
+  },
+  {
     "version": "4.3.52",
     "notes": {
       "zh-CN": "## 更新内容\n\n- 新装 MFGUnlocker.asi 搭配 OptiScaler 时，会一并安装配套的 Streamline 2.14.16。游戏内菜单可用简体中文或英语查看当前帧生成状态。《风暴之门》在 RTX 4060 Ti 的 DX12 AI 对局中实测达到 4X，卸载重装并再次启动游戏后，所选的 2X 仍然生效。\n- 修复 MFG 插件卸载后留下管理器创建的 `OptiScaler.ini`、再次安装时误报缺少 OptiScaler 10 的问题。游戏原有的设置和其他插件会保留。\n- MFG Unlocker 1.7.3 支持选择新装 OptiScaler 的入口，也可只给现有 OptiScaler 加装 ASI。安装时可选 MFG 菜单语言，首次默认按系统地区使用简体中文或英语。",

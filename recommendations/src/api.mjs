@@ -1,23 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import {presetMetadata} from './presets.mjs';
-import { ApiError, exact, need, recipe, gameId, text, uuid, legacyNotes, NOTES_LIMIT } from './contracts.mjs';
+import { ApiError, exact, need, recipe, gameId, text, uuid, legacyNotes, NOTES_LIMIT, creatorLinks as validateLinks } from './contracts.mjs';
 import { hasYanyunKit, kitVisibilitySql } from './runtimes.mjs';
 import { authService } from './auth.mjs';
 import { gameDirectory } from './games.mjs';
+import { feedReader, publicIndex, trafficLimit } from './feed.mjs';
 import { cleanExpired, limit, transaction, selectRecipes, publicRecipe, deleteRecipe } from './store.mjs';
+
+// Stored as a stable single-byte index. Only accept bundled avatars.
+const AVATAR_COUNT = 148;
 
 export function createApi(db, options) {
   const now = options.now || (() => Math.floor(Date.now()/1000));
   const auth = authService(db, { ...options, now });
   const games=gameDirectory(db,options.games || []);
+  const index=publicIndex(db);
+  const feed=feedReader(db,index);
+  const throttle=trafficLimit((id,t)=>limit(db,'read:'+id,t,60,180));
   let lastCleanup = 0;
   const lookup = id => db.prepare(selectRecipes + ' WHERE r.id=?').get(id);
+  const avatarOf = db.prepare('SELECT avatar FROM user_avatars WHERE user=?');
+  const nameOf = db.prepare('SELECT nickname FROM user_nicknames WHERE user=?');
+  const linksOf = db.prepare('SELECT revision,links FROM user_links WHERE user=?');
+  function profiles(user) {
+    const row=linksOf.get(user);
+    return {user,revision:row?.revision ?? 0,links:row ? JSON.parse(row.links) : {}};
+  }
+  const saveProfiles=db.prepare(`INSERT INTO user_links(user,revision,links) VALUES(?,1,?)
+    ON CONFLICT(user) DO UPDATE SET links=excluded.links,revision=revision+1`);
   return async ({ method, url, headers = {}, body = {}, ip = 'local' }) => {
     const t = now(), route = url.pathname;
     if (t-lastCleanup>3600) { cleanExpired(db,t); lastCleanup=t; }
-    limit(db,'read:' + auth.fingerprint(ip),t,60,180);
     if (method === 'GET' && route === '/v1/health') return { ok:true, protocol:1 };
-    if (method === 'GET' && route === '/v1/capabilities') return { presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, encore240:1, encore250:1, encore270:1, pipo042:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    throttle(auth.fingerprint(ip),t);
+    if (method === 'GET' && route === '/v1/capabilities') return { playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'GET' && route === '/v1/health/mail') {
       need(options.mailHealth?.().ok,'mail_unavailable',503);
@@ -29,8 +45,8 @@ export function createApi(db, options) {
     if (method === 'POST' && install) {
       exact(body,['operation']);
       need(uuid(body.operation),'invalid_operation');
-      const id = install[1], row = lookup(id);
-      need(row && row.status==='visible' && !db.prepare('SELECT blocked FROM users WHERE id=?').get(row.author).blocked,'install_target_gone',410);
+      const id = install[1];
+      need(db.prepare("SELECT 1 FROM recipes r JOIN users u ON r.author=u.id WHERE r.id=? AND r.status='visible' AND u.blocked=0").get(id),'install_target_gone',410);
       limit(db,'install:'+auth.fingerprint(ip),t,60,30);
       db.prepare('INSERT OR IGNORE INTO recipe_installs(recipe,operation) VALUES(?,?)').run(id,body.operation);
       return {ok:true};
@@ -38,6 +54,16 @@ export function createApi(db, options) {
     const user = auth.user(headers.authorization, method!=='GET');
     // Older test clients reject unknown JSON fields. Opt in to the feedback extension.
     const supportsInstalls = headers['x-rtxfg-recipe-installs'] === '1';
+    // Old managers reject unknown JSON fields. Reuse Accept, without adding a proxy header.
+    const accepted = (headers.accept || '').split(',').map(s=>s.trim());
+    const cardsV2 = accepted.includes('application/vnd.rtxfg.cards-v2+json');
+    const profileV1 = accepted.includes('application/vnd.rtxfg.profile-v1+json');
+    const linksV1 = accepted.includes('application/vnd.rtxfg.links-v1+json');
+    const pascal = accepted.includes('application/vnd.rtxfg.pascal-v1+json');
+    const hideAlias = alias => (!cardsV2 && alias.startsWith('NVIDIA ')) ||
+      (!pascal && /^NVIDIA P10[246]-/.test(alias));
+    const profile = id => ({avatar:avatarOf.get(id)?.avatar ?? 0, nickname:nameOf.get(id)?.nickname ?? '',
+      ...(linksV1 ? {linkedProfiles:profiles(id)} : {})});
     const feedback=headers['x-rtxfg-feedback'];
     const supportsKit = feedback === '16' && headers['x-rtxfg-yanyun-nr'] === '1';
     const checkKit = content => need(supportsKit || !hasYanyunKit(content.runtimes),'client_update_required',409);
@@ -75,9 +101,17 @@ export function createApi(db, options) {
     const addedFg=r=>r?.components.some(c=>c.kind==='encorefg');
     const crossStore=['4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback);
     const context=url.searchParams.get('game');
+    let displayGame;
     const card = (row,requested=context) => {
       const result=publicRecipe(db,row,user,['2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback),['3','4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback),['5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback));
       if (supportsInstalls) result.downloads = Number(row.downloads);
+      if (cardsV2) result.avatar = row.avatar;
+      else {
+        delete result.content.cpuModel;
+        delete result.content.subtitle;
+      }
+      // Old apps reject the entire page on an unrecognized model.
+      if (hideAlias(result.content.gpuAlias)) result.content.gpuAlias = 'unknown';
       if(!['6','7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.presets;
       if(!['7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.runtimes;
       if((!nativeSL || !privateSL) && result.content.runtimes){
@@ -97,7 +131,15 @@ export function createApi(db, options) {
       if(!supportsDelta6 && delta6(result.content)) delete result.content.presets;
       if(!mfg171 && newMfg(result.content.presets)) delete result.content.presets;
       if (!creatorLinks) delete result.content.links;
+      // Overlay the account credit at read time. Old signatures, likes,
+      // submission keys, revision numbers and timestamps stay intact.
       if (!supportsAuthorName) delete result.content.authorName;
+      else if (row.nickname) {
+        // Only the owner can recover a previous byline when clearing a
+        // nickname in another window while this post is being edited.
+        if (profileV1 && result.mine) result.ownSignature=result.content.authorName ?? '';
+        result.content.authorName=row.nickname;
+      }
       if (!mfg172 && result.content.presets?.profile === 'rtxmfg_universal_133') {
         for (const part of ['values','defaults']) delete result.content.presets[part].rtx_xemfg_route;
         if (!Object.keys(result.content.presets.values).length) delete result.content.presets;
@@ -110,16 +152,28 @@ export function createApi(db, options) {
       if(unsupportedPreset(result.content)) delete result.content.presets;
       if(headers['x-rtxfg-anr']!=='1' && result.content.scheme==='anr-fg') delete result.content.presets;
       if(crossStore && requested) {
-        need(games.resolve(requested)===games.resolve(row.game),'game_mismatch');
-        result.content.game={id:requested,name:games.describe(requested).name};
-        // A custom ID is a hash of its exact name; keep its original public label.
-        if(requested.startsWith('custom:')) result.content.game.name=games.label(requested);
+        need(requested===row.game || games.resolve(requested)===games.resolve(row.game),'game_mismatch');
+        // All cards on this page share one requested group. A custom ID is a hash of its exact name.
+        if (displayGame?.id !== requested) displayGame={id:requested,name:games.displayName(requested)};
+        result.content.game={...displayGame};
       }
       if(!crossStore){delete result.content.platform;delete result.content.edition;}
       if(!['8','9','10','11','12','13','14','15','16'].includes(feedback)) result.content.notes=legacyNotes(result.content.notes);
       return result;
     };
     if (method === 'GET' && route === '/v1/me') { need(user,'login_required',401); return { id:user.id, admin:user.admin, expiresAt:user.expires }; }
+    if (method === 'GET' && route === '/v1/me/profile') {
+      need(user,'login_required',401);
+      return profile(user.id);
+    }
+    if (method==='GET' && route==='/v1/me/links') {
+      need(user,'login_required',401);
+      return profiles(user.id);
+    }
+    if (method === 'GET' && route === '/v1/me/avatar') {
+      need(user,'login_required',401);
+      return {avatar:avatarOf.get(user.id)?.avatar ?? 0};
+    }
     if (method === 'POST' && route === '/v1/auth/logout') { exact(body,[]); auth.logout(headers.authorization); return { ok:true }; }
     if (method === 'GET' && route === '/v1/recipes') {
       const game = gameId(url.searchParams.get('game'));
@@ -129,19 +183,20 @@ export function createApi(db, options) {
       const reported=url.searchParams.get('reported')==='1';
       need(!(mine && reported),'invalid_filter');
       need(!(mine || reported) || user,'login_required',401);
-      const group=crossStore?games.ids(game):[game],scope=` WHERE r.game IN (${group.map(()=>'?')})`;
-      // A legacy client would silently apply only the base patch. Filter before pagination.
-      const where = scope+kitVisibilitySql(supportsKit)+(mine ? " AND r.author=? AND r.status!='deleted'" : reported ? " AND r.status!='deleted' AND EXISTS(SELECT 1 FROM reports p WHERE p.recipe=r.id AND p.user=? AND p.active=1)" : " AND r.status='visible' AND author.blocked=0");
-      const args = mine || reported ? [...group,user.id] : group;
+      const group=crossStore?games.ids(game):[game];
       const sort = url.searchParams.get('sort') || 'likes';
-      const orders = { likes:'likes DESC,updated DESC,id', updated:'updated DESC,id', downloads:'downloads DESC,updated DESC,id' };
-      need(Object.hasOwn(orders,sort),'invalid_sort');
-      const rows = db.prepare('SELECT * FROM ('+selectRecipes+where+') ORDER BY '+orders[sort]+' LIMIT 25 OFFSET ?').all(...args,offset);
-      const count = db.prepare('SELECT COUNT(*) count FROM recipes r JOIN users author ON author.id=r.author'+where).get(...args).count;
-      return { items: rows.slice(0,24).map(row=>card(row,game)), total:Number(count), nextOffset:rows.length>24?offset+24:null };
+      const {rows,total,nextOffset}=feed({game,group,sort,offset,mine,reported,user,supportsKit,crossStore,t});
+      return { items: rows.map(row=>card(row,game)), total,nextOffset,
+        ...(cardsV2 && crossStore && offset===0 && group.length<=512 ? {groupKeys:group} : {}),
+        ...(linksV1 && user && offset===0 ? {myProfiles:profiles(user.id)} : {}),
+        ...(cardsV2 && user ? {myAvatar:avatarOf.get(user.id)?.avatar ?? 0} : {}) };
     }
     if (method === 'GET' && route === '/v1/games') {
-      if(crossStore)return {items:games.search(url.searchParams.get('q') || '',false,supportsKit)};
+      if(crossStore) {
+        const q=text(url.searchParams.get('q') || '',120);
+        const ids=index(JSON.stringify(['games',q,supportsKit]),t,()=>games.matches(q,false,supportsKit));
+        return {items:ids.map(id=>games.describe(id,false,supportsKit))};
+      }
       const q = text(url.searchParams.get('q') || '',120);
       need(q.length>=2,'query_too_short');
       const escaped = q.replace(/[\\%_]/g, c=>'\\'+c);
@@ -159,6 +214,43 @@ export function createApi(db, options) {
       return card(row);
     }
     if (user && method!=='GET') limit(db,'write:'+user.id,t,60,30);
+    if (method==='PUT' && route==='/v1/me/links') {
+      need(user,'login_required',401);
+      exact(body,['user','revision','links']);
+      // The bearer token always selects the account. The form's owner and
+      // revision only guard against account switches and stale devices.
+      need(body.user===user.id,'account_changed',409);
+      need(Number.isSafeInteger(body.revision) && body.revision>=0,'invalid_revision');
+      const keys=['bilibili','douyin','heybox'];
+      exact(body.links,keys);
+      const links=validateLinks(body.links);
+      return transaction(db,()=>{
+        const current=profiles(user.id);
+        const same=keys.every(key=>links[key]===current.links[key]);
+        if (same && (current.revision===body.revision || current.revision===body.revision+1)) return current;
+        need(current.revision===body.revision,'links_changed',409);
+        saveProfiles.run(user.id,JSON.stringify(links));
+        return profiles(user.id);
+      });
+    }
+    if (method==='PUT' && route==='/v1/me/profile') {
+      need(user,'login_required',401);
+      exact(body,['nickname']);
+      const nickname=text(body.nickname,32,true);
+      need(!/[\p{Cc}\p{Zl}\p{Zp}\u200B\u200E\u200F\uFEFF@]/u.test(body.nickname)
+        && (body.nickname==='' || /[\p{L}\p{N}\p{S}]/u.test(nickname)), 'invalid_nickname');
+      if (nickname) db.prepare('INSERT INTO user_nicknames(user,nickname) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET nickname=excluded.nickname').run(user.id,nickname);
+      else db.prepare('DELETE FROM user_nicknames WHERE user=?').run(user.id);
+      return profile(user.id);
+    }
+    if (method==='PUT' && route==='/v1/me/avatar') {
+      need(user,'login_required',401);
+      exact(body,['avatar']);
+      need(Number.isInteger(body.avatar) && body.avatar>=0 && body.avatar<=AVATAR_COUNT,'invalid_avatar');
+      if (body.avatar===0) db.prepare('DELETE FROM user_avatars WHERE user=?').run(user.id);
+      else db.prepare('INSERT INTO user_avatars(user,avatar) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET avatar=excluded.avatar').run(user.id,body.avatar);
+      return {avatar:body.avatar};
+    }
     if (method === 'POST' && route === '/v1/recipes') {
       exact(body,['submission','content']); need(uuid(body.submission),'invalid_submission');
       const content = recipe(body.content), encoded=JSON.stringify(content);
@@ -190,13 +282,13 @@ export function createApi(db, options) {
       }
       if (match[2]==='report' && ['PUT','DELETE'].includes(method)) {
         need(row.author!==user.id,'own_recipe_report');
+        const old=db.prepare('SELECT * FROM reports WHERE recipe=? AND user=?').get(row.id,user.id);
+        need((row.status==='visible' || old?.active) && !db.prepare('SELECT blocked FROM users WHERE id=?').get(row.author).blocked,'not_found',404);
         if(method==='DELETE') {
           exact(body,[]);
           db.prepare('UPDATE reports SET active=0 WHERE recipe=? AND user=?').run(row.id,user.id);
         } else {
           exact(body,['reason']); const reason=text(body.reason,200);
-          const old=db.prepare('SELECT * FROM reports WHERE recipe=? AND user=?').get(row.id,user.id);
-          need(row.status==='visible' || old?.active,'not_found',404);
           need(!old || old.reviewed_revision<row.revision,'report_reviewed',409);
           db.prepare(`INSERT INTO reports(recipe,user,reason,created) VALUES(?,?,?,?)
             ON CONFLICT(recipe,user) DO UPDATE SET reason=excluded.reason,created=excluded.created,active=1`).run(row.id,user.id,reason,t);
@@ -220,7 +312,14 @@ export function createApi(db, options) {
       checkKit(content);
       const original=JSON.parse(row.content);content.game=original.game;
       if (!creatorLinks && original.links) content.links = original.links;
-      if (!supportsAuthorName && original.authorName) content.authorName = original.authorName;
+      if (!supportsAuthorName || row.nickname && (!content.authorName || content.authorName===row.nickname)) {
+        if (original.authorName) content.authorName = original.authorName;
+        else delete content.authorName;
+      }
+      if (!cardsV2) {
+        for (const key of ['cpuModel','subtitle']) if (original[key]) content[key]=original[key];
+      }
+      if (hideAlias(original.gpuAlias) && content.gpuAlias === 'unknown') content.gpuAlias = original.gpuAlias;
       if (!supportsEncore270 && original.scheme === content.scheme && original.patchVersion === content.patchVersion
           && original.presets?.profile === 'rtx_encore_json_v4' && Object.hasOwn(original.presets.values,'rrPerformance')) {
         content.presets ??= structuredClone(original.presets);
@@ -303,12 +402,13 @@ export function createApi(db, options) {
         if(filter==='duplicates')clauses.push('duplicateCount>1');
         if(query) {clauses.push("(json_extract(content,'$.game.name') LIKE ? ESCAPE '\\' OR json_extract(content,'$.title') LIKE ? ESCAPE '\\' OR game=?)");const pattern='%'+query.replace(/[\\%_]/g,c=>'\\'+c)+'%';args.push(pattern,pattern,query);}
         const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
-        const total=Number(db.prepare(cte+' SELECT COUNT(*) n FROM reviewed'+where).get(...args).n);
-        const rows=db.prepare(cte+' SELECT * FROM reviewed'+where+' ORDER BY updated DESC,id LIMIT 25 OFFSET ?').all(...args,offset);
+        const rows=db.prepare(cte+' SELECT *,COUNT(*) OVER() total FROM reviewed'+where+' ORDER BY updated DESC,id LIMIT 25 OFFSET ?').all(...args,offset);
+        const total=rows[0]?.total ?? (offset ? Number(db.prepare(cte+' SELECT COUNT(*) n FROM reviewed'+where).get(...args).n) : 0);
         return {items:rows.slice(0,24).map(r=>({...publicRecipe(db,r,user,true),reports:Number(r.reports),duplicateCount:Number(r.duplicateCount),authorBlocked:!!db.prepare('SELECT blocked FROM users WHERE id=?').get(r.author).blocked,reasons:db.prepare('SELECT reason FROM reports p JOIN users u ON u.id=p.user WHERE p.recipe=? AND p.active=1 AND u.blocked=0').all(r.id).map(v=>v.reason)})),total,nextOffset:rows.length>24?offset+24:null};
       }
       if(method==='GET' && route==='/v1/admin/reports') {
-        const rows=db.prepare(`SELECT r.*,COUNT(p.user) reports FROM recipes r JOIN reports p ON p.recipe=r.id
+        const rows=db.prepare(`SELECT r.*,h.links linkedProfiles,COUNT(p.user) reports FROM recipes r JOIN reports p ON p.recipe=r.id
+          LEFT JOIN user_links h ON h.user=r.author
           JOIN users u ON u.id=p.user WHERE r.status!='deleted' AND p.active=1 AND u.blocked=0 GROUP BY r.id ORDER BY MAX(p.created) DESC LIMIT 100`).all();
         return { items:rows.map(r=>({...publicRecipe(db,r,user),reports:Number(r.reports),reasons:db.prepare('SELECT reason FROM reports WHERE recipe=? AND active=1').all(r.id).map(v=>v.reason)})) };
       }

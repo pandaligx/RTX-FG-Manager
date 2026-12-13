@@ -1,6 +1,11 @@
 //! A single game-scoped dialog; browsing, login, sharing and preview keep context.
+use super::account::Account;
+use super::avatars::portrait;
 use super::*;
-use gpui_component::avatar::Avatar;
+#[path = "ui_recommendation_cards.rs"]
+mod cards;
+#[path = "ui_notes.rs"]
+mod note_ui;
 use gpui_component::button::DropdownButton;
 use gpui_component::input::{Textarea, TextareaState};
 use gpui_component::scroll::{Scrollbar, ScrollbarMode};
@@ -8,7 +13,7 @@ use gpui_component::table::{Table, TableBody, TableCell, TableHead, TableHeader,
 use rtx_fg_manager::{cloud, game_names, recommendations as rec, scanner::Game};
 use rtx_fg_manager::{encore, recommendation_presets, recommendation_runtimes};
 use rtx_fg_manager::{presets, recommendation_presets::Action as RecipeAction};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -23,25 +28,36 @@ enum Mode {
 }
 enum Update {
     Init(rec::Client),
-    ExactGroup(String, rec::GameIdentity, rec::FeedPage),
-    Page(rec::FeedPage, bool),
+    ExactGroup(String, rec::GameIdentity, rec::FeedPage, bool),
     Games(String, Vec<rec::GameCandidate>),
     Draft(rec::Recipe, bool),
-    Code(rec::Challenge, String),
-    Login(rec::Client),
-    Logout(rec::Client),
     Card(rec::Card),
     Voted(rec::Card),
     Removed,
     Reported(rec::Card),
 }
+// Keep a retry-bound failure separate from unrelated errors in this window.
+struct FeedFailure;
+
+// A public cache read can arrive before the network response. Keep both
+// independent of editor mutations and ignore responses to old filters.
+enum Reply {
+    Job(u64, Box<std::result::Result<Update, String>>),
+    Feed {
+        epoch: u64,
+        append: bool,
+        warm: bool,
+        result: std::result::Result<rec::FeedPage, String>,
+    },
+}
+
 struct Recommendations {
     owner: WeakEntity<Manager>,
     game: Game,
     identity: Option<rec::GameIdentity>,
     link_suggestion: Option<rec::GameLink>,
     show_history: bool,
-    catalog: cloud::Catalog,
+    catalog: Arc<cloud::Catalog>,
     names: Arc<game_names::Catalog>,
     labels: HashMap<String, String>,
     tr: i18n::Translator,
@@ -52,7 +68,20 @@ struct Recommendations {
     scroll_handles: HashMap<String, ScrollHandle>,
     candidates: Vec<rec::GameCandidate>,
     next: Option<rec::FeedCursor>,
-    visible: usize,
+    list: gpui::ListState,
+    feed_epoch: u64,
+    fetching: bool,
+    more_failed: bool,
+    pending_share: bool,
+    preview_expanded: bool,
+    notes_expanded: bool,
+    preview_scroll: ScrollHandle,
+    formatted_note: RefCell<Option<note_ui::Document>>,
+    account: Entity<Account>,
+    account_generation: u64,
+    profile_name: String,
+    avatar_slot: Option<u8>,
+    alias_picker: Option<Entity<SelectState<gpui_component::select::SearchableVec<ChoiceItem>>>>,
     total: u64,
     loaded: bool,
     mine: bool,
@@ -77,29 +106,24 @@ struct Recommendations {
     operation_busy: bool,
     submission: String,
     title: Entity<InputState>,
+    subtitle: Entity<InputState>,
     author_name: Entity<InputState>,
     edition: Entity<InputState>,
     notes: Entity<TextareaState>,
     link_fields: [Entity<InputState>; 4],
     gpu_input: Entity<InputState>,
-    email: Entity<InputState>,
-    show_suffixes: bool,
-    suffix_index: usize,
-    code: Entity<gpui::base::OtpState>,
     query: Entity<InputState>,
-    challenge: Option<(rec::Challenge, String)>,
-    resend: Instant,
-    cooldown: bool,
     refresh_at: Instant,
     share_after_login: bool,
-    tx: mpsc::Sender<std::result::Result<Update, String>>,
-    rx: mpsc::Receiver<std::result::Result<Update, String>>,
+    tx: smol::channel::Sender<Reply>,
 }
 impl Recommendations {
     fn new(
         owner: WeakEntity<Manager>,
         game: Game,
         c: &Controller,
+        account: Entity<Account>,
+        pending_share: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -135,38 +159,26 @@ impl Recommendations {
         ]
         .map(|example| cx.new(|cx| InputState::new(window, cx).placeholder(example)));
         let edition = input("", window, cx);
-        let notes = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 8));
+        let notes = cx.new(|cx| TextareaState::new(window, cx).auto_grow(5, 12));
         cx.subscribe(&notes, |_, _, _: &InputEvent, cx| cx.notify())
             .detach();
-        let email = input("", window, cx);
-        cx.subscribe_in(&email, window, |this, _, event, window, cx| {
-            match event {
-                InputEvent::Change => {
-                    this.show_suffixes = true;
-                    this.suffix_index = 0;
-                    if this.challenge.as_ref().is_some_and(|(_, email)| {
-                        !this
-                            .email
-                            .read(cx)
-                            .value()
-                            .trim()
-                            .eq_ignore_ascii_case(email)
-                    }) {
-                        this.challenge = None;
-                        this.code.update(cx, |s, cx| s.set_value("", window, cx));
-                    }
-                }
-                InputEvent::Focus => this.show_suffixes = true,
-                InputEvent::Blur => this.show_suffixes = false,
-                _ => return,
-            }
-            cx.notify();
+        cx.observe_in(&account, window, |view, _, window, cx| {
+            view.sync_account(window, cx)
         })
         .detach();
-        let code = cx.new(|cx| gpui::base::OtpState::new(6, window, cx).masked(false));
-        cx.subscribe(&code, |_, _, _: &gpui::base::OtpEvent, cx| cx.notify())
-            .detach();
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = smol::channel::unbounded();
+        // Unmeasured rows should already count toward the scroll extent. GPUI
+        // replaces this estimate with the real height as each card is rendered.
+        let list = gpui::ListState::new(0, gpui::ListAlignment::Top, px(260.))
+            .with_uniform_item_height(window.rem_size() * 7.);
+        let weak = cx.weak_entity();
+        list.set_scroll_handler(move |event, _, cx| {
+            let end = event.visible_range.end;
+            let weak = weak.clone();
+            cx.defer(move |cx| {
+                let _ = weak.update(cx, |view, cx| view.prefetch(end, cx));
+            });
+        });
         let gpu = c
             .devices
             .get(c.device_index)
@@ -178,13 +190,28 @@ impl Recommendations {
             .map(|d| d.version.clone())
             .unwrap_or_default();
         let gpu_input = input(&gpu, window, cx);
+        let subtitle = input("", window, cx);
+        for field in [&title, &subtitle, &author_name, &gpu_input, &edition]
+            .into_iter()
+            .chain(&link_fields)
+        {
+            cx.subscribe(field, |view, _, event, cx| {
+                if matches!(event, InputEvent::Change)
+                    && view.mode == Mode::Share
+                    && view.preview_expanded
+                {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let mut view = Self {
             owner,
             game,
             identity: identity.clone(),
             link_suggestion: suggested_link,
             show_history: false,
-            catalog: c.catalog.clone(),
+            catalog: Arc::new(c.catalog.clone()),
             names: c.game_names.clone(),
             labels: c
                 .catalog
@@ -192,7 +219,7 @@ impl Recommendations {
                 .keys()
                 .map(|id| (id.clone(), c.cloud_label(c.catalog.selected(id))))
                 .collect(),
-            tr: i18n::Translator::new(&c.tr.language),
+            tr: c.tr.clone(),
             client: None,
             mode: if identity.is_some() {
                 Mode::Browse
@@ -204,7 +231,20 @@ impl Recommendations {
             scroll_handles: HashMap::new(),
             candidates: vec![],
             next: None,
-            visible: 12,
+            list,
+            feed_epoch: 0,
+            fetching: false,
+            more_failed: false,
+            pending_share,
+            preview_expanded: true,
+            notes_expanded: true,
+            preview_scroll: ScrollHandle::default(),
+            formatted_note: RefCell::new(None),
+            account_generation: account.read(cx).generation,
+            profile_name: account.read(cx).nickname.clone(),
+            avatar_slot: account.read(cx).avatar,
+            account,
+            alias_picker: None,
             total: 0,
             loaded: false,
             mine: false,
@@ -227,23 +267,16 @@ impl Recommendations {
             operation_busy: false,
             submission: String::new(),
             title,
+            subtitle,
             author_name,
             edition,
             notes,
             link_fields,
             gpu_input,
-            email,
-            show_suffixes: false,
-            suffix_index: 0,
-            code,
             query,
-            challenge: None,
-            resend: Instant::now(),
-            cooldown: false,
             refresh_at: Instant::now() + Duration::from_secs(45),
             share_after_login: false,
             tx,
-            rx,
         };
         // Development-only visual review uses a validated public sample. It never
         // sends requests, and the hook is absent from signed release builds.
@@ -257,6 +290,7 @@ impl Recommendations {
             let mode = std::env::var("RTXFG_RECIPE_PREVIEW_MODE");
             if mode.as_deref() == Ok("browse") {
                 view.cards = vec![card];
+                view.list.reset(1);
                 view.total = 1;
                 view.loaded = true;
                 view.mode = Mode::Browse;
@@ -265,11 +299,26 @@ impl Recommendations {
                     s.set_value(card.content.title.clone(), window, cx)
                 });
                 view.author_name.update(cx, |s, cx| {
-                    s.set_value(card.content.author_name.clone(), window, cx)
+                    s.set_value(
+                        card.own_signature
+                            .as_ref()
+                            .unwrap_or(&card.content.author_name)
+                            .clone(),
+                        window,
+                        cx,
+                    )
                 });
                 view.notes.update(cx, |s, cx| {
                     s.set_value(card.content.notes.clone(), window, cx)
                 });
+                view.fill_links(&card.content.links, window, cx);
+                view.subtitle.update(cx, |s, cx| {
+                    s.set_value(card.content.subtitle.clone(), window, cx)
+                });
+                view.gpu_input.update(cx, |s, cx| {
+                    s.set_value(card.content.gpu_model.clone(), window, cx)
+                });
+                view.sync_alias_picker(&card.content, window, cx);
                 view.draft = Some(card.content);
                 view.mode = Mode::Share;
             } else {
@@ -280,13 +329,26 @@ impl Recommendations {
             return view;
         }
         let data = c.data.clone();
-        view.job(move || Ok(Update::Init(rec::Client::new(&data)?)));
+        let shared = view.account.read(cx).client.clone();
+        view.job(move || {
+            Ok(Update::Init(match shared {
+                Some(client) => client,
+                None => rec::Client::new(&data)?,
+            }))
+        });
         cx.spawn_in(window, async move |this, cx| {
             loop {
-                smol::Timer::after(Duration::from_millis(120)).await;
-                if cx
-                    .update(|window, cx| this.update(cx, |this, cx| this.poll(window, cx)))
-                    .is_err()
+                let reply = smol::future::or(async { rx.recv().await.ok() }, async {
+                    smol::Timer::after(Duration::from_millis(180)).await;
+                    None
+                })
+                .await;
+                if rx.is_closed()
+                    || cx
+                        .update(|window, cx| {
+                            this.update(cx, |this, cx| this.poll(reply, window, cx))
+                        })
+                        .is_err()
                 {
                     break;
                 }
@@ -297,13 +359,6 @@ impl Recommendations {
     }
     fn t(&self, s: &str) -> String {
         self.tr.t(s)
-    }
-    fn avatar(cx: &App) -> Avatar {
-        Avatar::new()
-            .xsmall()
-            .text_color(cx.theme().foreground)
-            .placeholder(Icon::new(IconName::User).size_3())
-            .flex_shrink_0()
     }
     fn button(&self, id: impl Into<ElementId>, label: &str, cx: &Context<Self>) -> Button {
         Button::new(id)
@@ -316,17 +371,25 @@ impl Recommendations {
         if self.busy {
             return;
         }
+        // A cached first page has no paging cursor. After an editor action
+        // interrupts its refresh we need a real first page, even if the
+        // reader has already scrolled or just added a 25th card.
+        if self.fetching && self.cached {
+            self.loaded = false;
+        }
+        self.invalidate_feed();
         self.busy = true;
         self.message = self.t("正在处理…");
         let tx = self.tx.clone();
+        let generation = self.account_generation;
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
                 .map_err(|_| "后台操作异常终止".to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = tx.send(result);
+            let _ = tx.send_blocking(Reply::Job(generation, Box::new(result)));
         });
     }
-    fn poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn poll(&mut self, reply: Option<Reply>, window: &mut Window, cx: &mut Context<Self>) {
         let _ = self.owner.update(cx, |owner, cx| {
             if owner.accepts_feedback(window) && owner.c.confirm.is_some() {
                 owner.dialogs(window, cx);
@@ -342,20 +405,92 @@ impl Recommendations {
                 self.inspect_runtime_plan(cx);
             }
         }
-        while let Ok(result) = self.rx.try_recv() {
+        if self.account.read(cx).generation != self.account_generation {
+            self.sync_account(window, cx);
+        }
+        if let Some(Reply::Feed {
+            epoch,
+            append,
+            warm,
+            result,
+        }) = reply
+        {
+            if epoch != self.feed_epoch {
+                return;
+            }
+            self.fetching = warm;
+            if !self.logged_in() {
+                self.avatar_slot = None;
+            }
+            if (self.mine || self.reported) && !self.logged_in() {
+                self.mine = false;
+                self.reported = false;
+                self.clear_page();
+                self.login(false, window, cx);
+            } else {
+                match result {
+                    Ok(page) => {
+                        if !warm {
+                            window.remove_notification::<FeedFailure>(cx);
+                        }
+                        // A reader can open a cached card before refresh finishes.
+                        // Never silently substitute a different revision at install.
+                        if !append
+                            && !warm
+                            && page.notice.is_none()
+                            && self.mode == Mode::Preview
+                            && let Some(open) = self.preview.as_ref()
+                            && !page.items.iter().any(|fresh| {
+                                fresh.id == open.id
+                                    && fresh.revision == open.revision
+                                    && fresh.updated_at == open.updated_at
+                                    && fresh.status == open.status
+                            })
+                        {
+                            self.preview = None;
+                            self.mode = Mode::Browse;
+                            self.message = self.t("列表已更新，请重新选择方案");
+                        }
+                        self.show_page(page, append, cx);
+                        self.cached |= warm;
+                    }
+                    Err(error) => {
+                        if !append {
+                            // Retry the failed refresh, not a cursor from the old snapshot.
+                            self.next = None;
+                        }
+                        self.more_failed = true;
+                        let alert = super::tasks::feedback_note(
+                            super::tasks::FeedbackKind::Error,
+                            self.t(&error),
+                        )
+                        .id::<FeedFailure>();
+                        window.push_notification(alert, cx);
+                    }
+                }
+            }
+            cx.notify();
+        } else if let Some(Reply::Job(generation, result)) = reply {
+            if generation != self.account_generation {
+                return;
+            }
             self.busy = false;
             self.message.clear();
             if !self.logged_in() {
-                self.mine = false;
-                self.reported = false;
-                for card in self.cards.iter_mut().chain(self.preview.iter_mut()) {
-                    card.mine = false;
-                    card.liked = false;
-                    card.disliked = false;
-                    card.reported = false;
+                self.avatar_slot = None;
+                if self.mine || self.reported {
+                    self.mine = false;
+                    self.reported = false;
+                    self.clear_page();
+                    self.preview = None;
+                    self.mode = Mode::Browse;
+                } else {
+                    for card in self.cards.iter_mut().chain(self.preview.iter_mut()) {
+                        card.clear_viewer_flags();
+                    }
                 }
             }
-            match result {
+            match *result {
                 Err(e) => {
                     if e == "登录已过期，请重新获取邮箱验证码" {
                         self.login(false, window, cx);
@@ -363,9 +498,18 @@ impl Recommendations {
                     super::tasks::notify(super::tasks::FeedbackKind::Error, self.t(&e), window, cx);
                 }
                 Ok(Update::Init(client)) => {
+                    let client = self.account.update(cx, |state, cx| {
+                        if let Some(active) = state.client.clone() {
+                            return active;
+                        }
+                        state.adopt(client.clone(), cx);
+                        client
+                    });
                     self.client = Some(client.clone());
                     if self.identity.is_some() {
-                        self.refresh(false);
+                        if !self.pending_share || !self.logged_in() {
+                            self.refresh(false);
+                        }
                         self.find_historical_shares(cx);
                     } else if let Some(group) = rec::manual_public_group(&self.game, &self.names) {
                         let catalog = self.catalog.clone();
@@ -373,6 +517,10 @@ impl Recommendations {
                         let query = self.query.read(cx).value().to_string();
                         let sort = self.sort;
                         self.job(move || {
+                            if let Some(page) = client.cached_feeds(&group, &names, &catalog, sort)
+                            {
+                                return Ok(Update::ExactGroup(query, group, page, true));
+                            }
                             let page = client.browse_feeds(
                                 &group,
                                 &names,
@@ -381,35 +529,38 @@ impl Recommendations {
                                 None,
                                 sort,
                             )?;
-                            Ok(Update::ExactGroup(query, group, page))
+                            Ok(Update::ExactGroup(query, group, page, false))
                         });
                     } else {
                         self.find_candidates(true, cx);
                     }
                 }
-                Ok(Update::ExactGroup(query, group, page)) => {
+                Ok(Update::ExactGroup(query, group, page, warm)) => {
                     if self.identity.is_some()
                         || self.mode != Mode::Identity
                         || self.query.read(cx).value().as_str() != query
                     {
                         cx.notify();
-                        continue;
+                        return;
                     }
                     if page.items.is_empty() {
                         self.find_candidates(true, cx);
                         cx.notify();
-                        continue;
+                        return;
                     }
                     self.identity = Some(group);
                     self.mode = Mode::Browse;
                     self.refresh_at = Instant::now() + Duration::from_secs(45);
-                    self.show_page(page, false);
+                    self.show_page(page, false, cx);
+                    if warm {
+                        self.cached = true;
+                        self.refresh(false);
+                    }
                 }
-                Ok(Update::Page(page, append)) => self.show_page(page, append),
                 Ok(Update::Games(query, games)) => {
                     if self.query.read(cx).value().as_str() != query {
                         cx.notify();
-                        continue;
+                        return;
                     }
                     self.update_candidates(&games, cx);
                     if self.candidates.is_empty() {
@@ -432,6 +583,8 @@ impl Recommendations {
                         });
                         self.fill_links(&draft.links, window, cx);
                         self.editing = None;
+                        self.subtitle
+                            .update(cx, |s, cx| s.set_value(draft.subtitle.clone(), window, cx));
                         self.title
                             .update(cx, |s, cx| s.set_value(self.tr.t(&draft.title), window, cx));
                         self.notes
@@ -442,53 +595,18 @@ impl Recommendations {
                     }
                     self.gpu_input
                         .update(cx, |s, cx| s.set_value(draft.gpu_model.clone(), window, cx));
+                    self.sync_alias_picker(&draft, window, cx);
                     self.draft = Some(draft);
+                    if !reload {
+                        self.preview_scroll = ScrollHandle::default();
+                        self.preview_expanded = true;
+                    }
                     self.mode = Mode::Share;
                 }
-                Ok(Update::Code(code, email)) => {
-                    self.cooldown = true;
-                    self.resend = Instant::now() + Duration::from_secs(u64::from(code.retry_after));
-                    if self.mode == Mode::Login
-                        && self
-                            .email
-                            .read(cx)
-                            .value()
-                            .trim()
-                            .eq_ignore_ascii_case(&email)
-                    {
-                        self.challenge = Some((code, email));
-                        self.show_suffixes = false;
-                        self.code.update(cx, |s, cx| {
-                            s.set_value("", window, cx);
-                            s.focus(window, cx)
-                        });
-                        self.message = self.t("验证码已发送，请查看邮箱（含垃圾箱）");
-                    }
-                }
-                Ok(Update::Login(client)) => {
-                    self.client = Some(client);
-                    self.code.update(cx, |s, cx| s.set_value("", window, cx));
-                    self.challenge = None;
-                    let close_login = self.mode == Mode::Login;
-                    self.mode = Mode::Browse;
-                    if close_login {
-                        window.defer(cx, |window, cx| window.close_dialog(cx));
-                    }
-                    if std::mem::take(&mut self.share_after_login) {
-                        self.open_share(window, cx);
-                    } else {
-                        self.refresh(false);
-                    }
-                }
-                Ok(Update::Logout(client)) => {
-                    self.client = Some(client);
-                    self.clear_page();
-                    self.mine = false;
-                    self.reported = false;
-                    self.mode = Mode::Browse;
-                    self.refresh(false);
-                }
                 Ok(Update::Card(card)) => {
+                    let legacy_cpu = self.draft.as_ref().is_some_and(|draft| {
+                        !draft.cpu_model.is_empty() && card.content.cpu_model.is_empty()
+                    });
                     let published_in_other_group = self
                         .browse_identity()
                         .is_some_and(|id| !id.accepts_group(&card.content.game.id, &self.names));
@@ -496,10 +614,10 @@ impl Recommendations {
                     self.mode = Mode::Browse;
                     if published_in_other_group {
                         self.show_history = false;
-                        self.cards.clear();
+                        self.clear_page();
                         self.refresh(false);
                         cx.notify();
-                        continue;
+                        return;
                     }
                     if let Some(old) = self.cards.iter_mut().find(|v| v.id == card.id) {
                         *old = card;
@@ -508,8 +626,17 @@ impl Recommendations {
                         self.total += 1;
                     }
                     self.sort.rank(&mut self.cards);
+                    self.list.reset(self.cards.len());
+                    if self.cached {
+                        self.loaded = false;
+                        self.more_failed = false;
+                    }
                     self.cached = false;
-                    self.message = self.t("已更新");
+                    self.message = self.t(if legacy_cpu {
+                        "已分享，当前服务暂不显示 CPU 型号"
+                    } else {
+                        "已更新"
+                    });
                 }
                 Ok(Update::Voted(card)) => {
                     if let Some(preview) = self.preview.as_mut().filter(|p| p.id == card.id) {
@@ -550,29 +677,78 @@ impl Recommendations {
             );
             cx.notify();
         }
-        if self.cooldown && Instant::now() >= self.resend {
-            self.cooldown = false;
-            cx.notify();
+        if self.mode == Mode::Browse && !self.busy && self.identity.is_some() {
+            if self.pending_share && self.client.is_some() {
+                self.pending_share = false;
+                self.open_share(window, cx);
+                cx.notify();
+            } else if !self.fetching && !self.more_failed {
+                let top = self.list.logical_scroll_top().item_ix;
+                if !self.loaded && self.client.is_some() {
+                    self.refresh(false);
+                    cx.notify();
+                } else if self.next.is_some() && self.list.is_scrolled_to_end() == Some(true) {
+                    self.prefetch(self.cards.len(), cx);
+                } else if (self.cached || (top == 0 && self.cards.len() <= 24))
+                    && Instant::now() >= self.refresh_at
+                {
+                    self.refresh(false);
+                    cx.notify();
+                }
+            }
         }
+    }
+
+    fn invalidate_feed(&mut self) {
+        self.feed_epoch = self.feed_epoch.wrapping_add(1);
+        self.fetching = false;
+    }
+
+    fn prefetch(&mut self, end: usize, cx: &mut Context<Self>) {
         if self.mode == Mode::Browse
+            && self.next.is_some()
+            && !self.cached
             && !self.busy
-            && self.identity.is_some()
-            && Instant::now() >= self.refresh_at
+            && !self.fetching
+            && !self.more_failed
+            && end.saturating_add(6) >= self.cards.len()
         {
-            self.refresh(false);
+            self.refresh(true);
             cx.notify();
         }
     }
-    fn show_page(&mut self, page: rec::FeedPage, append: bool) {
+
+    fn show_page(&mut self, page: rec::FeedPage, append: bool, cx: &mut Context<Self>) {
+        if let Some(profiles) = page.my_profiles {
+            self.account
+                .update(cx, |a, cx| a.accept_profiles(*profiles, cx));
+        }
+        // Do not let a delayed feed overwrite the portrait just saved in another window.
+        self.avatar_slot = self
+            .account
+            .read(cx)
+            .avatar
+            .or(page.my_avatar)
+            .or(self.avatar_slot);
+        let old_len = self.cards.len();
+        let position = self.list.logical_scroll_top();
+        let anchor = self.cards.get(position.item_ix).map(|card| card.id.clone());
         if !append {
             self.cards.clear();
-            self.visible = 12;
             self.total = page.total;
         }
+        let mut indexes: HashMap<_, _> = self
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.id.clone(), i))
+            .collect();
         for card in page.items {
-            if let Some(old) = self.cards.iter_mut().find(|v| v.id == card.id) {
-                *old = card;
+            avatars::preload(card.avatar, &card.author, cx);
+            if let Some(&index) = indexes.get(&card.id) {
+                self.cards[index] = card;
             } else {
+                indexes.insert(card.id.clone(), self.cards.len());
                 self.cards.push(card);
             }
         }
@@ -580,8 +756,23 @@ impl Recommendations {
         self.next = page.next;
         self.loaded = true;
         self.cached = page.notice.is_some();
+        self.more_failed = false;
         if append {
-            self.visible += 12;
+            self.list
+                .splice(old_len..old_len, self.cards.len().saturating_sub(old_len));
+        } else {
+            self.list.reset(self.cards.len());
+        }
+        // Stores can return overlapping batches. Keep the same card under
+        // the pointer if new results rank ahead of the previous viewport.
+        if (append || position.item_ix > 0 || position.offset_in_item > px(0.))
+            && let Some(id) = anchor
+            && let Some(index) = self.cards.iter().position(|c| c.id == id)
+        {
+            self.list.scroll_to(gpui::ListOffset {
+                item_ix: index,
+                ..position
+            });
         }
         if let Some(message) = page.notice {
             self.message = self.t(message);
@@ -592,11 +783,18 @@ impl Recommendations {
         let (Some(client), Some(id)) = (self.client.clone(), self.browse_identity()) else {
             return;
         };
+        if self.busy || self.fetching || (append && self.next.is_none()) {
+            return;
+        }
+        self.invalidate_feed();
+        self.fetching = true;
+        self.more_failed = false;
+        let epoch = self.feed_epoch;
+        let tx = self.tx.clone();
         let catalog = self.catalog.clone();
         let names = self.names.clone();
         let more = if append { self.next.clone() } else { None };
         let sort = self.sort;
-        client.retry_installs();
         let filter = if self.mine {
             rec::FeedFilter::Mine
         } else if self.reported {
@@ -604,12 +802,32 @@ impl Recommendations {
         } else {
             rec::FeedFilter::Public
         };
+        let warm =
+            !append && !self.loaded && self.cards.is_empty() && filter == rec::FeedFilter::Public;
         self.refresh_at = Instant::now() + Duration::from_secs(45);
-        self.job(move || {
-            Ok(Update::Page(
-                client.browse_feeds(&id, &names, &catalog, filter, more, sort)?,
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if warm && let Some(page) = client.cached_feeds(&id, &names, &catalog, sort) {
+                    let _ = tx.send_blocking(Reply::Feed {
+                        epoch,
+                        append,
+                        warm: true,
+                        result: Ok(page),
+                    });
+                }
+                if !append {
+                    client.retry_installs();
+                }
+                client.browse_feeds(&id, &names, &catalog, filter, more, sort)
+            }))
+            .map_err(|_| "后台操作异常终止".to_string())
+            .and_then(|r| r.map_err(|e| e.to_string()));
+            let _ = tx.send_blocking(Reply::Feed {
+                epoch,
                 append,
-            ))
+                warm: false,
+                result,
+            });
         });
     }
     fn browse_identity(&self) -> Option<rec::GameIdentity> {
@@ -719,45 +937,85 @@ impl Recommendations {
     fn logged_in(&self) -> bool {
         self.client.as_ref().is_some_and(|c| c.logged_in())
     }
+    fn sync_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.account.read(cx);
+        let reset_name = !self.profile_name.is_empty() && account.nickname.is_empty();
+        self.profile_name.clone_from(&account.nickname);
+        if self.account_generation != account.generation {
+            self.account_generation = account.generation;
+            self.client = account.client.clone();
+            self.avatar_slot = account.avatar;
+            let finish_share =
+                self.mode == Mode::Login && self.share_after_login && self.logged_in();
+            self.share_after_login = false;
+            self.pending_share = false;
+            self.busy = false;
+            self.message.clear();
+            self.mine = false;
+            self.reported = false;
+            self.preview = None;
+            self.editing = None;
+            self.draft = None;
+            self.submission.clear();
+            self.clear_page();
+            self.mode = if self.identity.is_some() {
+                Mode::Browse
+            } else {
+                Mode::Identity
+            };
+            if finish_share && self.identity.is_some() {
+                self.open_share(window, cx);
+            } else if self.identity.is_some() {
+                self.refresh(false);
+            } else {
+                self.find_candidates(true, cx);
+            }
+        } else if let (Some(slot), Some(author)) = (account.avatar, account.author())
+            && self.logged_in()
+        {
+            self.avatar_slot = Some(slot);
+            for card in self
+                .cards
+                .iter_mut()
+                .chain(self.preview.iter_mut())
+                .chain(self.editing.iter_mut())
+            {
+                if card.author == author {
+                    card.avatar = slot;
+                }
+            }
+            if reset_name {
+                self.loaded = false;
+                if self.mode == Mode::Browse && !self.busy {
+                    self.refresh(false);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     fn login(&mut self, share: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.mode == Mode::Login || window.has_active_dialog(cx) {
+        if self.mode == Mode::Login {
             return;
         }
-        self.share_after_login = share;
-        self.mode = Mode::Login;
-        self.message.clear();
         let owner = cx.weak_entity();
-        let parent = cx.entity();
-        let editor = cx.new(|cx| {
-            cx.observe(&parent, |_, _, cx| cx.notify()).detach();
-            LoginForm(parent.downgrade())
-        });
-        let title: SharedString = self.t("邮箱登录").into();
-        window.open_dialog(cx, move |dialog, window, cx| {
-            let owner = owner.clone();
-            dialog
-                .centered()
-                .width(
-                    (window.rem_size() * 22.)
-                        .min(window.viewport_size().width - window.rem_size() * 2.),
-                )
-                .title(crate::ui_focus::dialog_title(title.clone(), cx))
-                .close_button(false)
-                .child(editor.clone())
-                .on_close(move |_, _, cx| {
-                    let _ = owner.update(cx, |view, cx| {
-                        if view.mode == Mode::Login {
-                            view.mode = Mode::Browse;
-                            view.share_after_login = false;
-                            cx.notify();
-                        }
-                    });
-                })
-        });
-        let email = self.email.clone();
-        window.defer(cx, move |window, cx| {
-            email.read(cx).focus_handle(cx).focus(window, cx)
-        });
+        if Account::login(&self.account, self.tr.clone(), window, cx, move |cx| {
+            let _ = owner.update(cx, |view, cx| {
+                if view.mode == Mode::Login {
+                    view.mode = if view.identity.is_some() {
+                        Mode::Browse
+                    } else {
+                        Mode::Identity
+                    };
+                    view.share_after_login = false;
+                    cx.notify();
+                }
+            });
+        }) {
+            self.mode = Mode::Login;
+            self.share_after_login = share;
+            self.message.clear();
+        }
     }
     fn open_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.logged_in() {
@@ -784,10 +1042,18 @@ impl Recommendations {
         let game = self.game.clone();
         let catalog = self.catalog.clone();
         let gpu = self.hardware_gpu.clone();
+        let alias = if self.gpu == self.hardware_gpu {
+            "unchanged"
+        } else {
+            rec::alias_key(&self.gpu)
+        }
+        .to_owned();
         let driver = self.driver.clone();
         let client = self.client.clone();
         self.job(move || {
             let mut draft = rec::installed_recipe(&game, id, &catalog, gpu, driver)?;
+            draft.cpu_model = rec::local_cpu_model();
+            draft.gpu_alias = alias;
             if !reload && let Some(client) = client {
                 draft.links = client.profile_defaults();
             }
@@ -812,6 +1078,9 @@ impl Recommendations {
             s.set_value(card.content.display_title(), window, cx)
         });
         self.fill_links(&card.content.links, window, cx);
+        self.subtitle.update(cx, |s, cx| {
+            s.set_value(card.content.subtitle.clone(), window, cx)
+        });
         self.author_name.update(cx, |s, cx| {
             s.set_value(card.content.author_name.clone(), window, cx)
         });
@@ -824,8 +1093,17 @@ impl Recommendations {
         self.gpu_input.update(cx, |s, cx| {
             s.set_value(card.content.gpu_model.clone(), window, cx)
         });
-        self.draft = Some(card.content.clone());
+        self.sync_alias_picker(&card.content, window, cx);
+        // A text-only edit from a second PC must not change the original test hardware.
+        // Reloading the installed setup deliberately refreshes both hardware labels.
+        let mut draft = card.content.clone();
+        if draft.cpu_model.is_empty() {
+            draft.cpu_model = rec::local_cpu_model();
+        }
+        self.draft = Some(draft);
         self.editing = Some(card);
+        self.preview_scroll = ScrollHandle::default();
+        self.preview_expanded = true;
         self.submission.clear();
         self.message.clear();
         self.mode = Mode::Share;
@@ -874,7 +1152,9 @@ impl Recommendations {
         self.total = 0;
         self.loaded = false;
         self.next = None;
-        self.visible = 12;
+        self.list.reset(0);
+        self.invalidate_feed();
+        self.more_failed = false;
         self.cached = false;
     }
     fn use_group(&mut self, history: bool) {
@@ -940,6 +1220,9 @@ impl Recommendations {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.cached && self.fetching {
+            return;
+        }
         let Some(card) = self.preview.clone() else {
             return;
         };
@@ -1204,6 +1487,60 @@ impl Recommendations {
             .child(div().font_weight(FontWeight::MEDIUM).child(self.t(title)))
             .child(self.recipe_table("recipe-runtimes", headers, rows, cx))
     }
+    fn sync_alias_picker(
+        &mut self,
+        recipe: &rec::Recipe,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let index = if recipe.gpu_alias == "unchanged" {
+            1
+        } else {
+            recipe
+                .required_gpu_name()
+                .and_then(|name| gpu_alias::NAMES.iter().position(|v| *v == name))
+                .map_or(0, |i| i + 2)
+        };
+        let selected = Some(IndexPath::new(index));
+        if let Some(state) = &self.alias_picker {
+            state.update(cx, |s, cx| s.set_selected_index(selected, window, cx));
+            return;
+        }
+        let choices = [self.t("未说明").into(), self.t("不需要修改显卡型号").into()]
+            .into_iter()
+            .chain(gpu_alias::NAMES.iter().map(|s| SharedString::from(*s)))
+            .enumerate()
+            .map(|(value, label)| ChoiceItem { value, label })
+            .collect::<Vec<_>>();
+        let state = cx.new(|cx| {
+            SelectState::new(
+                gpui_component::select::SearchableVec::new(choices),
+                selected,
+                window,
+                cx,
+            )
+            .searchable(true)
+        });
+        cx.subscribe(&state, |view, _, event, cx| {
+            let SelectEvent::Confirm(value) = event;
+            if let Some(index) = *value
+                && let Some(draft) = &mut view.draft
+            {
+                draft.gpu_alias = match index {
+                    0 => "unknown",
+                    1 => "unchanged",
+                    n => gpu_alias::NAMES
+                        .get(n - 2)
+                        .map_or("unknown", |model| rec::alias_key(model)),
+                }
+                .to_owned();
+                cx.notify();
+            }
+        })
+        .detach();
+        self.alias_picker = Some(state);
+    }
+
     fn picker(
         &self,
         key: &'static str,
@@ -1217,7 +1554,7 @@ impl Recommendations {
             .find(|v| v.0 == value)
             .map(|v| v.1)
             .unwrap_or("未说明");
-        let tr = i18n::Translator::new(&self.tr.language);
+        let tr = self.tr.clone();
         self.button(key, label, cx)
             .icon(IconName::ChevronDown)
             .w_full()
@@ -1232,7 +1569,7 @@ impl Recommendations {
                             if let Some(d) = &mut this.draft {
                                 match key {
                                     "recipe-renderer" => d.renderer = (*value).into(),
-                                    "recipe-alias" => d.gpu_alias = (*value).into(),
+
                                     "recipe-platform" => d.platform = (*value).into(),
                                     _ => {}
                                 }
@@ -1257,11 +1594,16 @@ impl Recommendations {
         } else {
             recipe.patch_version.clone()
         };
-        let alias = match recipe.gpu_alias.as_str() {
-            "unchanged" => self.t("不需要修改显卡型号"),
-            "rtx4060" => format!("{} RTX 4060", self.t("修改显卡型号为")),
-            "rtx5090" => format!("{} RTX 5090", self.t("修改显卡型号为")),
-            _ => self.t("显卡型号修改：玩家未说明"),
+        let alias = if let Some(name) = recipe.required_gpu_name() {
+            format!(
+                "{} {}",
+                self.t("修改显卡型号为"),
+                name.trim_start_matches("NVIDIA GeForce ")
+            )
+        } else if recipe.gpu_alias == "unchanged" {
+            self.t("不需要修改显卡型号")
+        } else {
+            self.t("显卡型号修改：玩家未说明")
         };
         let renderer = match recipe.renderer.as_str() {
             "dx12" => "DX12",
@@ -1308,7 +1650,14 @@ impl Recommendations {
             ("显卡改名", alias),
             ("图形 / NR", format!("{renderer} / {neural}")),
             ("游戏版本", platform),
-            ("玩家硬件", recipe.gpu_model.clone()),
+            (
+                "玩家硬件",
+                [recipe.gpu_model.as_str(), recipe.cpu_model.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+            ),
             ("驱动版本", recipe.driver.clone()),
         ];
         let rows = fields
@@ -1351,7 +1700,13 @@ impl Recommendations {
         cx: &Context<Self>,
     ) -> Div {
         let last = headings.len() - 1;
-        let label_width = if id == "recipe-runtimes" { 6.0 } else { 12.0 };
+        let label_width = if id == "recipe-runtimes" {
+            6.0
+        } else if self.mode == Mode::Share {
+            9.5
+        } else {
+            12.0
+        };
         let header = TableRow::new().children(headings.iter().enumerate().map(|(i, label)| {
             TableHead::new()
                 .min_w_0()
@@ -1414,53 +1769,6 @@ impl Recommendations {
             .child(self.recipe_summary(recipe, cx))
             .child(self.parameter_comparison(recipe, cx))
             .child(self.runtime_inventory(recipe, available, compatible, cx))
-            .child(self.player_notes(&recipe.notes, cx))
-    }
-
-    fn player_notes(&self, notes: &str, cx: &Context<Self>) -> Div {
-        let copy = notes.to_owned();
-        div()
-            .v_flex()
-            .gap_2()
-            .min_w_0()
-            .flex_shrink_0()
-            .pt_3()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                div()
-                    .h_flex()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.t("玩家备注")),
-                    )
-                    .child(
-                        self.button("recipe-copy-notes", "复制备注", cx)
-                            .small()
-                            .ghost()
-                            .icon(IconName::Copy)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                                this.message = this.t("备注已复制");
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .children(notes.lines().map(|line| {
-                div()
-                    .min_w_0()
-                    .w_full()
-                    .flex_shrink_0()
-                    .text_sm()
-                    .whitespace_normal()
-                    .line_height(relative(1.4))
-                    .when(line.is_empty(), |d| d.h_1())
-                    .child(line.to_owned())
-            }))
     }
     fn card_date(&self, card: &rec::Card) -> String {
         let (label, stamp) = if card.has_update() {
@@ -1471,9 +1779,15 @@ impl Recommendations {
         self.t(label)
             .replace("{0}", &rec::date(stamp).unwrap_or_else(|| "—".into()))
     }
-    fn vote_button(&self, card: &rec::Card, useful: bool, cx: &Context<Self>) -> Button {
+    fn vote_button(
+        &self,
+        card: &rec::Card,
+        useful: bool,
+        sample: bool,
+        cx: &Context<Self>,
+    ) -> Button {
         let selected = if useful { card.liked } else { card.disliked };
-        let vote = card.clone();
+        let vote = card.id.clone();
         let (icon, count, label) = if useful {
             (gpui::assets::IconName::ThumbsUp, card.likes, "有用")
         } else {
@@ -1514,12 +1828,18 @@ impl Recommendations {
                 cx.theme().danger
             })
         })
-        .disabled(self.busy || card.mine || self.cached)
+        .tab_stop(!sample)
+        .disabled(!sample && (self.busy || card.mine || self.cached))
         .on_click(cx.listener(move |this, _, window, cx| {
+            if sample {
+                return;
+            }
             if !this.logged_in() {
                 this.login(false, window, cx);
             } else if let Some(client) = this.client.clone() {
-                let card = vote.clone();
+                let Some(card) = this.cards.iter().find(|c| c.id == vote).cloned() else {
+                    return;
+                };
                 let value = if selected {
                     0
                 } else if useful {
@@ -1533,281 +1853,6 @@ impl Recommendations {
             cx.notify();
         }))
     }
-    fn pick_email(&mut self, value: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.email
-            .update(cx, |s, cx| s.set_value(value, window, cx));
-        self.show_suffixes = false;
-        cx.notify();
-    }
-    fn browse(&self, cx: &Context<Self>) -> Div {
-        let mut body = div()
-            .v_flex()
-            .gap_2()
-            .px_0p5()
-            .py_0p5()
-            .flex_shrink_0()
-            .min_w_0();
-        // A failed request is not evidence that this game has no shared setups.
-        // Its actual connection error is already shown beside the refresh controls.
-        if self.loaded && self.cards.is_empty() && !self.busy && self.message.is_empty() {
-            body = body.child(div().py_6().child(self.t(if self.reported {
-                "你还没有举报这款游戏的方案"
-            } else if self.mine {
-                "此邮箱还没有分享这款游戏的方案。请使用分享时的邮箱登录。"
-            } else {
-                "这款游戏还没有推荐方案。测试可用后，欢迎分享。"
-            })));
-        }
-        for card in self.cards.iter().take(self.visible) {
-            let choose = card.clone();
-            let edit = card.clone();
-            let remove = card.clone();
-            let report = card.clone();
-            let title = div()
-                .flex_1()
-                .min_w_0()
-                .whitespace_normal()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(card.content.display_title());
-            let header = div()
-                .h_flex()
-                .items_center()
-                .bg(cx.theme().muted)
-                .px_2p5()
-                .py_1p5()
-                .gap_2()
-                .min_w_0()
-                .child(Self::avatar(cx))
-                .when(!card.content.author_name.is_empty(), |row| {
-                    row.child(
-                        div()
-                            .min_w_0()
-                            .max_w(rems(8.))
-                            .truncate()
-                            .text_sm()
-                            .child(card.content.author_name.clone()),
-                    )
-                })
-                .child(title)
-                .children(
-                    [
-                        (
-                            "访问他的抖音",
-                            "app/profile-douyin.svg",
-                            &card.content.links.douyin,
-                        ),
-                        (
-                            "访问他的哔哩哔哩",
-                            "app/profile-bilibili.svg",
-                            &card.content.links.bilibili,
-                        ),
-                        (
-                            "访问他的小黑盒",
-                            "app/profile-heybox.svg",
-                            &card.content.links.heybox,
-                        ),
-                    ]
-                    .into_iter()
-                    .filter(|(_, _, url)| !url.is_empty())
-                    .map(|(site, icon, url)| {
-                        let url = url.clone();
-                        let hint = self.t(site);
-                        Button::new(SharedString::from(format!("profile-{}-{site}", card.id)))
-                            .ghost()
-                            .p_0()
-                            .w(rems(1.45))
-                            .h(rems(1.45))
-                            .child(Icon::default().path(icon).size(rems(1.15)))
-                            .accessibility_label(hint.clone())
-                            .tooltip(hint)
-                            .on_click(move |_, _, cx| cx.open_url(&url))
-                    }),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .flex_shrink_0()
-                        .child(self.card_date(card)),
-                );
-            let mut view_actions = div().h_flex().items_center().gap_1().child(
-                self.button(
-                    SharedString::from(format!("recipe-preview-{}", card.id)),
-                    "查看完整信息",
-                    cx,
-                )
-                .disabled(self.busy || card.status == "hidden")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.selected_parts = [true; 3];
-                    this.preview = Some(choose.clone());
-                    this.mode = Mode::Preview;
-                    this.inspect_runtime_plan(cx);
-                    this.message.clear();
-                    cx.notify();
-                })),
-            );
-            if card.status != "hidden" && !card.content.links.tutorial.is_empty() {
-                let url = card.content.links.tutorial.clone();
-                let hint = self.t("看视频教程");
-                view_actions = view_actions.child(
-                    Button::new(SharedString::from(format!("recipe-tutorial-{}", card.id)))
-                        .small()
-                        .icon(gpui::assets::IconName::CirclePlay)
-                        .accessibility_label(hint.clone())
-                        .tooltip(hint)
-                        .focus_ring(crate::ui_focus::visible(cx))
-                        .disabled(self.busy)
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                );
-            }
-            let mut actions = div().h_flex().gap_2().flex_wrap().child(view_actions);
-            let mut feedback =
-                div()
-                    .h_flex()
-                    .gap_1()
-                    .items_start()
-                    .child(self.vote_button(card, true, cx))
-                    .child(self.vote_button(card, false, cx))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("recipe-downloads-{}", card.id)))
-                            .v_flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(1.))
-                            .min_w(rems(2.2))
-                            .h(rems(2.4))
-                            .text_color(cx.theme().muted_foreground)
-                            .child(Icon::new(gpui::assets::IconName::Download).size(rems(1.05)))
-                            .child(div().text_xs().line_height(rems(1.)).child(
-                                card.downloads.map_or_else(|| "—".into(), |n| n.to_string()),
-                            ))
-                            .tooltip({
-                                let hint = self.t("下载量");
-                                move |window, cx| Tooltip::new(hint.clone()).build(window, cx)
-                            }),
-                    );
-            if card.mine {
-                actions = actions
-                    .child(
-                        self.button(
-                            SharedString::from(format!("recipe-edit-{}", card.id)),
-                            "编辑方案",
-                            cx,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| this.edit_share(edit.clone(), window, cx),
-                        )),
-                    )
-                    .child(
-                        self.button(
-                            SharedString::from(format!("recipe-remove-{}", card.id)),
-                            "删除分享",
-                            cx,
-                        )
-                        .ghost()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.preview = Some(remove.clone());
-                            this.mode = Mode::Remove;
-                            cx.notify();
-                        })),
-                    );
-            } else {
-                let report_hint = self.t(if card.reported {
-                    "撤销举报"
-                } else {
-                    "举报"
-                });
-                feedback = feedback.child(
-                    self.button(
-                        SharedString::from(format!("recipe-report-{}", card.id)),
-                        "",
-                        cx,
-                    )
-                    .small()
-                    .ghost()
-                    .icon(gpui::assets::IconName::Flag)
-                    .h(rems(1.55))
-                    .selected(card.reported)
-                    .accessibility_label(report_hint.clone())
-                    .tooltip(report_hint)
-                    .disabled(self.busy || self.cached)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if !this.logged_in() {
-                            this.login(false, window, cx);
-                        } else if let Some(client) = this.client.clone() {
-                            let card = report.clone();
-                            if card.reported {
-                                let catalog = this.catalog.clone();
-                                this.job(move || {
-                                    Ok(Update::Reported(client.report(&card, None, &catalog)?))
-                                });
-                            } else {
-                                this.preview = Some(card);
-                                this.mode = Mode::Report;
-                            }
-                        }
-                        cx.notify();
-                    })),
-                );
-            }
-            let detail = div()
-                .v_flex()
-                .gap_1()
-                .min_w_0()
-                .flex_shrink_0()
-                .px_2p5()
-                .py_1p5()
-                .border_t_1()
-                .border_color(cx.theme().border)
-                .child(
-                    div()
-                        .h_flex()
-                        .flex_wrap()
-                        .justify_between()
-                        .items_center()
-                        .gap_1()
-                        .child(actions)
-                        .child(feedback),
-                )
-                .when(card.status == "hidden", |d| {
-                    d.child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().warning)
-                            .child(self.t("此方案已隐藏，等待维护者审核")),
-                    )
-                });
-            body = body.child(
-                div()
-                    .v_flex()
-                    .min_w_0()
-                    .flex_shrink_0()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(cx.theme().input)
-                    .bg(cx.theme().popover)
-                    .shadow_xs()
-                    .overflow_hidden()
-                    .child(header)
-                    .child(detail),
-            );
-        }
-        if self.visible < self.cards.len() || self.next.is_some() {
-            body = body.child(
-                self.button("recipe-more", "加载更多", cx)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.visible < this.cards.len() {
-                            this.visible += 12;
-                        } else {
-                            this.refresh(true);
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        body
-    }
 }
 impl Render for Recommendations {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1816,10 +1861,10 @@ impl Render for Recommendations {
         if let Some(owner) = self.owner.upgrade() {
             let owner = owner.read(cx);
             if self.tr.language != owner.c.tr.language {
-                self.tr = i18n::Translator::new(&owner.c.tr.language);
+                self.tr = owner.c.tr.clone();
             }
             if self.catalog.revision != owner.c.catalog.revision {
-                self.catalog = owner.c.catalog.clone();
+                self.catalog = Arc::new(owner.c.catalog.clone());
             }
             self.operation_busy = owner.c.busy;
             self.hardware_gpu = owner
@@ -1970,36 +2015,67 @@ impl Render for Recommendations {
             .owner
             .update(cx, |owner, cx| owner.download_overlay(window, cx))
             .unwrap_or_else(|_| div().into_any_element());
+        let is_list = matches!(self.mode, Mode::Browse | Mode::Login);
+        let wide_preview = window.viewport_size().width >= window.rem_size() * 56.;
+        let show_preview = match self.mode {
+            Mode::Share => self.preview_expanded,
+            Mode::Preview => {
+                self.notes_expanded
+                    && self
+                        .preview
+                        .as_ref()
+                        .is_some_and(|c| !c.content.notes.trim().is_empty())
+            }
+            _ => false,
+        };
+        let pin_above = show_preview && !wide_preview;
+        let body = if is_list {
+            body
+        } else {
+            let editor = body;
+            let pane = div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .h_full()
+                .child(
+                    div()
+                        .id(SharedString::from(scroll_id))
+                        .v_flex()
+                        .min_h_0()
+                        .min_w_0()
+                        .h_full()
+                        .track_scroll(&scroll)
+                        .overflow_y_scroll()
+                        .child(editor.flex_shrink_0().min_w_0().pr_3()),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(Scrollbar::vertical(&scroll).mode(ScrollbarMode::Always)),
+                );
+            div()
+                .h_flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .items_start()
+                .gap_2()
+                .child(pane)
+                .when(show_preview && wide_preview, |d| {
+                    d.child(self.preview_pane(true, window, cx))
+                })
+        };
         let content = div()
             .v_flex()
             .gap_2()
             .min_w_0()
             .text_sm()
             .when(self.mode != Mode::Preview, |d| d.child(top.flex_shrink_0()))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .id(SharedString::from(scroll_id))
-                            .v_flex()
-                            .min_h_0()
-                            .min_w_0()
-                            .h_full()
-                            .track_scroll(&scroll)
-                            .overflow_y_scroll()
-                            .child(body.flex_shrink_0().min_w_0().pr_3()),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .child(Scrollbar::vertical(&scroll).mode(ScrollbarMode::Always)),
-                    ),
-            )
+            .when(pin_above, |d| d.child(self.preview_pane(false, window, cx)))
+            .child(body)
             .children(install.notice)
             .child(
                 div()
@@ -2014,15 +2090,17 @@ impl Render for Recommendations {
                     .child(
                         self.button(
                             "recipe-back",
-                            if self.mode == Mode::Browse {
+                            if is_list {
                                 "更换游戏关联"
                             } else {
                                 "返回推荐"
                             },
                             cx,
                         )
-                        .ghost()
+                        .when(is_list, |b| b.ghost())
+                        .when(!is_list, |b| b.outline().icon(IconName::ChevronLeft))
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.pending_share = false;
                             this.mode = if this.mode == Mode::Browse || this.identity.is_none() {
                                 this.find_candidates(true, cx);
                                 Mode::Identity
@@ -2030,16 +2108,35 @@ impl Render for Recommendations {
                                 Mode::Browse
                             };
                             this.message.clear();
+                            // Direct entry from the game row skips browsing. Start the
+                            // first load now rather than waiting for the next timer tick.
+                            if this.mode == Mode::Browse && !this.loaded && !this.more_failed {
+                                this.refresh(false);
+                            }
                             cx.notify();
                         })),
                     )
                     .child(
                         div()
-                            .v_flex()
+                            .h_flex()
                             .min_w_0()
                             .max_w_full()
-                            .items_end()
-                            .gap_1()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_end()
+                            .gap_2()
+                            .when(is_list && self.more_failed, |d| {
+                                d.child(
+                                    self.button("recipe-retry", "重试", cx)
+                                        .icon(IconName::RefreshCw)
+                                        .outline()
+                                        .disabled(self.busy || self.fetching)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.refresh(this.next.is_some());
+                                            cx.notify();
+                                        })),
+                                )
+                            })
                             .when_some(install.selection, |d, selected| {
                                 d.child(
                                     div()
@@ -2096,19 +2193,75 @@ struct InstallFooter {
     selection: Option<String>,
     notice: Option<AnyElement>,
 }
-struct LoginForm(WeakEntity<Recommendations>);
-
-impl Render for LoginForm {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.0
-            .update(cx, |view, cx| view.login_form(window, cx))
-            .unwrap_or_else(|_| div())
-    }
-}
-
 impl Recommendations {
+    fn avatar_button(&self, cx: &Context<Self>) -> Button {
+        let id = self
+            .client
+            .as_ref()
+            .and_then(rec::Client::author_id)
+            .unwrap_or_default();
+        let hint = self.t("更换头像");
+        Button::new("recipe-avatar")
+            .ghost()
+            .tab_stop(true)
+            .p_0()
+            .w(rems(2.15))
+            .h(rems(2.15))
+            .child(portrait(
+                self.avatar_slot.unwrap_or_default(),
+                &id,
+                "account-entry",
+                1.92,
+                cx,
+            ))
+            .tooltip(hint.clone())
+            .accessibility_label(hint)
+            .disabled(self.busy || self.account.read(cx).busy)
+            .on_click(cx.listener(|this, _, window, cx| {
+                avatars::choose(&this.account, this.tr.clone(), window, cx)
+            }))
+    }
+
     fn page_header(&self, cx: &Context<Self>) -> Div {
         let mut top = div().v_flex().gap_2();
+        if self.mode == Mode::Share {
+            let hint = self.t(if self.preview_expanded {
+                "收起预览"
+            } else {
+                "展开预览"
+            });
+            let icon = if self.preview_expanded {
+                gpui::assets::IconName::PanelRightClose
+            } else {
+                gpui::assets::IconName::PanelRightOpen
+            };
+            top = top.child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(self.t(
+                        if self.editing.is_some() {
+                            "编辑方案"
+                        } else {
+                            "分享我的方案"
+                        },
+                    )))
+                    .when(self.logged_in(), |d| d.child(self.avatar_button(cx)))
+                    .child(
+                        self.button("recipe-toggle-preview", "方案预览", cx)
+                            .icon(icon)
+                            .ghost()
+                            .selected(self.preview_expanded)
+                            .tooltip(hint.clone())
+                            .accessibility_label(hint)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.preview_expanded = !this.preview_expanded;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
         if self.mode == Mode::Identity {
             top = top.child(
                 div()
@@ -2117,7 +2270,7 @@ impl Recommendations {
             );
         }
         if matches!(self.mode, Mode::Browse | Mode::Login) {
-            let list_controls = if self.loaded || self.busy {
+            let list_controls = if self.loaded || self.busy || self.fetching {
                 let summary = if self.loaded {
                     self.t("{0} 个方案").replace("{0}", &self.total.to_string())
                 } else {
@@ -2183,6 +2336,7 @@ impl Recommendations {
                     .children(list_controls)
                     .child(
                         self.button("recipe-refresh", "刷新", cx)
+                            .disabled(self.busy || self.fetching)
                             .icon(IconName::RefreshCw)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.refresh(false);
@@ -2240,6 +2394,8 @@ impl Recommendations {
                             cx.notify();
                         })),
                     )
+                    .child(div().flex_1())
+                    .when(self.logged_in(), |row| row.child(self.avatar_button(cx)))
                     .child(
                         self.button(
                             "recipe-account",
@@ -2251,12 +2407,8 @@ impl Recommendations {
                             cx,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(mut client) = this.client.clone().filter(|c| c.logged_in())
-                            {
-                                this.job(move || {
-                                    client.logout()?;
-                                    Ok(Update::Logout(client))
-                                });
+                            if this.logged_in() {
+                                Account::sign_out(&this.account, this.tr.clone(), window, cx);
                             } else {
                                 this.login(false, window, cx);
                             }
@@ -2440,207 +2592,111 @@ impl Recommendations {
         )
     }
 
-    fn login_form(&self, window: &Window, cx: &Context<Self>) -> Div {
-        let ring = crate::ui_focus::visible(cx);
-        let code = self.code.read(cx).value();
-        let address = self.email.read(cx).value().trim().to_owned();
-        let matches_address = self
-            .challenge
-            .as_ref()
-            .is_some_and(|(_, email)| email.eq_ignore_ascii_case(&address));
-        let login = self
-            .button("recipe-login", "登录", cx)
-            .primary()
-            .w_full()
-            .h(rems(2.15))
-            .disabled(
-                self.busy
-                    || !matches_address
-                    || code.len() != 6
-                    || !code.bytes().all(|b| b.is_ascii_digit()),
-            )
-            .on_click(cx.listener(|this, _, _, cx| {
-                if let (Some(mut client), Some((challenge, _))) =
-                    (this.client.clone(), this.challenge.clone())
-                {
-                    let code = this.code.read(cx).value().to_string();
-                    this.job(move || {
-                        client.verify(&challenge.challenge, &code)?;
-                        Ok(Update::Login(client))
-                    });
-                }
-                cx.notify();
-            }));
-        let send = self
-            .button("recipe-send-code", "发送验证码", cx)
-            .flex_shrink_0()
-            .h(rems(2.))
-            .disabled(self.busy || self.cooldown || !rec::valid_email(&address))
-            .on_click(cx.listener(|this, _, _, cx| {
-                if let Some(client) = this.client.clone() {
-                    let email = this.email.read(cx).value().trim().to_owned();
-                    this.show_suffixes = false;
-                    this.job(move || Ok(Update::Code(client.send_code(&email)?, email)));
-                }
-                cx.notify();
-            }));
-        let suggestions = if self.show_suffixes {
-            rec::email_suggestions(&address)
+    // Read one form snapshot for both the preview and the submit action.
+    // Link resolution and validation run only in the explicit submit job.
+    fn draft_content(&self, cx: &App) -> Option<rec::Recipe> {
+        let mut recipe = self.draft.clone()?;
+        let title = self.title.read(cx).value().trim().to_owned();
+        let update_suggestion = self.editing.is_none() && title == recipe.suggested_title();
+        recipe.subtitle = self.subtitle.read(cx).value().trim().to_owned();
+        recipe.notes = self.notes.read(cx).value().trim().to_owned();
+        recipe.author_name = if self.account.read(cx).nickname.is_empty() {
+            self.author_name.read(cx).value().trim().to_owned()
         } else {
-            Vec::new()
+            String::new()
         };
-        let rows = suggestions.iter().enumerate().map(|(index, email)| {
-            let email = email.clone();
-            div()
-                .id(("recipe-email-suggestion", index))
-                .text_sm()
-                .px_2()
-                .py_0p5()
-                .cursor_pointer()
-                .when(index == self.suffix_index, |r| r.bg(cx.theme().muted))
-                .hover(|r| r.bg(cx.theme().muted))
-                .child(email.clone())
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, window, cx| {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                        this.pick_email(email.clone(), window, cx);
-                    }),
-                )
-        });
-        div()
-            .v_flex()
-            .w_full()
-            .gap_3()
-            .text_sm()
-            .child(
-                div()
-                    .v_flex()
-                    .gap_1()
-                    .child(self.t("邮箱"))
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(Input::new(&self.email).focus_ring(ring)),
-                            )
-                            .child(send),
-                    )
-                    .when(!suggestions.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .v_flex()
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .rounded_sm()
-                                .children(rows),
-                        )
-                    })
-                    .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                        if !this.show_suffixes {
-                            return;
-                        }
-                        let list = rec::email_suggestions(this.email.read(cx).value().as_str());
-                        if list.is_empty() {
-                            return;
-                        }
-                        match e.keystroke.key.as_str() {
-                            "down" => this.suffix_index = (this.suffix_index + 1) % list.len(),
-                            "up" => {
-                                this.suffix_index =
-                                    (this.suffix_index + list.len() - 1) % list.len()
-                            }
-                            "escape" => this.show_suffixes = false,
-                            "enter" => this.pick_email(
-                                list[this.suffix_index.min(list.len() - 1)].clone(),
-                                window,
-                                cx,
-                            ),
-                            _ => return,
-                        }
-                        window.prevent_default();
-                        cx.stop_propagation();
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div().v_flex().gap_1().child(self.t("验证码")).child(
+        let [douyin, bilibili, heybox, tutorial] = self
+            .link_fields
+            .each_ref()
+            .map(|f| f.read(cx).value().trim().to_owned());
+        // Linked homepages are resolved from the author on every read. A
+        // snapshot in each post would keep stale URLs after disconnecting.
+        recipe.links = if self.account.read(cx).linked().is_some() {
+            rec::CreatorLinks {
+                tutorial,
+                ..Default::default()
+            }
+        } else {
+            rec::CreatorLinks {
+                douyin,
+                bilibili,
+                heybox,
+                tutorial,
+            }
+        };
+        recipe.edition = self.edition.read(cx).value().trim().to_owned();
+        recipe.gpu_model = self.gpu_input.read(cx).value().trim().to_owned();
+        recipe.title = if update_suggestion {
+            recipe.suggested_title()
+        } else if let Some(old) = &self.editing
+            && title == old.content.display_title()
+        {
+            old.content.title.clone()
+        } else {
+            title
+        };
+        Some(recipe)
+    }
+    fn card_preview(&self, cx: &Context<Self>) -> Div {
+        let mut panel = div().v_flex().min_w_0().gap_3().flex_shrink_0();
+        if let Some(mut draft) = self.draft_content(cx) {
+            if draft.title.is_empty() {
+                draft.title = self.t("方案名称");
+            }
+            let author = self
+                .client
+                .as_ref()
+                .and_then(rec::Client::author_id)
+                .unwrap_or_default();
+            let avatar = self
+                .avatar_slot
+                .or_else(|| self.editing.as_ref().map(|c| c.avatar))
+                .unwrap_or_default();
+            let sample = rec::Card::draft(draft, author, avatar, self.editing.as_ref());
+            panel = panel.child(self.render_card(&sample, true, cx));
+            panel = panel.child(self.notes_panel(&sample.content.notes, cx));
+            if let Some(name) = sample.content.required_gpu_name() {
+                panel = panel.child(
                     div()
                         .h_flex()
+                        .gap_2()
                         .items_center()
-                        .justify_center()
-                        .w_full()
+                        .text_sm()
                         .child(
                             div()
-                                .child(
-                                    gpui_component::input::OtpInput::new(&self.code)
-                                        .groups(1)
-                                        .with_size(
-                                            (window.rem_size() * 2.85)
-                                                .min(window.viewport_size().width / 8.),
-                                        )
-                                        .focus_ring(ring),
-                                )
-                                .capture_key_down(cx.listener(
-                                    |this, e: &KeyDownEvent, window, cx| {
-                                        if (e.keystroke.modifiers.control
-                                            || e.keystroke.modifiers.platform)
-                                            && e.keystroke.key == "v"
-                                        {
-                                            window.prevent_default();
-                                            cx.stop_propagation();
-                                            if let Some(text) = cx
-                                                .read_from_clipboard()
-                                                .and_then(|item| item.text())
-                                                && let Some(code) = rec::pasted_otp(&text)
-                                            {
-                                                this.code.update(cx, |s, cx| {
-                                                    s.set_value(code, window, cx)
-                                                });
-                                                cx.notify();
-                                            }
-                                        }
-                                    },
-                                )),
-                        ),
-                ),
-            )
-            .child(login)
+                                .text_color(cx.theme().muted_foreground)
+                                .child(self.t("显卡改名")),
+                        )
+                        .child(div().flex_1().min_w_0().child(name.to_owned())),
+                );
+            }
+        }
+        panel
     }
-
     fn share_page(&self, window: &Window, primary: &mut Option<Button>, cx: &Context<Self>) -> Div {
         let ring = crate::ui_focus::visible(cx);
-        let mut body = div().v_flex().gap_4().min_w_0();
+        let mut body = div().v_flex().gap_3().min_w_0();
         if self.editing.is_some() {
-            body = body
-                .child(
-                    div()
-                        .text_sm()
-                        .child(self.t("编辑原分享，更新后保留原有评价，不新增重复方案。")),
-                )
-                .child(
-                    self.button("recipe-reload-installed", "读取当前安装方案", cx)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.read_installed(true);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(
-                            self.t(
-                                "如已更换补丁、DLL 或应用新参数，可重新读取；名称和备注会保留。",
-                            ),
-                        ),
-                );
+            body = body.child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .items_center()
+                    .flex_wrap()
+                    .child(
+                        self.button("recipe-reload-installed", "读取当前安装方案", cx)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.read_installed(true);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.t("更新后保留原有评价")),
+                    ),
+            );
         }
         if let Some(draft) = &self.draft {
             let field = |label: &str, control: AnyElement| {
@@ -2652,45 +2708,17 @@ impl Recommendations {
                     control,
                 ]
             };
-            let notes = div()
-                .v_flex()
-                .w_full()
-                .gap_1()
-                .child(
-                    div()
-                        .p_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(
-                            if ring && self.notes.read(cx).focus_handle(cx).is_focused(window) {
-                                cx.theme().ring
-                            } else {
-                                cx.theme().border
-                            },
-                        )
-                        .child(Textarea::new(&self.notes).appearance(false).bordered(false)),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(
-                            if self.notes.read(cx).value().chars().count() > rec::NOTES_LIMIT {
-                                cx.theme().danger
-                            } else {
-                                cx.theme().muted_foreground
-                            },
-                        )
-                        .child(format!(
-                            "{} / {}",
-                            self.notes.read(cx).value().chars().count(),
-                            rec::NOTES_LIMIT
-                        )),
-                )
-                .into_any_element();
+            let notes = self.notes_editor(window, cx);
             let mut fields = vec![
                 field(
                     "方案名称",
                     Input::new(&self.title).focus_ring(ring).into_any_element(),
+                ),
+                field(
+                    "副标题",
+                    Input::new(&self.subtitle)
+                        .focus_ring(ring)
+                        .into_any_element(),
                 ),
                 field(
                     "游戏平台",
@@ -2703,9 +2731,22 @@ impl Recommendations {
                         .into_any_element(),
                 ),
                 field(
-                    "显卡型号（实际型号）",
+                    "实际显卡",
                     Input::new(&self.gpu_input)
                         .focus_ring(ring)
+                        .into_any_element(),
+                ),
+                field(
+                    "CPU 型号",
+                    div()
+                        .px_2()
+                        .min_w_0()
+                        .whitespace_normal()
+                        .child(if draft.cpu_model.is_empty() {
+                            self.t("未识别")
+                        } else {
+                            draft.cpu_model.clone()
+                        })
                         .into_any_element(),
                 ),
                 field(
@@ -2724,34 +2765,85 @@ impl Recommendations {
                 ),
                 field(
                     "显卡改名",
-                    self.picker(
-                        "recipe-alias",
-                        &draft.gpu_alias,
-                        &[
-                            ("unknown", "显卡型号修改：未说明"),
-                            ("unchanged", "不需要修改显卡型号"),
-                            ("rtx4060", "修改为 RTX 4060"),
-                            ("rtx5090", "修改为 RTX 5090"),
-                        ],
-                        cx,
+                    self.alias_picker.as_ref().map_or_else(
+                        || div().into_any_element(),
+                        |state| {
+                            Select::new(state)
+                                .w_full()
+                                .menu_max_h(rems(18.))
+                                .focus_ring(ring)
+                                .disabled(self.busy)
+                                .into_any_element()
+                        },
                     ),
                 ),
                 field("玩家备注", notes),
                 field(
-                    "分享者名字（选填）",
-                    Input::new(&self.author_name)
-                        .focus_ring(ring)
-                        .into_any_element(),
+                    "分享者名字",
+                    if self.account.read(cx).nickname.is_empty() {
+                        Input::new(&self.author_name)
+                            .focus_ring(ring)
+                            .into_any_element()
+                    } else {
+                        let hint = self.t("修改昵称");
+                        div()
+                            .h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .child(self.account.read(cx).nickname.clone()),
+                            )
+                            .child(
+                                Button::new("draft-nickname")
+                                    .small()
+                                    .ghost()
+                                    .icon(gpui::assets::IconName::SquarePen)
+                                    .accessibility_label(hint.clone())
+                                    .tooltip(hint)
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        account::edit_nickname(
+                                            &this.account,
+                                            this.tr.clone(),
+                                            w,
+                                            cx,
+                                        )
+                                    })),
+                            )
+                            .into_any_element()
+                    },
                 ),
             ];
-            for (label, input) in [
-                "抖音主页（选填）",
-                "哔哩哔哩主页（选填）",
-                "小黑盒主页（选填）",
-                "视频教程（选填）",
-            ]
-            .into_iter()
-            .zip(&self.link_fields)
+            let linked = self.account.read(cx).linked();
+            if let Some(links) = linked {
+                let mut row = div().h_flex().gap_2().items_center().px_1();
+                for (_, icon, url) in account_links::platforms(links) {
+                    if !url.is_empty() {
+                        row = row.child(Icon::default().path(icon).size(rems(1.22)));
+                    }
+                }
+                fields.push(field(
+                    "个人主页",
+                    row.child(
+                        Button::new("draft-homepages")
+                            .small()
+                            .ghost()
+                            .label(self.t("关联平台"))
+                            .disabled(self.busy || self.account.read(cx).busy)
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                account_links::open(&this.account, this.tr.clone(), w, cx)
+                            })),
+                    )
+                    .into_any_element(),
+                ));
+            }
+            for (label, input) in ["抖音主页", "哔哩哔哩主页", "小黑盒主页", "视频教程"]
+                .into_iter()
+                .zip(&self.link_fields)
+                .skip(if linked.is_some() { 3 } else { 0 })
             {
                 let target = input.clone();
                 fields.push(field(
@@ -2759,17 +2851,7 @@ impl Recommendations {
                     Input::new(input)
                         .focus_ring(ring)
                         .on_paste(move |item, window, cx| {
-                            let Some(text) = item.text() else {
-                                return false;
-                            };
-                            // Keep clipboard line boundaries until after URL extraction.
-                            let clean = rec::extract_share_url(&text)
-                                .unwrap_or_else(|_| text.replace(['\r', '\n'], " "));
-                            if clean == text {
-                                return false;
-                            }
-                            target.update(cx, |state, cx| state.replace(clean, window, cx));
-                            true
+                            account_links::paste(&target, item.text(), window, cx)
                         })
                         .into_any_element(),
                 ));
@@ -2793,43 +2875,19 @@ impl Recommendations {
                 )
                 .primary()
                 .disabled(
-                    self.busy || self.notes.read(cx).value().chars().count() > rec::NOTES_LIMIT,
+                    self.busy
+                        || self.notes.read(cx).value().chars().count() > rec::NOTES_LIMIT
+                        || self.subtitle.read(cx).value().trim().chars().count() > 80,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     if let (Some(client), Some(mut recipe)) =
-                        (this.client.clone(), this.draft.clone())
+                        (this.client.clone(), this.draft_content(cx))
                     {
-                        let title = this.title.read(cx).value().trim().to_owned();
-                        let update_suggestion =
-                            this.editing.is_none() && title == recipe.suggested_title();
-                        recipe.notes = this.notes.read(cx).value().trim().to_owned();
-                        recipe.author_name = this.author_name.read(cx).value().trim().to_owned();
-                        let [douyin, bilibili, heybox, tutorial] = this
-                            .link_fields
-                            .each_ref()
-                            .map(|f| f.read(cx).value().trim().to_owned());
-                        let pasted_links = rec::CreatorLinks {
-                            douyin,
-                            bilibili,
-                            heybox,
-                            tutorial,
-                        };
-                        recipe.edition = this.edition.read(cx).value().trim().to_owned();
-                        recipe.gpu_model = this.gpu_input.read(cx).value().trim().to_owned();
-                        recipe.title = if update_suggestion {
-                            recipe.suggested_title()
-                        } else if let Some(old) = &this.editing
-                            && title == old.content.display_title()
-                        {
-                            old.content.title.clone()
-                        } else {
-                            title
-                        };
                         let catalog = this.catalog.clone();
                         let submission = this.submission.clone();
                         let editing = this.editing.clone();
                         this.job(move || {
-                            recipe.links = pasted_links.prepare_for_sharing()?;
+                            recipe.links = recipe.links.prepare_for_sharing()?;
                             let card = if let Some(original) = editing {
                                 client.update_share(&original, &recipe, &catalog)?
                             } else {
@@ -2861,15 +2919,33 @@ impl Recommendations {
             let changed = available
                 .as_ref()
                 .is_ok_and(|v| *v != card.content.patch_version);
+            let (avatar, author_name) = self.byline(card, false, cx);
+            let credit = div()
+                .h_flex()
+                .items_center()
+                .flex_wrap()
+                .min_w_0()
+                .gap_2()
+                .text_xs()
+                .when(!author_name.is_empty(), |d| {
+                    d.child(self.byline_label(card, &author_name, false, cx))
+                })
+                .child(
+                    div()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(self.card_date(card)),
+                );
             body=body.child(
                 div().h_flex().items_start().min_w_0().gap_2().pb_1()
-                    .child(Self::avatar(cx))
+                    .child(portrait(avatar,&card.author,"detail-author-avatar", 2.1, cx))
                     .child(div().v_flex().flex_1().min_w_0().gap_1()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).whitespace_normal().child(card.content.display_title()))
-                        .child(div().text_xs().text_color(cx.theme().muted_foreground).child(self.card_date(card))))
+                        .child(div().text_size(rems(0.88)).whitespace_normal().child(card.content.display_title()))
+                        .when(!card.content.subtitle.is_empty(),|d|d.child(div().text_sm().whitespace_normal().text_color(cx.theme().muted_foreground).child(card.content.subtitle.clone())))
+                        .child(credit))
                     .child(div().h_flex().gap_1().flex_shrink_0()
-                        .child(self.vote_button(card, true, cx))
-                        .child(self.vote_button(card, false, cx))))
+                        .child(self.vote_button(card, true, false, cx))
+                        .child(self.vote_button(card, false, false, cx))
+                        .when(!card.content.notes.trim().is_empty()&&!self.notes_expanded, |d|d.child(self.notes_toggle(cx)))))
                 .when(!card.content.platform.is_empty() && card.content.platform!="unknown" && card.content.platform!=rec::platform(&self.game),|d|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t("此方案来自其他平台，请核对游戏版本和图形接口后使用。"))))
                 .when(changed,|d|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t("玩家测试版本 {0}；将使用同项目当前版本 {1}。原点赞针对玩家分享，不代表新版已通过测试。").replace("{0}",&card.content.patch_version).replace("{1}",available.as_deref().unwrap_or_default()))))
                 .when_some(available.as_ref().err(),|d,e|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t(&e.to_string()))))
@@ -3028,6 +3104,7 @@ impl Recommendations {
                             .disabled(
                                 self.busy
                                     || self.operation_busy
+                                    || (self.cached && self.fetching)
                                     || action.is_empty()
                                     || available.is_err()
                                     || (action.parameters() && parameter_error.is_some())
@@ -3076,6 +3153,7 @@ impl Manager {
     pub(super) fn recommendations(
         &mut self,
         exe: String,
+        share: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -3084,7 +3162,28 @@ impl Manager {
         }
         if let Some(handle) = self.recommendation_windows.get(&exe).copied() {
             cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, w, _| w.activate_window());
+                let _ = handle.update(cx, |root, w, cx| {
+                    w.activate_window();
+                    if share
+                        && let Ok(root) = root.downcast::<Root>()
+                        && let Ok(view) = root.read(cx).view().clone().downcast::<Recommendations>()
+                    {
+                        view.update(cx, |this, cx| {
+                            if this.mode == Mode::Login {
+                                this.share_after_login = true;
+                            } else if !matches!(
+                                this.mode,
+                                Mode::Share | Mode::Remove | Mode::Report
+                            ) {
+                                this.pending_share = true;
+                                if this.identity.is_some() {
+                                    this.mode = Mode::Browse;
+                                }
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
             });
             return;
         }
@@ -3104,8 +3203,8 @@ impl Manager {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered_at(
                 work.center(),
                 size(
-                    (window.rem_size() * 53.).min(work.size.width),
-                    (window.rem_size() * 36.).min(work.size.height),
+                    (window.rem_size() * 68.).min(work.size.width),
+                    (window.rem_size() * 42.).min(work.size.height),
                 ),
             ))),
             window_min_size: Some(size(
@@ -3123,7 +3222,15 @@ impl Manager {
                 window.on_window_should_close(cx, |window, cx| !window.has_active_dialog(cx));
                 let view = owner.update(cx, |manager, cx| {
                     cx.new(|cx| {
-                        Recommendations::new(owner.downgrade(), game, &manager.c, window, cx)
+                        Recommendations::new(
+                            owner.downgrade(),
+                            game,
+                            &manager.c,
+                            manager.account.clone(),
+                            share,
+                            window,
+                            cx,
+                        )
                     })
                 });
                 cx.new(|cx| Root::new(view, window, cx))

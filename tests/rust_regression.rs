@@ -799,6 +799,48 @@ fn renamed_gpu() -> Result<FakeGpu> {
     Ok(b)
 }
 #[test]
+fn gpu_pascal_names_round_trip_in_both_directions() -> Result<()> {
+    for model in [
+        "NVIDIA P102-100",
+        "NVIDIA P102-101",
+        "NVIDIA P104-100",
+        "NVIDIA P104-101",
+        "NVIDIA P106-090",
+        "NVIDIA P106-100",
+    ] {
+        for (stock, alias) in [(model, gpu_alias::NAMES[1]), (gpu_alias::NAMES[0], model)] {
+            let mut device = FakeGpu {
+                id: Some(driver_identity("0001")),
+                installed_name: Some(stock.into()),
+                ..Default::default()
+            };
+            for field in gpu_alias::FIELDS {
+                device.fields.insert(field.into(), registry_name(stock));
+            }
+            device.fields.insert("FriendlyName".into(), None);
+            let before = device.fields.clone();
+            gpu_alias::change(&mut device, Some(alias))?;
+            assert!(
+                device
+                    .fields
+                    .values()
+                    .all(|field| *field == registry_name(alias))
+            );
+            gpu_alias::change(&mut device, Some("NVIDIA P104-101"))?;
+            assert!(gpu_alias::change(&mut device, Some("NVIDIA P106-999")).is_err());
+            assert_eq!(
+                device.fields["DriverDesc"],
+                registry_name("NVIDIA P104-101")
+            );
+            gpu_alias::change(&mut device, None)?;
+            assert_eq!(device.fields, before);
+            assert!(device.record.is_none());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn gpu_driver_upgrade_restore_preserves_new_driver_values() -> Result<()> {
     let mut b = renamed_gpu()?;
     b.fields.insert(
@@ -880,6 +922,46 @@ fn gpu_driver_migration_rejects_other_hardware_corrupt_backup_and_missing_driver
     assert!(gpu_alias::change(&mut b, None).is_err());
     assert_eq!(b.fields, current);
     assert_eq!(b.record.as_ref().unwrap().identity, driver_identity("0001"));
+    Ok(())
+}
+#[test]
+#[cfg(windows)]
+fn gpu_clean_reinstall_reusing_same_inf_allows_rename_and_exact_restore() -> Result<()> {
+    let mut b = renamed_gpu()?;
+    b.id = Some(driver_identity("0001"));
+    let model = "NVIDIA GeForce RTX 3060";
+    b.fields.insert("FriendlyName".into(), None);
+    b.fields.insert("DriverDesc".into(), registry_name(model));
+    b.fields.insert(
+        "DeviceDesc".into(),
+        registry_name("@oem0001.inf,%new%;NVIDIA GeForce RTX 3060"),
+    );
+    b.fields
+        .insert("HardwareInformation.AdapterString".into(), None);
+    let expected = b.fields.clone();
+    gpu_alias::change(&mut b, Some(gpu_alias::NAMES[0]))?;
+    assert_eq!(b.record.as_ref().unwrap().original, expected);
+    gpu_alias::change(&mut b, None)?;
+    assert_eq!(b.fields, expected);
+    assert!(b.record.is_none());
+    Ok(())
+}
+#[test]
+#[cfg(windows)]
+fn gpu_same_driver_rejects_external_label_and_keeps_backup() -> Result<()> {
+    let mut b = renamed_gpu()?;
+    b.id = Some(driver_identity("0001"));
+    b.fields.insert(
+        "DriverDesc".into(),
+        registry_name("NVIDIA GeForce RTX 3060"),
+    );
+    b.fields
+        .insert("FriendlyName".into(), registry_name("external label"));
+    let expected = b.fields.clone();
+    assert!(gpu_alias::change(&mut b, Some(gpu_alias::NAMES[0])).is_err());
+    assert!(gpu_alias::change(&mut b, None).is_err());
+    assert_eq!(b.fields, expected);
+    assert!(b.record.is_some());
     Ok(())
 }
 #[test]

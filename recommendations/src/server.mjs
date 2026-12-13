@@ -20,7 +20,8 @@ const mail=mailHealth({...smtp,
 const api=createApi(db,{secret:env.AUTH_SECRET,adminEmail:env.ADMIN_EMAIL,
   dailyMailLimit,sendCode:mail.sendCode,mailHealth:mail.status,
   games:JSON.parse(readFileSync(resolve(root,'game-directory.json'),'utf8')).entries});
-await mail.check();
+// Browsing and existing sessions must not wait for a cold SMTP connection.
+void mail.check();
 const probeTimer=setInterval(()=>{void mail.check();},300000);probeTimer.unref();
 const assets=new Map([
   ['/admin',{type:'text/html; charset=utf-8',bytes:readFileSync(resolve(root,'../public/admin.html'))}],

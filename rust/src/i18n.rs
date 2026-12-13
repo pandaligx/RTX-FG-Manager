@@ -7,10 +7,11 @@ pub const LANGUAGES: [(&str, &str); 6] = [
     ("ja", "日本語"),
     ("ko", "한국어"),
 ];
+#[derive(Clone)]
 pub struct Translator {
     pub language: String,
-    catalog: BTreeMap<String, String>,
-    patterns: Vec<(regex::Regex, String)>,
+    catalog: std::sync::Arc<BTreeMap<String, String>>,
+    patterns: std::sync::Arc<[(regex::Regex, String)]>,
 }
 impl Translator {
     pub fn new(choice: &str) -> Self {
@@ -76,8 +77,8 @@ impl Translator {
         patterns.sort_by_key(|(r, _)| std::cmp::Reverse(r.as_str().len()));
         Self {
             language,
-            catalog,
-            patterns,
+            catalog: catalog.into(),
+            patterns: patterns.into(),
         }
     }
     pub fn t(&self, s: &str) -> String {
@@ -94,7 +95,7 @@ impl Translator {
                 .collect::<Vec<_>>()
                 .join("\n");
         }
-        for (r, v) in &self.patterns {
+        for (r, v) in self.patterns.iter() {
             if let Some(c) = r.captures(s) {
                 let mut result = v.clone();
                 for i in 1..c.len() {
@@ -144,7 +145,14 @@ mod tests {
             "访问他的抖音",
             "访问他的哔哩哔哩",
             "访问他的小黑盒",
-            "分享者名字（选填）",
+            "分享者名字",
+            "CPU 型号",
+            "副标题",
+            "抖音主页",
+            "哔哩哔哩主页",
+            "小黑盒主页",
+            "视频教程",
+            "未识别",
             "DLSS：正在检测…",
             "反作弊：未检测到",
             "加载更多",

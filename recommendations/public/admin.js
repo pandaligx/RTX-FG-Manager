@@ -103,7 +103,7 @@ function renderDetail(item){
   const info=section('基础信息','sliders-horizontal'),grid=element('dl','','detail-grid');
   const aliases={unchanged:'无需修改',rtx4060:'RTX 4060',rtx5090:'RTX 5090',unknown:'未说明'};
   const platforms={steam:'Steam',epic:'Epic',xbox:'Xbox / Game Pass',wegame:'WeGame',gog:'GOG',ea:'EA',ubisoft:'Ubisoft',battlenet:'战网',unknown:'未说明'};
-  for(const [k,v] of [['补丁方案',schemeName(c.scheme)+' '+c.patchVersion],['游戏平台',platforms[c.platform]||c.platform||'未说明'],['DLL 入口',c.entries.join(' + ')],['玩家显卡',c.gpuModel||'未说明'],['图形接口',c.renderer?.toUpperCase()||'未说明'],['驱动版本',c.driver||'未说明'],['显卡修改',aliases[c.gpuAlias]||c.gpuAlias],['游戏版本',c.edition||'未说明']]){
+  for(const [k,v] of [['补丁方案',schemeName(c.scheme)+' '+c.patchVersion],['游戏平台',platforms[c.platform]||c.platform||'未说明'],['DLL 入口',c.entries.join(' + ')],['玩家显卡',c.gpuModel||'未说明'],...(c.cpuModel?[['玩家 CPU',c.cpuModel]]:[]),...(c.subtitle?[['副标题',c.subtitle]]:[]),['图形接口',c.renderer?.toUpperCase()||'未说明'],['驱动版本',c.driver||'未说明'],['显卡修改',aliases[c.gpuAlias]||c.gpuAlias],['游戏版本',c.edition||'未说明']]){
     const datum=element('div','','datum');datum.append(element('dt',k),element('dd',v));grid.append(datum);
   }info.append(grid);scroll.append(info,presetDetails(c.presets,c.scheme),runtimeDetails(c.runtimes));
   const notes=section('玩家备注','list');notes.append(element('p',c.notes||'没有填写备注。','notes'));scroll.append(notes);

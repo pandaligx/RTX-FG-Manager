@@ -8,6 +8,7 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
   const hash = value => createHmac('sha256', secret).update(value).digest('hex');
   const fingerprint = value => hash(value).slice(0, 40);
   const admin = adminEmail ? email(adminEmail) : '';
+  let deliveries=0;
   return {
     fingerprint,
     user(header, required = false) {
@@ -23,20 +24,24 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
       const address = email(body.email), t = now();
       // Reserve quotas before awaiting mail: concurrent requests cannot overrun them.
       limit(db, 'mail-ip:' + fingerprint(ip), t, 3600, 10);
-      limit(db, 'mail-email:' + fingerprint(address), t, 3600, 5);
-      limit(db, 'mail-total', t, 86400, dailyMailLimit);
+      // At most two SMTP connections plus a small queue. A blocked SMTP
+      // server must neither starve other routes nor build an unbounded queue.
+      need(deliveries<6,'mail_busy',503);
       const id = randomUUID(), code = String(randomInt(0, 1000000)).padStart(6, '0');
       transaction(db, () => {
         const recent = db.prepare('SELECT expires FROM codes WHERE email=? ORDER BY expires DESC LIMIT 1').get(address);
         need(!recent || recent.expires <= t + 540, 'wait_before_resending', 429);
+        limit(db, 'mail-email:' + fingerprint(address), t, 3600, 5);
+        limit(db, 'mail-total', t, 86400, dailyMailLimit);
         db.prepare('DELETE FROM codes WHERE email=?').run(address);
         db.prepare('INSERT INTO codes(id,email,hash,expires) VALUES(?,?,?,?)').run(id,address,hash(id + ':' + code),t+600);
       });
+      deliveries++;
       try { await sendCode(address, code); }
       catch {
         db.prepare('DELETE FROM codes WHERE id=?').run(id);
         throw new ApiError('mail_unavailable', 503);
-      }
+      } finally { deliveries--; }
       return { challenge: id, expiresIn: 600, retryAfter: 60 };
     },
     verify(body, ip) {

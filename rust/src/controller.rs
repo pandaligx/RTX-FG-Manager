@@ -4592,8 +4592,16 @@ impl Controller {
                     }
                 }
                 Event::Devices(d) => {
+                    self.device_index = self
+                        .devices
+                        .get(self.device_index)
+                        .and_then(|selected| {
+                            d.iter().position(|next| {
+                                next.instance.eq_ignore_ascii_case(&selected.instance)
+                            })
+                        })
+                        .unwrap_or_default();
                     self.devices = d;
-                    self.device_index = self.device_index.min(self.devices.len().saturating_sub(1));
                 }
                 Event::Log(s) => self.log(&s),
                 Event::Notice(s) => {

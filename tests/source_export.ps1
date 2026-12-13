@@ -25,6 +25,9 @@ foreach ($relativeFile in @('log/private.json', 'app/main.py', 'rust/native/priv
 }
 & $tool -Destination '.workspace/accepted'
 $accepted = Join-Path $seed '.workspace/accepted'
+foreach ($inputFile in @('rust/assets/manager.manifest', 'rust/src/ui_account_links.rs', 'recommendations/src/feed.mjs', 'recommendations/tests/load.test.mjs')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $accepted $inputFile) -PathType Leaf)) { throw "Missing manager or service input: $inputFile" }
+}
 foreach ($menuFile in @('tools/package_mfg_menu.py', 'packaging/optiscaler-menu-zh-CN/mfg-1.7.3-host.patch', 'packaging/optiscaler-menu-zh-CN/mfg-overlay.tsv', 'rust/assets/mfg-optiscaler-menu.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $accepted $menuFile) -PathType Leaf)) { throw "Missing MFG menu build input: $menuFile" }
 }

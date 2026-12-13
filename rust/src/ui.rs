@@ -33,12 +33,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "ui_account.rs"]
+mod account;
+#[path = "ui_account_links.rs"]
+mod account_links;
+#[path = "ui_avatar.rs"]
+mod avatars;
 #[path = "ui_encore.rs"]
 mod encore_editor;
 #[path = "ui_encore_install.rs"]
 mod encore_install;
 #[path = "ui_game_name.rs"]
 mod game_name_editor;
+#[path = "ui_gpu_support.rs"]
+mod gpu_support;
 #[path = "ui_recommendation_entry.rs"]
 mod recommendation_entry;
 #[path = "ui_recommendations.rs"]
@@ -228,6 +236,8 @@ fn game_directories(game: &rtx_fg_manager::scanner::Game) -> Vec<String> {
         .collect()
 }
 pub struct Manager {
+    account: Entity<account::Account>,
+    account_menu: bool,
     drag_gap: Option<(String, bool)>,
     folder_feedback: Option<(String, Instant)>,
     choices: RefCell<HashMap<(WindowId, &'static str), ChoiceBinding>>,
@@ -403,7 +413,17 @@ impl Manager {
         });
         let theme_choice = c.choice("theme", "跟随系统");
         let language = c.tr.language.clone();
+        let account = cx.new(|cx| account::Account::new(c.data.clone(), cx));
+        cx.observe(&account, |this, account, cx| {
+            if account.read(cx).author().is_none() {
+                this.account_menu = false;
+            }
+            cx.notify();
+        })
+        .detach();
         let mut view = Self {
+            account,
+            account_menu: false,
             folder_feedback: None,
             choices: RefCell::new(HashMap::new()),
             encore_editor: RefCell::new(None),
@@ -682,7 +702,7 @@ impl Manager {
             Command::Page(p) => self.c.page = p,
             Command::GpuEditor => self.gpu_editor(window, cx),
             Command::RenameGame(exe) => self.rename_game(exe, window, cx),
-            Command::Recommendations(exe) => self.recommendations(exe, window, cx),
+            Command::Recommendations(exe) => self.recommendations(exe, false, window, cx),
             Command::UpdateGameNames => self.c.update_game_names(),
             Command::ConfigHelp => {
                 if self.dialog_active {
@@ -1274,7 +1294,12 @@ impl Manager {
                     })),
             );
         }
-        sidebar = sidebar.child(navigation);
+        sidebar = sidebar.child(navigation).child(div().flex_1()).child(
+            div()
+                .w_full()
+                .pb_3()
+                .child(self.account_button(collapsed, cx)),
+        );
         sidebar.into_any_element()
     }
 
@@ -2070,6 +2095,37 @@ impl Manager {
         let game = &self.c.games[index];
         let directories = game_directories(game);
         let preset_exe = game.exe.clone();
+        let share_button = self
+            .c
+            .deployments
+            .get(&game.exe)
+            .filter(|d| {
+                d.installed > 0
+                    && d.installed == d.total
+                    && d.common.is_some()
+                    && d.issues().is_empty()
+            })
+            .map(|_| {
+                let exe = game.exe.clone();
+                Button::new(SharedString::from(format!("game-share:{exe}")))
+                    .focus_ring(crate::ui_focus::visible(cx))
+                    .small()
+                    .custom(
+                        ButtonCustomVariant::new(cx)
+                            .hover(*cx.theme().tokens.secondary_hover)
+                            .active(*cx.theme().tokens.secondary_active),
+                    )
+                    .size(rems(1.5))
+                    .icon(Icon::new(gpui::assets::IconName::Share2).size(rems(1.06)))
+                    .accessibility_label(self.t("分享你的方案到云端库"))
+                    .tooltip(self.t("分享你的方案到云端库"))
+                    .flex_shrink_0()
+                    .disabled(self.c.busy)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.recommendations(exe.clone(), true, window, cx);
+                    }))
+            });
         let parameter_button =
             Button::new(SharedString::from(format!("game-presets:{}", game.exe)))
                 .focus_ring(crate::ui_focus::visible(cx))
@@ -2221,7 +2277,15 @@ impl Manager {
                                     .truncate()
                                     .child(self.c.game_name(game)),
                             )
-                            .child(parameter_button),
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .items_center()
+                                    .flex_shrink_0()
+                                    .gap_0p5()
+                                    .children(share_button)
+                                    .child(parameter_button),
+                            ),
                     )
                     .child(
                         div()
@@ -3106,7 +3170,7 @@ impl Manager {
                     i,
                     self.c.cloud_label(p),
                     self.c.catalog.supports_series(&p.scheme_id, series),
-                    self.t(self.c.catalog.scheme_gpu_hint(&p.scheme_id)),
+                    p.scheme_id.clone(),
                     self.c
                         .catalog
                         .scheme_source_url(&p.scheme_id)
@@ -3115,6 +3179,7 @@ impl Manager {
                 )
             })
             .collect::<Vec<_>>();
+        let gpu_hint = self.t("查看支持显卡范围");
         let incompatible = self.t("不兼容当前显卡系列");
         let scale = self.scale();
         let menu_width = self
@@ -3136,9 +3201,9 @@ impl Manager {
             .w_full()
             .icon(IconName::ChevronDown)
             .disabled(self.c.busy)
-            .dropdown_menu(move |mut menu, _, _| {
+            .dropdown_menu(move |mut menu, _, menu_cx| {
                 menu = menu.min_w(px(menu_width)).max_w(px(menu_width));
-                for (i, label, supported, gpu_hint, url) in &items {
+                for (i, label, supported, scheme, url) in &items {
                     let (i, supported) = (*i, *supported);
                     let text = if supported {
                         label.clone()
@@ -3147,6 +3212,9 @@ impl Manager {
                     };
                     let url = url.clone();
                     let gpu_hint = gpu_hint.clone();
+                    let open_guide = view.clone();
+                    let scheme = scheme.clone();
+                    let popup = menu_cx.weak_entity();
                     let mut parts = text.split(" · ");
                     let name = parts.next().unwrap_or_default().to_owned();
                     let detail = parts.collect::<Vec<_>>().join(" · ");
@@ -3156,6 +3224,9 @@ impl Manager {
                         PopupMenuItem::element(move |_, cx| {
                             let url = url.clone();
                             let view = view_link.clone();
+                            let open_guide = open_guide.clone();
+                            let scheme = scheme.clone();
+                            let popup = popup.clone();
                             div()
                                 .h_flex()
                                 // Leave the menu's checkmark lane outside this flex row.
@@ -3198,19 +3269,26 @@ impl Manager {
                                         }),
                                 )
                                 .child(
-                                    div()
-                                        .id(("scheme-gpu", i))
+                                    Button::new(("scheme-gpu", i))
+                                        .focus_ring(crate::ui_focus::visible(cx))
+                                        .small()
+                                        .ghost()
                                         .w_6()
                                         .h_6()
                                         .flex_shrink_0()
-                                        .h_flex()
-                                        .justify_center()
-                                        .child(Icon::default().path("app/gpu.svg").small())
-                                        .tooltip({
-                                            let hint = gpu_hint.clone();
-                                            move |window, cx| {
-                                                Tooltip::new(hint.clone()).build(window, cx)
-                                            }
+                                        .icon(Icon::default().path("app/gpu.svg").small())
+                                        .accessibility_label(gpu_hint.clone())
+                                        .tooltip(gpu_hint.clone())
+                                        .on_click(move |_, window, cx| {
+                                            cx.stop_propagation();
+                                            let _ = popup.update(cx, |_, cx| cx.emit(DismissEvent));
+                                            let open_guide = open_guide.clone();
+                                            let scheme = scheme.clone();
+                                            window.defer(cx, move |window, cx| {
+                                                let _ = open_guide.update(cx, |this, cx| {
+                                                    this.show_gpu_guide(&scheme, window, cx)
+                                                });
+                                            });
                                         }),
                                 )
                         })
@@ -4510,7 +4588,7 @@ impl Manager {
         }
     }
     fn dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.dialog_active || !self.accepts_feedback(window) {
+        if self.dialog_active || window.has_active_dialog(cx) || !self.accepts_feedback(window) {
             return;
         }
         if self.c.confirm.as_deref() == Some("patch_options") && self.c.warning.is_none() {
@@ -4557,7 +4635,7 @@ impl Manager {
                     "将当前程序改为同目录的 RTXManager.exe，并重启。同步迁移桌面、开始菜单和任务栏中可识别的快捷方式；自定义脚本或其他位置的入口需自行调整。遇到同名文件不覆盖，操作失败恢复原文件名。"
                 }
                 "reset_manager" => {
-                    "将卸载游戏库及重置备份中记录的补丁、恢复运行库和显卡名称，再清空设置、登录状态与缓存并重启。成功后删除重置备份；还原失败则保留记录。请先退出所有游戏。"
+                    "请先退出所有游戏。将卸载已记录的补丁，还原运行库和当前显卡名称，清空设置、登录状态与缓存并重启。未连接显卡的名称备份会保留。"
                 }
                 _ => "仅修改 Windows 显示名称，不改变显卡性能或硬件能力。修改和还原后请重启电脑。",
             };

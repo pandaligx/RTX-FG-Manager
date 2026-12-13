@@ -820,25 +820,6 @@ impl Catalog {
             _ => "https://github.com/sdli1995/dlssg_for_sm86",
         })
     }
-    /// Descriptive upstream support, independent of installation eligibility.
-    pub fn scheme_gpu_hint(&self, id: &str) -> &'static str {
-        let Some(policy) = self.scheme_policies.get(id) else {
-            return "显卡范围：见项目文档";
-        };
-        match policy.parameter_profile.as_str() {
-            _ if id == crate::upstream040::PIPO_SCHEME => "NVIDIA RTX 3070 已测试；RTX 20 待验证",
-            crate::optiscaler_nr::PROFILE => "NR：NVIDIA RTX；XeSS / FSR：按游戏与显卡支持情况",
-            crate::anr::PROFILE => {
-                "NVIDIA RTX 20 / 30 / 40 / 50、GTX 16\nAMD RX 5000 / 6000 / 7000 / 9000、Steam Deck\nIntel Arc A / B"
-            }
-            crate::encore::PROFILE => "NVIDIA RTX 20 / 30 / 40 / 50",
-            crate::rtxmfg::PROFILE => "DLSS 多帧生成：NVIDIA RTX 20 / 30 / 40 / 50",
-            _ if policy.capabilities.contains(crate::delta::CAPABILITY) => {
-                "主要支持：NVIDIA RTX 20 / 30\nRTX 40 / CMP：按游戏适配"
-            }
-            _ => "主要支持：NVIDIA RTX 20 / 30",
-        }
-    }
     pub fn selected(&self, id: &str) -> &Package {
         self.packages
             .iter()

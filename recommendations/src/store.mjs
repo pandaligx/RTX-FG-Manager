@@ -7,6 +7,12 @@ export function openStore(path) {
   need(version <= 5, 'database_newer_than_service', 503);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,blocked INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS user_nicknames(user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      nickname TEXT NOT NULL CHECK(length(nickname) BETWEEN 1 AND 32)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS user_links(user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL CHECK(revision>0),links TEXT NOT NULL CHECK(json_valid(links))) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS user_avatars(user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      avatar INTEGER NOT NULL CHECK(avatar BETWEEN 1 AND 255)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user TEXT NOT NULL REFERENCES users(id),expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS codes(id TEXT PRIMARY KEY,email TEXT NOT NULL,hash TEXT NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS limits(key TEXT NOT NULL,bucket INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(key,bucket));
@@ -41,6 +47,14 @@ export function openStore(path) {
       UPDATE recipes SET created=updated WHERE revision=1;
       PRAGMA user_version=5;`);
   });
+  // These are additive on existing v5 databases. Keep a short busy wait in
+  // the request path: DatabaseSync runs on the HTTP event loop.
+  db.exec(`CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user,expires DESC);
+    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+    CREATE INDEX IF NOT EXISTS codes_email_expiry ON codes(email,expires DESC);
+    CREATE INDEX IF NOT EXISTS limits_expiry ON limits(bucket);
+    CREATE INDEX IF NOT EXISTS recipes_by_author_game ON recipes(author,game,status);
+    PRAGMA busy_timeout=75;`);
   return db;
 }
 export function transaction(db, operation) {
@@ -50,11 +64,10 @@ export function transaction(db, operation) {
 }
 export function limit(db, key, now, seconds, max) {
   const bucket = Math.floor(now / seconds) * seconds;
-  transaction(db, () => {
-    const old = db.prepare('SELECT count FROM limits WHERE key=? AND bucket=?').get(key,bucket);
-    need(!old || old.count < max, 'rate_limited', 429);
-    db.prepare('INSERT INTO limits VALUES(?,?,1) ON CONFLICT(key,bucket) DO UPDATE SET count=count+1').run(key,bucket);
-  });
+  // One atomic update, also usable inside the transaction issuing a code.
+  const result=db.prepare(`INSERT INTO limits VALUES(?,?,1)
+    ON CONFLICT(key,bucket) DO UPDATE SET count=count+1 WHERE count<?`).run(key,bucket,max);
+  need(result.changes===1,'rate_limited',429);
 }
 export function cleanExpired(db, now) {
   transaction(db, () => {
@@ -63,18 +76,35 @@ export function cleanExpired(db, now) {
     db.prepare('DELETE FROM limits WHERE bucket<?').run(now-2*86400);
   });
 }
-export const selectRecipes = `SELECT r.*,(SELECT COUNT(*) FROM recipe_installs i WHERE i.recipe=r.id) downloads,(SELECT COUNT(*) FROM likes l JOIN users u ON l.user=u.id
-  WHERE l.recipe=r.id AND l.revision=r.revision AND u.blocked=0) likes,
+export const ranking = {
+  likes:`(SELECT COUNT(*) FROM likes l JOIN users u ON l.user=u.id
+    WHERE l.recipe=r.id AND l.revision=r.revision AND u.blocked=0)`,
+  downloads:'(SELECT COUNT(*) FROM recipe_installs i WHERE i.recipe=r.id)',
+  updated:'r.updated',
+};
+export const selectRecipes = `SELECT r.*,n.nickname,COALESCE(a.avatar,0) avatar,h.links linkedProfiles,
+  ${ranking.downloads} downloads,${ranking.likes} likes,
   (SELECT COUNT(*) FROM dislikes l JOIN users u ON l.user=u.id
   WHERE l.recipe=r.id AND l.revision=r.revision AND u.blocked=0) dislikes
-  FROM recipes r JOIN users author ON author.id=r.author`;
+  FROM recipes r JOIN users author ON author.id=r.author LEFT JOIN user_avatars a ON a.user=r.author
+  LEFT JOIN user_nicknames n ON n.user=r.author
+  LEFT JOIN user_links h ON h.user=r.author`;
 export function publicRecipe(db,row,user,feedback=false,reporting=false,dates=false) {
+  const content=JSON.parse(row.content);
+  // No profile row means legacy per-post links. Even an explicitly empty
+  // profile takes precedence, so disconnecting never resurrects old links.
+  if (row.linkedProfiles != null) {
+    const links=JSON.parse(row.linkedProfiles);
+    if (content.links?.tutorial) links.tutorial=content.links.tutorial;
+    if (Object.keys(links).length) content.links=links;
+    else delete content.links;
+  }
   return { id:row.id,author:row.author,revision:row.revision,updatedAt:row.updated,likes:Number(row.likes || 0),
     ...(dates ? {createdAt:row.created ?? null} : {}),
-    liked:!!(user && db.prepare('SELECT 1 FROM likes WHERE recipe=? AND revision=? AND user=?').get(row.id,row.revision,user.id)),
-    ...(feedback ? {dislikes:Number(row.dislikes || 0),disliked:!!(user && db.prepare('SELECT 1 FROM dislikes WHERE recipe=? AND revision=? AND user=?').get(row.id,row.revision,user.id))} : {}),
-    ...(reporting ? {reported:!!(user && db.prepare('SELECT 1 FROM reports WHERE recipe=? AND user=? AND active=1').get(row.id,user.id))} : {}),
-    mine:user?.id===row.author,status:row.status,content:JSON.parse(row.content) };
+    liked:!!(user && (row.viewerLike ?? db.prepare('SELECT 1 FROM likes WHERE recipe=? AND revision=? AND user=?').get(row.id,row.revision,user.id))),
+    ...(feedback ? {dislikes:Number(row.dislikes || 0),disliked:!!(user && (row.viewerDislike ?? db.prepare('SELECT 1 FROM dislikes WHERE recipe=? AND revision=? AND user=?').get(row.id,row.revision,user.id)))} : {}),
+    ...(reporting ? {reported:!!(user && (row.viewerReport ?? db.prepare('SELECT 1 FROM reports WHERE recipe=? AND user=? AND active=1').get(row.id,user.id)))} : {}),
+    mine:user?.id===row.author,status:row.status,content };
 }
 export function deleteRecipe(db,id,now) {
   db.prepare("UPDATE recipes SET status='deleted',content='{}',revision=revision+1,updated=? WHERE id=?").run(now,id);

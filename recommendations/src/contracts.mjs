@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gpuModels } from './gpu-models.mjs';
 import { presetSnapshot } from './presets.mjs';
 import { hasYanyunKit, runtimeSnapshot } from './runtimes.mjs';
 
@@ -52,7 +53,7 @@ export const schemes = {
   'pipo-sm86-10': ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll'],
 };
 export const NOTES_LIMIT = 5000;
-function creatorLinks(input) {
+export function creatorLinks(input) {
   if (input === undefined) return {};
   exact(input, ['douyin','bilibili','heybox','tutorial']);
   const out = {};
@@ -89,7 +90,10 @@ export function legacyNotes(notes) {
   return chars.length<=500 ? notes : chars.slice(0,500-[...suffix].length).join('')+suffix;
 }
 export function recipe(input) {
-  exact(input, ['schema','game','title','notes','scheme','patchVersion','entries','renderer','gpuModel','driver','gpuAlias','neuralRuntime','platform','edition','presets','runtimes','links','authorName']);
+  exact(input, ['schema','game','title','subtitle','notes','scheme','patchVersion','entries','renderer','gpuModel','cpuModel','driver','gpuAlias','neuralRuntime','platform','edition','presets','runtimes','links','authorName']);
+  const subtitle = input.subtitle === undefined ? '' : text(input.subtitle,80,true);
+  const cpuModel = input.cpuModel === undefined ? '' : text(input.cpuModel,80,true);
+  need(!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(subtitle + cpuModel),'invalid_text');
   const authorName = input.authorName === undefined ? '' : text(input.authorName, 32, true);
   need(!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(authorName), 'invalid_text');
   const links = creatorLinks(input.links);
@@ -108,7 +112,7 @@ export function recipe(input) {
   need(typeof input.patchVersion === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(input.patchVersion)
     && input.patchVersion.length <= 40, 'invalid_patch_version');
   need(['dx12','vulkan','dx11','unknown'].includes(input.renderer), 'invalid_renderer');
-  need(['unchanged','rtx4060','rtx5090','unknown'].includes(input.gpuAlias), 'invalid_gpu_alias');
+  need(['unchanged','rtx4060','rtx5090','unknown'].includes(input.gpuAlias) || gpuModels.has(input.gpuAlias), 'invalid_gpu_alias');
   need(['none','310.9.16','unknown'].includes(input.neuralRuntime), 'invalid_neural_runtime');
   need(input.platform===undefined || ['unknown','steam','epic','ea','gog','ubisoft','xbox','battlenet','wegame','hoyo','cube','sonkwo','standalone'].includes(input.platform),'invalid_platform');
   const runtimes=input.runtimes===undefined?undefined:runtimeSnapshot(input.runtimes);
@@ -127,6 +131,7 @@ export function recipe(input) {
   return { schema: 1, game, title: text(input.title, 80), notes: text(input.notes || '', NOTES_LIMIT, true),
     ...(Object.keys(links).length ? {links} : {}),
     ...(authorName ? {authorName} : {}),
+    ...(subtitle ? {subtitle} : {}), ...(cpuModel ? {cpuModel} : {}),
     ...(input.presets===undefined?{}:{presets:presetSnapshot(input.presets,input.scheme,input.patchVersion)}),
     ...(runtimes===undefined?{}:{runtimes}),
     ...(input.platform?{platform:input.platform}:{}),...(input.edition?{edition:text(input.edition,80)}:{}),

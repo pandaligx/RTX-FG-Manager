@@ -436,4 +436,11 @@ pub const NAMES: &[&str] = &[
     "NVIDIA TITAN X (Pascal)",
     "NVIDIA TITAN Xp",
     "NVIDIA TITAN Xp COLLECTORS EDITION",
+    // Append only: model:<index> is also used by the elevation helper.
+    "NVIDIA P102-100",
+    "NVIDIA P102-101",
+    "NVIDIA P104-100",
+    "NVIDIA P104-101",
+    "NVIDIA P106-090",
+    "NVIDIA P106-100",
 ];

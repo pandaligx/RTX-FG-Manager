@@ -11,33 +11,34 @@ pub(super) enum FeedbackKind {
     Error,
 }
 
+pub(super) fn feedback_note(kind: FeedbackKind, message: String) -> Notification {
+    Notification::new()
+        .id1::<FeedbackKind>(SharedString::from(format!("{kind:?}:{message}")))
+        .placement(Anchor::TopCenter)
+        .autohide(matches!(kind, FeedbackKind::Info))
+        .p_0()
+        .content(move |_, _, _| {
+            let alert = match kind {
+                FeedbackKind::Info | FeedbackKind::Cancelled => {
+                    Alert::info("app-feedback", message.clone())
+                }
+                FeedbackKind::Success => Alert::success("app-feedback", message.clone()),
+                FeedbackKind::Error => Alert::error("app-feedback", message.clone()),
+            };
+            div()
+                .id("feedback-content")
+                .max_h(rems(18.))
+                .overflow_y_scroll()
+                .child(alert.small().pr_6())
+                .into_any_element()
+        })
+}
+
 /// Kit owns the surface and dismissal animation; brief results expire after two seconds.
 pub(super) fn notify(kind: FeedbackKind, message: String, window: &mut Window, cx: &mut App) {
     let brief = matches!(kind, FeedbackKind::Success | FeedbackKind::Cancelled);
     let previous = brief.then(|| window.notifications(cx));
-    window.push_notification(
-        Notification::new()
-            .id1::<FeedbackKind>(SharedString::from(format!("{kind:?}:{message}")))
-            .placement(Anchor::TopCenter)
-            .autohide(matches!(kind, FeedbackKind::Info))
-            .p_0()
-            .content(move |_, _, _| {
-                let alert = match kind {
-                    FeedbackKind::Info | FeedbackKind::Cancelled => {
-                        Alert::info("app-feedback", message.clone())
-                    }
-                    FeedbackKind::Success => Alert::success("app-feedback", message.clone()),
-                    FeedbackKind::Error => Alert::error("app-feedback", message.clone()),
-                };
-                div()
-                    .id("feedback-content")
-                    .max_h(rems(18.))
-                    .overflow_y_scroll()
-                    .child(alert.small().pr_6())
-                    .into_any_element()
-            }),
-        cx,
-    );
+    window.push_notification(feedback_note(kind, message), cx);
     if let Some(previous) = previous
         && let Some(note) = window
             .notifications(cx)

@@ -11,15 +11,21 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
 use zeroize::{Zeroize, Zeroizing};
 
 mod feeds;
 mod installs;
+mod page_cache;
+mod player;
 pub use feeds::{FeedCursor, FeedFilter, FeedPage, game_choices};
 pub use installs::queue_install;
+pub use player::{
+    AVATAR_COUNT, LinkedProfiles, PlayerProfile, alias_key, avatar_slot, local_cpu_model,
+    valid_nickname,
+};
 
 const ORIGIN: &str = "https://recommend.lgxng.cn";
 // Existing service origin, used only after normal read routes fail. Keep the
@@ -381,6 +387,10 @@ fn candidate_platforms(keys: &[String]) -> Vec<String> {
         .collect()
 }
 fn public_text(value: &str, max: usize, empty: bool) -> Result<()> {
+    static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)([a-z]:[\\/]|\\\\|https?://|/Users/|/home/)")
+            .expect("public text pattern")
+    });
     ensure!(
         (empty || !value.trim().is_empty())
             && value.chars().count() <= max
@@ -388,8 +398,7 @@ fn public_text(value: &str, max: usize, empty: bool) -> Result<()> {
                 .chars()
                 .any(|c| c.is_control() && c != '\n' && c != '\t'
                     || matches!(c,'<'|'>'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
-            && !regex::Regex::new(r"(?i)([a-z]:[\\/]|\\\\|https?://|/Users/|/home/)")?
-                .is_match(value),
+            && !PRIVATE.is_match(value),
         "备注或名称含有路径、链接或无效字符"
     );
     Ok(())
@@ -404,6 +413,10 @@ pub struct Recipe {
     pub schema: u32,
     pub game: GameIdentity,
     pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub subtitle: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cpu_model: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author_name: String,
     pub notes: String,
@@ -462,9 +475,9 @@ impl Recipe {
             && (action.installs() || action.runtimes())
     }
     /// Use the author's recorded revision, including historical patch variants.
-    pub fn suggested_title(&self) -> String {
+    fn project_title(&self) -> String {
         let project = match self.scheme.as_str() {
-            crate::upstream040::SCHEME => "Dlssg",
+            crate::upstream040::SCHEME | "dlssg-0.4.2-stock-compat" => "Dlssg",
             cloud::DELTA_SCHEME | cloud::DELTA_041_SCHEME => "Dlssg Delta",
             crate::upstream040::PIPO_SCHEME | "pipotoufik-mfg-vulkan-sm86-7" => {
                 "Dlssg_for_sm86-MFG-version"
@@ -477,10 +490,15 @@ impl Recipe {
         };
         let version = if self.scheme == crate::anr::SCHEME {
             crate::anr::display_version(&self.patch_version)
+        } else if self.scheme == crate::upstream040::PIPO_SCHEME {
+            self.patch_version.trim_end_matches("-pipo").to_owned()
         } else {
             self.patch_version.clone()
         };
-        let suffix = format!("{project} {version}");
+        format!("{project} {version}")
+    }
+    pub fn suggested_title(&self) -> String {
+        let suffix = self.project_title();
         let gpu = self.gpu_model.trim();
         let gpu = gpu
             .strip_prefix("NVIDIA GeForce ")
@@ -519,6 +537,14 @@ impl Recipe {
     }
     /// Reading historical cards must not depend on the currently available downloads.
     fn validate_public(&self) -> Result<()> {
+        static SCHEME: LazyLock<regex::Regex> =
+            LazyLock::new(|| regex::Regex::new(r"^[a-z0-9][a-z0-9.-]+$").expect("scheme pattern"));
+        static LOADER: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"^[a-zA-Z0-9_-]+\.(dll|asi)$").expect("loader pattern")
+        });
+        static VERSION: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$").expect("version pattern")
+        });
         self.links.normalized()?;
         ensure!(self.schema == 1, "此推荐需要更新管理器");
         crate::recommendation_presets::validate_scheme_version(&self.scheme, &self.patch_version)?;
@@ -568,6 +594,15 @@ impl Recipe {
             "分享者名字最多 32 个字符，只能写一行"
         );
         public_text(&self.author_name, 32, true)?;
+        for line in [&self.subtitle, &self.cpu_model] {
+            public_text(line, 80, true)?;
+            ensure!(
+                !line
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')),
+                "副标题和 CPU 型号只能写一行"
+            );
+        }
         ensure!(
             self.platform != "netease" || self.edition.chars().count() <= 73,
             "网易游戏的版本说明最多可填 73 个字符"
@@ -581,17 +616,15 @@ impl Recipe {
             public_text(text, max, empty)?;
         }
         ensure!(
-            self.scheme.len() <= 80
-                && regex::Regex::new(r"^[a-z0-9][a-z0-9.-]+$")?.is_match(&self.scheme),
+            self.scheme.len() <= 80 && SCHEME.is_match(&self.scheme),
             "推荐方案标识无效"
         );
-        let loader = regex::Regex::new(r"^[a-zA-Z0-9_-]+\.(dll|asi)$")?;
         ensure!(
             !self.entries.is_empty()
                 && self.entries.len() <= 6
                 && self.entries.len() == self.entries.iter().collect::<BTreeSet<_>>().len()
                 && self.entries.iter().all(|p| p.len() <= 80
-                    && (loader.is_match(p) || p == "OptiScaler/plugins/MFGUnlocker.asi")),
+                    && (LOADER.is_match(p) || p == "OptiScaler/plugins/MFGUnlocker.asi")),
             "推荐包含不支持的 DLL 入口"
         );
         ensure!(
@@ -603,15 +636,13 @@ impl Recipe {
             "插件与代理入口不能同时使用"
         );
         ensure!(
-            self.patch_version.len() <= 40
-                && regex::Regex::new(r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$")?
-                    .is_match(&self.patch_version),
+            self.patch_version.len() <= 40 && VERSION.is_match(&self.patch_version),
             "推荐的补丁版本无效"
         );
         ensure!(
             ["dx12", "dx11", "vulkan", "unknown"].contains(&self.renderer.as_str())
-                && ["unchanged", "rtx4060", "rtx5090", "unknown"]
-                    .contains(&self.gpu_alias.as_str())
+                && (matches!(self.gpu_alias.as_str(), "unknown" | "unchanged")
+                    || self.required_gpu_name().is_some())
                 && ["none", "310.9.16", "unknown"].contains(&self.neural_runtime.as_str()),
             "推荐包含未知选项"
         );
@@ -632,11 +663,17 @@ impl Recipe {
         Ok(current.to_owned())
     }
     pub fn required_gpu_name(&self) -> Option<&'static str> {
-        match self.gpu_alias.as_str() {
-            "rtx4060" => Some("NVIDIA GeForce RTX 4060"),
-            "rtx5090" => Some("NVIDIA GeForce RTX 5090"),
-            _ => None,
-        }
+        // Preserve the two compact IDs from the original API. A model is
+        // always resolved through the local catalog, never arbitrary text.
+        let name = match self.gpu_alias.as_str() {
+            "rtx4060" => "NVIDIA GeForce RTX 4060",
+            "rtx5090" => "NVIDIA GeForce RTX 5090",
+            other => other,
+        };
+        crate::gpu_alias::NAMES
+            .iter()
+            .copied()
+            .find(|candidate| *candidate == name)
     }
 }
 /// Read applied settings and runtime version resources. Known managed XeSS SDK
@@ -664,6 +701,8 @@ pub fn installed_recipe(
         entries.sort();
         let current = Recipe {
             author_name: String::new(),
+            subtitle: String::new(),
+            cpu_model: String::new(),
             links: CreatorLinks::default(),
             schema: 1,
             platform: platform(game).into(),
@@ -762,6 +801,11 @@ pub fn installed_recipe(
 pub struct Card {
     pub id: String,
     pub author: String,
+    #[serde(default)]
+    pub avatar: u8,
+    /// Owner-only byline under the account nickname. Never persist in the public feed.
+    #[serde(default, skip_serializing)]
+    pub own_signature: Option<String>,
     pub revision: u64,
     pub updated_at: u64,
     #[serde(default)]
@@ -816,6 +860,14 @@ impl Card {
             .is_none_or(|created| self.updated_at > created)
     }
 
+    pub fn clear_viewer_flags(&mut self) {
+        self.own_signature = None;
+        self.mine = false;
+        self.liked = false;
+        self.disliked = false;
+        self.reported = false;
+    }
+
     fn validate(&self, game: &str, _catalog: &cloud::Catalog) -> Result<()> {
         ensure!(
             self.content.game.id == game
@@ -826,6 +878,10 @@ impl Card {
                 && ["visible", "hidden"].contains(&self.status.as_str()),
             "推荐不属于当前游戏或格式无效"
         );
+        if let Some(name) = &self.own_signature {
+            ensure!(self.mine, "推荐服务返回格式无效");
+            public_text(name, 32, true)?;
+        }
         self.content.validate_public()
     }
 }
@@ -836,15 +892,35 @@ pub struct Page {
     pub items: Vec<Card>,
     pub total: u64,
     pub next_offset: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    group_keys: Vec<String>,
+    #[serde(default, skip_serializing)]
+    my_avatar: Option<u8>,
+    #[serde(default, skip_serializing)]
+    my_profiles: Option<LinkedProfiles>,
 }
 impl Page {
+    fn make_public(&mut self) {
+        self.my_avatar = None;
+        self.my_profiles = None;
+        self.items.retain(|card| card.status == "visible");
+        for card in &mut self.items {
+            card.clear_viewer_flags();
+        }
+    }
+
     fn validate(&self, id: &str, catalog: &cloud::Catalog) -> Result<()> {
         ensure!(
             self.items.len() <= 24
                 && self.total <= 1000000
-                && self.next_offset.is_none_or(|v| v <= 10000),
+                && self.next_offset.is_none_or(|v| v <= 10000)
+                && self.group_keys.len() <= 512
+                && self.group_keys.iter().all(|key| key.len() <= 190),
             "推荐列表格式无效"
         );
+        if let Some(profiles) = &self.my_profiles {
+            profiles.validate()?;
+        }
         for card in &self.items {
             card.validate(id, catalog)?;
         }
@@ -1212,6 +1288,7 @@ impl Client {
         // The service deduplicates new shares by author and submission UUID in a transaction.
         // Keep both the original session and the exact payload when switching routes.
         let can_retry = method == Method::GET
+            || (method == Method::PUT && route == "/v1/me/links")
             || (method == Method::POST
                 && route == "/v1/recipes"
                 && session.is_some()
@@ -1331,7 +1408,14 @@ impl Client {
             .header("X-RTXFG-OptiScaler-NR", "1")
             .header("X-RTXFG-OptiScaler-01010", "1")
             .header("X-RTXFG-OptiScaler-SL", "1")
-            .header("Accept", "application/json")
+            .header(
+                "Accept",
+                concat!(
+                    "application/json, application/vnd.rtxfg.cards-v2+json, ",
+                    "application/vnd.rtxfg.profile-v1+json, application/vnd.rtxfg.links-v1+json, ",
+                    "application/vnd.rtxfg.pascal-v1+json"
+                ),
+            )
             .header("Cache-Control", "no-cache");
         if method == Method::GET {
             // Bound each read attempt. Writes keep the longer timeout for SMTP/API work.
@@ -1428,6 +1512,8 @@ impl Client {
             ],
         )?;
         let route = format!("{}?{}", query.path(), query.query().unwrap_or_default());
+        let cache = (offset == 0 && !mine && !reported)
+            .then(|| page_cache::Pending::start(self.sorted_cache_path(&game.id, sort)));
         let authenticated = self.active_session()?.is_some() || mine || reported;
         let page: Page = match self.request(Method::GET, &route, None, authenticated) {
             Err(e)
@@ -1446,11 +1532,16 @@ impl Client {
         };
         page.validate(&game.id, catalog)?;
         ensure!(
+            page.next_offset
+                .is_none_or(|n| n > offset && !page.items.is_empty()),
+            "推荐列表格式无效"
+        );
+        ensure!(
             sort == CardSort::Likes || page.items.iter().all(|c| c.downloads.is_some()),
             "推荐服务暂不支持此排序"
         );
-        if offset == 0 && !mine && !reported {
-            let _ = core::atomic_json(&self.sorted_cache_path(&game.id, sort), &page);
+        if let Some(cache) = cache {
+            let _ = cache.store(&page);
         }
         Ok(page)
     }
@@ -1460,7 +1551,7 @@ impl Client {
     }
     fn sorted_cache_path(&self, id: &str, sort: CardSort) -> PathBuf {
         self.root.join(format!(
-            "{:x}.setup-v13-{}.json",
+            "{:x}.setup-v14-{}.json",
             Sha256::digest(id.as_bytes()),
             sort.key()
         ))
@@ -1476,6 +1567,9 @@ impl Client {
     ) -> Option<Page> {
         let digest = format!("{:x}", Sha256::digest(game.id.as_bytes()));
         let latest = self.sorted_cache_path(&game.id, sort);
+        let legacy = self
+            .root
+            .join(format!("{digest}.setup-v13-{}.json", sort.key()));
         let p = [
             "setup-v12.json",
             "setup-v11.json",
@@ -1493,7 +1587,13 @@ impl Client {
         .iter()
         .filter(|_| sort == CardSort::Likes)
         .map(|suffix| self.root.join(format!("{digest}.{suffix}")));
-        let mut p = std::iter::once(latest).chain(p).find_map(|path| {
+        let mut p = [latest, legacy].into_iter().chain(p).find_map(|path| {
+            // Misses dominate the lookup on a fresh install. Do not walk
+            // every parent for every missing legacy file. read_json still
+            // rejects links and bounds the read for all existing files.
+            if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+                return None;
+            }
             // Bound reads before allocating and try a previous complete cache
             // when the newest file is truncated, oversized or incompatible.
             let value = core::read_json(&path, RESPONSE_LIMIT).ok()?;
@@ -1501,12 +1601,7 @@ impl Client {
             page.validate(&game.id, catalog).ok()?;
             Some(page)
         })?;
-        for c in &mut p.items {
-            c.mine = false;
-            c.liked = false;
-            c.disliked = false;
-            c.reported = false;
-        }
+        p.make_public();
         Some(p)
     }
     pub fn send_code(&self, email: &str) -> Result<Challenge> {
@@ -1551,15 +1646,34 @@ impl Client {
         }
         Ok(())
     }
-    fn check_share_service(&self, recipe: &Recipe) -> Result<()> {
-        if recipe.runtimes.as_ref().is_some_and(|r| r.has_yanyun()) {
-            let capabilities: Value = self.request(Method::GET, "/v1/capabilities", None, false)?;
+    fn player_card_capabilities(&self) -> Result<Value> {
+        self.request(Method::GET, "/v1/capabilities", None, false)
+    }
+
+    fn check_share_service<'a>(&self, recipe: &'a Recipe) -> Result<std::borrow::Cow<'a, Recipe>> {
+        let mut payload = recipe.for_service();
+        let kit = recipe.runtimes.as_ref().is_some_and(|r| r.has_yanyun());
+        let authored_fields = !recipe.subtitle.is_empty()
+            || !matches!(
+                recipe.gpu_alias.as_str(),
+                "unknown" | "unchanged" | "rtx4060" | "rtx5090"
+            );
+        if kit || authored_fields || !recipe.cpu_model.is_empty() {
+            let capabilities = self.player_card_capabilities()?;
             ensure!(
-                capabilities["yanyunNr"].as_u64() == Some(1),
+                !kit || capabilities["yanyunNr"].as_u64() == Some(1),
                 "推荐服务尚未支持燕云套件分享，请稍后再试"
             );
+            if capabilities["playerCards"].as_u64().unwrap_or_default() < 2 {
+                // The CPU is automatic. It must not prevent a previously valid
+                // share during rollout. Never downgrade a user-authored choice.
+                ensure!(!authored_fields, "推荐服务尚未支持新版卡片，请稍后再试");
+                if !payload.cpu_model.is_empty() {
+                    payload.to_mut().cpu_model.clear();
+                }
+            }
         }
-        Ok(())
+        Ok(payload)
     }
 
     pub fn share(
@@ -1569,11 +1683,11 @@ impl Client {
         catalog: &cloud::Catalog,
     ) -> Result<Card> {
         recipe.validate(catalog)?;
-        self.check_share_service(recipe)?;
+        let payload = self.check_share_service(recipe)?;
         let card: Card = self.request(
             Method::POST,
             "/v1/recipes",
-            Some(json!({"submission":submission,"content":recipe.for_service()})),
+            Some(json!({"submission":submission,"content":payload})),
             true,
         )?;
         card.validate(&recipe.game.id, catalog)?;
@@ -1609,11 +1723,11 @@ impl Client {
             recipe.game.id == card.content.game.id,
             "不能更换已分享方案的游戏"
         );
-        self.check_share_service(recipe)?;
+        let payload = self.check_share_service(recipe)?;
         let updated: Card = self.request(
             Method::PUT,
             &recipe_route(card, "")?,
-            Some(json!({"revision":card.revision,"content":recipe.for_service()})),
+            Some(json!({"revision":card.revision,"content":payload})),
             true,
         )?;
         updated.validate(&recipe.game.id, catalog)?;
@@ -1722,7 +1836,10 @@ fn error_message(code: &str) -> &'static str {
         "login_required" | "session_expired" => "登录已过期，请重新获取邮箱验证码",
         "invalid_or_expired_code" | "invalid_code" => "验证码不正确或已过期，请重新获取",
         "invalid_email" => "请输入有效邮箱地址",
-        "mail_unavailable" => "验证码暂时无法发送，请稍后再试",
+        "mail_unavailable" | "mail_busy" => "验证码暂时无法发送，请稍后再试",
+        "links_changed" => "主页已在其他设备更新，请重新打开关联平台",
+        "account_changed" => "登录账号已更换，请重新打开关联平台",
+        "invalid_creator_link" => "请输入该平台的个人主页地址",
         "rate_limited" | "wait_before_resending" => "操作过于频繁，请稍后再试",
         "five_recipes_per_game" => "每款游戏最多分享 5 个方案，请先移除旧方案",
         "client_update_required" => "请更新管理器后再使用此分享",
@@ -1736,6 +1853,7 @@ fn error_message(code: &str) -> &'static str {
             "分享参数不完整或数值无效，请检查当前游戏设置"
         }
         "install_target_gone" => "统计目标已移除",
+        "invalid_nickname" => "昵称最多 32 个字符，请勿使用邮箱或链接",
         "not_found" => "此方案已被移除或隐藏，请刷新",
         "own_recipe_like" => "不能评价自己的方案",
         "own_recipe_report" => "不能举报自己的方案",
@@ -2511,6 +2629,193 @@ mod tests {
     }
     #[test]
     #[cfg(windows)]
+    fn switching_accounts_keeps_the_old_session_on_failure_and_the_new_one_after_logout()
+    -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let expires = chrono::Utc::now().timestamp() + 86400;
+        save_test_session(data.path(), &"p".repeat(43), expires);
+        let next_id = uuid::Uuid::new_v4().to_string();
+        let (origin, server) = mock_service(vec![
+            (400, json!({"error":"invalid_code"})),
+            (
+                200,
+                json!({"token":"q".repeat(43),"expiresAt":expires,"user":{"id":next_id,"admin":false}}),
+            ),
+            (200, json!({"ok":true})),
+        ]);
+        let mut previous = online_test_client(data.path(), origin.clone());
+        let mut next = online_test_client(data.path(), origin);
+        let old_id = previous.author_id().unwrap();
+        assert!(next.verify("test", "000000").is_err());
+        assert_eq!(Client::new(data.path())?.author_id(), Some(old_id));
+        assert!(previous.logged_in());
+        next.verify("test", "111111")?;
+        previous.logout()?;
+        assert_eq!(Client::new(data.path())?.author_id(), Some(next_id));
+        assert!(!previous.logged_in() && next.logged_in());
+        let requests = server.join().unwrap();
+        assert!(!requests[0].to_ascii_lowercase().contains("authorization:"));
+        assert!(!requests[1].to_ascii_lowercase().contains("authorization:"));
+        assert!(
+            requests[2]
+                .to_ascii_lowercase()
+                .contains(&format!("authorization: bearer {}", "p".repeat(43)))
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn linked_homepages_survive_cache_loss_and_ignore_other_accounts_and_stale_results()
+    -> Result<()> {
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"r".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let author = Client::new(data.path())?.author_id().unwrap();
+        let other = uuid::Uuid::new_v4().to_string();
+        let links = CreatorLinks {
+            bilibili: "https://space.bilibili.com/42".into(),
+            douyin: "https://www.douyin.com/user/example".into(),
+            heybox: "https://www.xiaoheihe.cn/bbs/user_profile_share?user_id=xyz".into(),
+            ..Default::default()
+        };
+        let saved = json!({"user":author,"revision":1,"links":links});
+        let (origin, server) = mock_service(vec![
+            (200, json!({"user":author,"revision":0,"links":{}})),
+            (0, Value::Null),
+            (200, saved.clone()),
+            (
+                200,
+                json!({"avatar":5,"nickname":"Test","linkedProfiles":saved}),
+            ),
+            (200, json!({"user":other,"revision":1,"links":links})),
+            (409, json!({"error":"links_changed"})),
+            (200, json!({"user":author,"revision":2,"links":{}})),
+        ]);
+        let client = online_test_client(data.path(), origin.clone());
+        let first = client.linked_profiles()?;
+        let input = CreatorLinks {
+            bilibili: "【个人空间】 https://space.bilibili.com/42?from=test".into(),
+            douyin: "打开抖音 https://www.douyin.com/user/example 5@3.com".into(),
+            heybox: format!("{}&h_src=test", links.heybox),
+            ..Default::default()
+        };
+        assert!(
+            client
+                .set_linked_profiles(
+                    &first,
+                    &CreatorLinks {
+                        tutorial: "https://b23.tv/xyz".into(),
+                        ..Default::default()
+                    }
+                )
+                .is_err()
+        );
+        let updated = client.set_linked_profiles(&first, &input)?;
+        assert_eq!(updated.links, links);
+        assert!(updated.is_newer_for(Some(&author), Some(&first)));
+        assert!(!first.is_newer_for(Some(&author), Some(&updated)));
+        assert!(!updated.is_newer_for(Some(&other), None));
+        assert_eq!(client.profile_defaults(), links);
+        fs::remove_file(client.profile_defaults_path(&author).unwrap())?;
+        drop(client);
+        let client = online_test_client(data.path(), origin);
+        assert!(client.profile_defaults().is_empty());
+        assert_eq!(
+            client.player_profile()?.linked_profiles.as_ref(),
+            Some(&updated)
+        );
+        assert!(client.linked_profiles().is_err());
+        assert!(
+            client
+                .set_linked_profiles(&updated, &CreatorLinks::default())
+                .unwrap_err()
+                .to_string()
+                .contains("主页已在其他设备更新")
+        );
+        let cleared = client.set_linked_profiles(&updated, &CreatorLinks::default())?;
+        assert!(cleared.links.is_empty() && cleared.revision == 2);
+        let requests = server.join().unwrap();
+        assert!(requests[0].starts_with("GET /v1/me/links "));
+        assert!(requests[1].starts_with("PUT /v1/me/links "));
+        assert_eq!(
+            requests[1].split_once("\r\n\r\n").unwrap().1,
+            requests[2].split_once("\r\n\r\n").unwrap().1
+        );
+        for req in requests {
+            assert!(req.contains("application/vnd.rtxfg.links-v1+json"));
+            assert!(req.to_lowercase().contains("authorization: bearer "));
+            assert!(
+                !req.contains("5@3.com") && !req.contains("h_src") && !req.contains("from=test")
+            );
+        }
+        Ok(())
+    }
+    #[test]
+    #[cfg(windows)]
+    fn player_profile_updates_require_service_support_and_never_leak_private_bylines() -> Result<()>
+    {
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"z".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let (origin, server) = mock_service(vec![
+            (200, json!({"playerCards":2})),
+            (200, json!({"playerCards":2})),
+            (200, json!({"playerCards":2,"avatarCount":148})),
+            (200, json!({"avatar":148})),
+            (200, json!({"playerProfile":1})),
+            (200, json!({"avatar":148,"nickname":"双子🎮"})),
+            (200, json!({"avatar":148,"nickname":"双子🎮"})),
+            (200, json!({"playerProfile":1})),
+            (200, json!({"avatar":148,"nickname":""})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        assert!(client.set_nickname("private@example.com").is_err());
+        assert!(client.set_nickname("双子🎮").is_err());
+        assert!(client.set_avatar(148).is_err());
+        assert_eq!(client.set_avatar(148)?, 148);
+        assert_eq!(client.set_nickname("双子🎮")?.nickname, "双子🎮");
+        assert_eq!(client.player_profile()?.avatar, 148);
+        assert!(client.set_nickname("")?.nickname.is_empty());
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 9);
+        for i in [0, 1, 2, 4, 7] {
+            assert!(requests[i].starts_with("GET /v1/capabilities "));
+            assert!(!requests[i].to_ascii_lowercase().contains("authorization:"));
+        }
+        for i in [3, 5, 6, 8] {
+            assert!(requests[i].contains("application/vnd.rtxfg.profile-v1+json"));
+            assert!(
+                requests[i]
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer ")
+            );
+        }
+        let mut private = card("RTX 3070", "621.24", 3);
+        private.mine = true;
+        private.own_signature = Some("别名".to_string());
+        let id = private.content.game.id.clone();
+        private.validate(&id, &cloud::bundled())?;
+        assert!(
+            serde_json::to_value(&private)?
+                .get("ownSignature")
+                .is_none()
+        );
+        private.mine = false;
+        assert!(private.validate(&id, &cloud::bundled()).is_err());
+        private.clear_viewer_flags();
+        assert!(private.own_signature.is_none());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
     fn logout_removes_local_session_even_if_server_unavailable_or_already_revoked() {
         for status in [503, 401] {
             let data = tempfile::tempdir().unwrap();
@@ -2531,6 +2836,80 @@ mod tests {
         serde_json::from_value(json!({"id":uuid::Uuid::new_v4().to_string(),"author":uuid::Uuid::new_v4().to_string(),"revision":1,"updatedAt":100,"likes":likes,"liked":false,"mine":false,"status":"visible",
           "content":{"schema":1,"game":{"id":"steam:292030","name":"The Witcher 3"},"title":"Working setup","notes":"DX12","scheme":crate::encore::SCHEME,"patchVersion":"1.1.4","entries":["dxgi.dll"],"renderer":"dx12","gpuModel":gpu,"driver":driver,"gpuAlias":"unchanged","neuralRuntime":"none"}})).unwrap()
     }
+    #[test]
+    #[cfg(windows)]
+    fn cpu_share_round_trip_works_during_server_upgrade() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"b".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let mut original = card("RTX 3060", "581.80", 2);
+        original.mine = true;
+        let mut draft = original.content.clone();
+        draft.cpu_model = "Intel Core i5-14600KF".into();
+        let mut updated = original.clone();
+        updated.revision += 1;
+        updated.content = draft.clone();
+        let (origin, server) = mock_service(vec![
+            (200, json!({"yanyunNr":1})),
+            (200, json!(original)),
+            (200, json!({"playerCards":2})),
+            (200, json!(updated)),
+            (200, json!({"yanyunNr":1})),
+            (200, json!({"playerCards":2})),
+            (200, json!({"avatar":48})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let catalog = cloud::bundled();
+        let shared = client.share(&uuid::Uuid::new_v4().to_string(), &draft, &catalog)?;
+        assert!(shared.content.cpu_model.is_empty());
+        let edited = client.update_share(&shared, &draft, &catalog)?;
+        assert_eq!(edited.content.cpu_model, draft.cpu_model);
+        assert!(client.set_avatar(48).is_err());
+        assert_eq!(client.set_avatar(48)?, 48);
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 7);
+        assert!(requests[1].starts_with("POST /v1/recipes "));
+        assert!(!requests[1].contains("cpuModel"));
+        assert!(requests[3].starts_with("PUT /v1/recipes/"));
+        assert!(requests[3].contains("cpuModel"));
+        assert!(requests[6].starts_with("PUT /v1/me/avatar "));
+        Ok(())
+    }
+
+    #[test]
+    fn auto_cpu_never_blocks_basic_legacy_shares_or_strips_authored_fields() -> Result<()> {
+        let mut recipe = card("RTX 3060", "", 0).content;
+        recipe.cpu_model = "Intel Core i5-14600KF".into();
+        recipe.platform = "netease".into();
+        let data = tempfile::tempdir()?;
+        let (origin, server) = mock_service(vec![
+            (200, json!({"yanyunNr":1})),
+            (200, json!({})),
+            (200, json!({})),
+            (200, json!({"playerCards":2})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let basic = serde_json::to_value(client.check_share_service(&recipe)?)?;
+        assert!(basic.get("cpuModel").is_none());
+        assert_eq!(basic["platform"], "standalone");
+        assert_eq!(recipe.cpu_model, "Intel Core i5-14600KF");
+        recipe.subtitle = "1440p".into();
+        assert!(client.check_share_service(&recipe).is_err());
+        recipe.subtitle.clear();
+        recipe.gpu_alias = "NVIDIA CMP 40HX".into();
+        assert!(client.check_share_service(&recipe).is_err());
+        recipe.subtitle = "1440p".into();
+        let current = client.check_share_service(&recipe)?;
+        assert_eq!(current.gpu_alias, recipe.gpu_alias);
+        assert_eq!(current.cpu_model, recipe.cpu_model);
+        assert_eq!(current.subtitle, recipe.subtitle);
+        assert_eq!(server.join().unwrap().len(), 4);
+        Ok(())
+    }
+
     #[test]
     fn yanyun_sharing_requires_a_capable_service_before_posting() -> Result<()> {
         let mut recipe = card("RTX 3060", "", 0).content;
@@ -2586,6 +2965,9 @@ mod tests {
         assert!(c.content.validate(&catalog).is_err());
         let page = Page {
             items: vec![card("RTX 3060", "581.80", 1)],
+            group_keys: vec![],
+            my_avatar: None,
+            my_profiles: None,
             total: 1,
             next_offset: None,
         };
@@ -2699,6 +3081,50 @@ mod tests {
             .insert("name_identity".into(), json!({"keys":["steam:1285190"]}));
         assert!(historical_search_term(&game, &names, &identify(&game, &names).unwrap()).is_none());
         Ok(())
+    }
+
+    #[test]
+    fn shared_card_keeps_the_authored_title_and_shows_hardware_once() {
+        let mut setup = card("NVIDIA GeForce RTX 3070", "", 0).content;
+        setup.scheme = "dlssg-0.4.2-stock-compat".into();
+        setup.patch_version = "0.4.2".into();
+        setup.cpu_model = "Ryzen 7 7800X3D".into();
+        setup.subtitle = "1440p 4X".into();
+        setup.title = setup.suggested_title();
+        let (title, summary) = setup.card_lines();
+        assert_eq!(title, "RTX 3070 · Dlssg 0.4.2");
+        assert_eq!(summary, "1440p 4X  /  Ryzen 7 7800X3D");
+        setup.title = "4K 流畅".into();
+        setup.scheme = crate::upstream040::PIPO_SCHEME.into();
+        setup.patch_version = "0.4.2-pipo".into();
+        let (title, summary) = setup.card_lines();
+        assert_eq!(title, setup.title);
+        assert!(summary.ends_with("Dlssg_for_sm86-MFG-version 0.4.2"));
+        assert_eq!(summary.matches("RTX 3070").count(), 1);
+        setup.cpu_model.clear();
+        setup.subtitle.clear();
+        assert_eq!(
+            setup.card_lines().1,
+            "RTX 3070  /  Dlssg_for_sm86-MFG-version 0.4.2"
+        );
+    }
+
+    #[test]
+    fn sharing_resolves_every_local_gpu_and_rejects_unlisted_names() {
+        let mut recipe = card("NVIDIA GeForce RTX 3070", "", 0).content;
+        for gpu in crate::gpu_alias::NAMES {
+            recipe.gpu_alias = alias_key(gpu).to_owned();
+            assert_eq!(recipe.required_gpu_name(), Some(*gpu));
+        }
+        for invalid in [
+            "unknown",
+            "unchanged",
+            "NVIDIA GeForce RTX 5090\n",
+            "RTX 90000",
+        ] {
+            recipe.gpu_alias = invalid.into();
+            assert_eq!(recipe.required_gpu_name(), None);
+        }
     }
 
     #[test]

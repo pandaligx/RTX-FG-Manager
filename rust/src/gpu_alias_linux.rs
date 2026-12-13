@@ -31,6 +31,8 @@ use std::{collections::BTreeMap, path::Path};
 use crate::wine_reg::{Hive, RegFile, RegValue};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
+#[path = "gpu_backups.rs"]
+mod backups;
 #[path = "gpu_models.rs"]
 mod models;
 pub use models::NAMES;
@@ -430,7 +432,7 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
 struct WineBackend(Device);
 impl WineBackend {
     fn token(&self) -> String {
-        crate::core::hash(self.0.instance.to_uppercase().as_bytes())
+        backups::token(&self.0.instance)
     }
 }
 impl Backend for WineBackend {
@@ -522,12 +524,17 @@ pub fn restore_all() -> Result<()> {
     let file = RegFile::open(&crate::wine_reg::hive_path(&prefix, Hive::Machine))?;
     let records = file.values(BACKUPS);
     let devices = enumerate()?;
-    for token in records.keys() {
-        let device = devices
-            .iter()
-            .find(|d| crate::core::hash(d.instance.to_uppercase().as_bytes()) == *token)
-            .context("有显卡名称备份无法匹配当前设备；未清除恢复记录")?;
-        change(&mut WineBackend(device.clone()), None)?;
+    let mut connected = Vec::new();
+    for (token, value) in records {
+        let raw = text(Some(value)).context("显卡名称备份无效")?;
+        ensure!(raw.len() <= 131072, "显卡名称备份无效");
+        let record = serde_json::from_str(&raw)?;
+        if let Some(device) = backups::attached(&token, &record, &devices)? {
+            connected.push(device.clone());
+        }
+    }
+    for device in connected {
+        change(&mut WineBackend(device), None)?;
     }
     Ok(())
 }

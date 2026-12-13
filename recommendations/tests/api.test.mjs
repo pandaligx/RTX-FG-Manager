@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../src/store.mjs';
 import { createApi } from '../src/api.mjs';
 import { httpServer } from '../src/http.mjs';
 import { recipe, digest } from '../src/contracts.mjs';
+import { gpuModels } from '../src/gpu-models.mjs';
 
 const content=()=>({schema:1,game:{id:'steam:292030',name:'巫师 3'},title:'DX12 推荐',notes:'先关闭游戏再安装。',
   scheme:'dlssg-transfusion-1.4.5.3',patchVersion:'1.1.4',entries:['dxgi.dll'],renderer:'dx12',gpuModel:'NVIDIA GeForce RTX 3060',driver:'581.80',gpuAlias:'unchanged',neuralRuntime:'none'});
@@ -93,6 +94,111 @@ test('optional display name survives old clients and can be edited and cleared',
   await edit(renamed.revision,{...renamed.content,authorName:''},modern);
   assert.equal((await read(modern)).content.authorName,undefined);
   for (const bad of ['A\nB','A\u2028B','x'.repeat(33),'<script>']) assert.throws(()=>recipe({...content(),authorName:bad}));
+});
+
+test('player avatars belong to an account, update old cards and cannot leak to legacy readers', async t => {
+  const f=fixture(t), author=await f.login(), other=await f.login('other@example.com');
+  const v2={accept:'application/json, application/vnd.rtxfg.cards-v2+json'};
+  const me=(token,avatar)=>f.call(avatar===undefined?'GET':'PUT','/v1/me/avatar',
+    avatar===undefined?null:{avatar},token,'local',16,v2);
+  const list=(token,headers=v2)=>f.call('GET','/v1/recipes?game=steam:292030',null,token,'here',16,headers);
+  assert.equal((await f.call('GET','/v1/capabilities')).playerCards,2);
+  const card=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:content()},author.token,'local',16);
+  await reject(me(undefined,2),'login_required');
+  for(const invalid of [-1,149,1.1,'2',null,'<svg/>']) await reject(me(author.token,invalid),'invalid_avatar');
+  await reject(f.call('PUT','/v1/me/avatar',{avatar:1,user:other.user.id},author.token),'unsupported_field');
+  assert.equal((await me(author.token,12)).avatar,12);
+  assert.equal((await me(author.token,48)).avatar,48);
+  assert.equal((await me(author.token,148)).avatar,148);
+  assert.equal((await me(author.token)).avatar,148);
+  assert.equal((await me(other.token)).avatar,0);
+  const page=await list(author.token);
+  assert.deepEqual(page.groupKeys,['steam:292030']);
+  assert.equal(page.myAvatar,148);
+  assert.equal(page.items[0].revision,card.revision);
+  assert.equal((await list(other.token)).items[0].avatar,148);
+  assert.equal((await list()).myAvatar,undefined);
+  const legacy=await list(author.token,{});
+  assert.equal(legacy.items[0].avatar,undefined);
+  assert.equal(legacy.myAvatar,undefined);
+  assert.equal(legacy.groupKeys,undefined);
+  await me(author.token,0);
+  assert.equal((await list()).items[0].avatar,0);
+});
+
+test('account nicknames are reversible overlays and do not change old shares', async t => {
+  const f=fixture(t), owner=await f.login(), other=await f.login('viewer@example.com');
+  const h={'x-rtxfg-author-name':'1'};
+  const profile=(token,nickname)=>f.call(nickname===undefined?'GET':'PUT','/v1/me/profile',
+    nickname===undefined?null:{nickname},token,'qa',16,h);
+  const submit={submission:randomUUID(),content:{...content(),authorName:'旧署名'}};
+  const post=()=>f.call('POST','/v1/recipes',submit,owner.token,'qa',16,h);
+  const card=await post(), path='/v1/recipes/'+card.id;
+  const get=(headers=h)=>f.call('GET',path,null,other.token,'qa',16,headers);
+  assert.deepEqual(await profile(owner.token),{avatar:0,nickname:''});
+  await reject(profile(undefined,'test'),'login_required');
+  await reject(f.call('PUT','/v1/me/profile',{user:other.user.id,nickname:'test'},owner.token),'unsupported_field');
+  for(const name of ['a\nb','\u200B','  ','demo@example.com','\u2028']) await reject(profile(owner.token,name),'invalid_nickname');
+  await reject(profile(owner.token,'星'.repeat(33)),'invalid_text');
+  await reject(profile(owner.token,'https://example.org'),'private_or_unsafe_text');
+  assert.deepEqual(await profile(owner.token,'  小南瓜🎃  '),{avatar:0,nickname:'小南瓜🎃'});
+  assert.equal((await profile(other.token)).nickname,'');
+  assert.equal((await get()).content.authorName,'小南瓜🎃');
+  assert.equal((await get({})).content.authorName,undefined);
+  const modern={...h,accept:'application/json, application/vnd.rtxfg.cards-v2+json, application/vnd.rtxfg.profile-v1+json'};
+  assert.equal((await get(modern)).ownSignature, undefined);
+  assert.equal((await f.call('GET',path,null,owner.token,'qa',16,h)).ownSignature,undefined);
+  assert.equal((await f.call('GET',path,null,owner.token,'qa',16,modern)).ownSignature,'旧署名');
+  assert.equal((await f.call('GET',path,null,undefined,'qa',16,modern)).ownSignature,undefined);
+  const repeated=await post();
+  assert.equal(repeated.revision,card.revision);
+  assert.equal(repeated.updatedAt,card.updatedAt);
+  const edit={...(await get()).content,notes:'修改备注'};
+  await f.call('PUT',path,{revision:card.revision,content:edit},owner.token,'qa',16,h);
+  await profile(owner.token,'');
+  assert.equal((await get()).content.authorName,'旧署名');
+  assert.equal((await get()).content.notes,'修改备注');
+});
+
+test('share aliases match the desktop model list and preserve old edits',async t=>{
+  const rust=readFileSync(new URL('../../rust/src/gpu_models.rs',import.meta.url),'utf8');
+  const names=[...rust.matchAll(/^\s*"(NVIDIA [^"]+)",/gm)].map(m=>m[1]);
+  assert.ok(names.length>400);
+  assert.deepEqual([...gpuModels],names,'Recreate gpu-models.mjs before deploying updated models');
+  for(const model of names) assert.equal(recipe({...content(),gpuAlias:model}).gpuAlias,model);
+  for(const bad of ['NVIDIA GeForce RTX 5090\n','nvidia cmp 40hx','NVIDIA invented', 12,{},null]) {
+    assert.throws(()=>recipe({...content(),gpuAlias:bad}),/invalid_gpu_alias/);
+  }
+  const f=fixture(t), author=await f.login(), v2={accept:'application/vnd.rtxfg.cards-v2+json'};
+  const draft={...content(),gpuAlias:'NVIDIA CMP 40HX'};
+  const row=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},author.token,'local',16,v2);
+  const route='/v1/recipes/'+row.id;
+  const old=await f.call('GET',route,null,author.token,'local',16);
+  assert.equal(old.content.gpuAlias,'unknown');
+  await f.call('PUT',route,{revision:old.revision,content:{...old.content,title:'Updated'}},author.token,'local',16);
+  const kept=await f.call('GET',route,null,author.token,'local',16,v2);
+  assert.equal(kept.content.gpuAlias,'NVIDIA CMP 40HX');
+  const changed=await f.call('PUT',route,{revision:kept.revision,content:{...old.content,gpuAlias:'rtx4060'}},author.token,'local',16);
+  assert.equal(changed.content.gpuAlias,'rtx4060');
+});
+
+test('subtitle and CPU can be cleared and survive edits in old versions',async t=>{
+  const f=fixture(t), author=await f.login(), v2={accept:'application/vnd.rtxfg.cards-v2+json'};
+  const data={...content(),subtitle:' 2K 画质优先 ',cpuModel:' Ryzen 5 7500F '};
+  const posted=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:data},author.token,'local',16,v2);
+  const route='/v1/recipes/'+posted.id;
+  const old=await f.call('GET',route,null,author.token,'local',16);
+  assert.equal(old.content.cpuModel,undefined);
+  assert.equal(old.content.subtitle,undefined);
+  await f.call('PUT',route,{revision:old.revision,content:{...old.content,title:'新标题'}},author.token,'local',16);
+  const kept=await f.call('GET',route,null,author.token,'local',16,v2);
+  assert.equal(kept.content.cpuModel,'Ryzen 5 7500F');
+  assert.equal(kept.content.subtitle,'2K 画质优先');
+  const cleared=await f.call('PUT',route,{revision:kept.revision,content:{...kept.content,cpuModel:'',subtitle:''}},author.token,'local',16,v2);
+  assert.equal(cleared.content.cpuModel,undefined);
+  assert.equal(cleared.content.subtitle,undefined);
+  for(const key of ['subtitle','cpuModel']) for(const value of ['x'.repeat(81),'A\nB','https://example.org','D:\\games','a\u2028b',{}])
+    assert.throws(()=>recipe({...data,[key]:value}));
 });
 
 test('mobile share profiles and a tutorial round-trip through new and edited cards', async t => {
@@ -575,6 +681,149 @@ function fixture(t,extra={}) {
   return {db,mail,call,login,api,tick:s=>{clock+=s;}};
 }
 const reject=(promise,code)=>assert.rejects(promise,e=>e.message===code);
+test('a new device can log in again after a server restart and recover only its own profiles',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'rtxfg-links-')), file=join(dir,'service.sqlite');
+  let db, delivered;
+  t.after(()=>{db?.close();rmSync(dir,{recursive:true,force:true});});
+  const restart=()=>{
+    db?.close();
+    db=openStore(file);
+    const api=createApi(db,{secret:'session-test-'.repeat(4),sendCode:async(_,code)=>{delivered=code;}});
+    return (method,path,body,token)=>api({method,url:new URL(path,'http://localhost'),body,
+      headers:{accept:'application/vnd.rtxfg.links-v1+json',...(token && {authorization:'Bearer '+token})}});
+  };
+  let call=restart();
+  const login=async email=>{
+    const {challenge}=await call('POST','/v1/auth/code',{email});
+    return call('POST','/v1/auth/verify',{challenge,code:delivered});
+  };
+  const a=await login('user@example.com');
+  const saved=await call('PUT','/v1/me/links',{user:a.user.id,revision:0,links:{douyin:'https://www.douyin.com/user/name'}},a.token);
+  await call('POST','/v1/auth/logout',{},a.token);
+  call=restart();
+  await reject(call('GET','/v1/me/links',null,a.token),'session_expired');
+  const b=await login('second@example.com');
+  assert.deepEqual((await call('GET','/v1/me/profile',null,b.token)).linkedProfiles.links,{});
+  const again=await login('USER@example.com');
+  assert.notEqual(a.token,again.token);
+  assert.equal(a.user.id,again.user.id);
+  assert.deepEqual((await call('GET','/v1/me/profile',null,again.token)).linkedProfiles,saved);
+  assert.deepEqual((await call('GET','/v1/recipes?game=steam:292030',null,again.token)).myProfiles,saved);
+  assert.equal((await call('GET','/v1/recipes?game=steam:292030')).myProfiles,undefined);
+  assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');
+});
+test('P-series models survive sharing and editing with both earlier client formats',async t=>{
+  const f=fixture(t),a=await f.login(), cards='application/vnd.rtxfg.cards-v2+json';
+  const headers={accept:cards+', application/vnd.rtxfg.pascal-v1+json'};
+  const models=['P102-100','P102-101','P104-100','P104-101','P106-090','P106-100'];
+  for (const [i,model] of models.entries()){
+    const draft={...content(),game:{id:'steam:'+(i+10),name:'Game'},gpuAlias:'NVIDIA '+model};
+    const card=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},a.token,'test-ip',16,headers);
+    assert.equal(card.content.gpuAlias,draft.gpuAlias);
+    const route='/v1/recipes/'+card.id;
+    for(const legacy of [{},{accept:cards}]){
+      const old=await f.call('GET',route,null,a.token,'test-ip',16,legacy);
+      assert.equal(old.content.gpuAlias,'unknown');
+      await f.call('PUT',route,{content:old.content,revision:old.revision},a.token,'test-ip',16,legacy);
+      assert.equal((await f.call('GET',route,null,null,'test-ip',16,headers)).content.gpuAlias,draft.gpuAlias);
+    }
+  }
+});
+test('profile links follow the author across old and new cards without changing tutorials, votes or dates', async t=>{
+  const f=fixture(t), a=await f.login(), b=await f.login('other@example.com');
+  const h={'x-rtxfg-creator-links':'1',accept:'application/json, application/vnd.rtxfg.links-v1+json'};
+  const read=(path,who,headers=h)=>f.call('GET',path,null,who?.token,'local',16,headers);
+  const post=(who,links)=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:{...content(),links}},who.token,'local',16,h);
+  const save=(who,revision,links,user=a.user.id)=>f.call('PUT','/v1/me/links',{user,revision,links},who?.token,'local',16,h);
+  const author=a.user.id, path='/v1/me/links', profile='/v1/me/profile';
+  assert.equal((await read('/v1/capabilities')).profileLinks,1);
+  assert.deepEqual(await read(path,a),{user:author,revision:0,links:{}});
+  await reject(read(path),'login_required');
+  await reject(save(null,0,{}),'login_required');
+  await reject(save(b,0,{}),'account_changed');
+  await reject(save(a,0,{tutorial:'https://www.bilibili.com/video/BVxxx'}),'unsupported_field');
+  await reject(save(a,-1,{}),'invalid_revision');
+  for (const bilibili of ['https://space.bilibili.com.evil.test/1','http://space.bilibili.com/1',
+    'https://www.douyin.com/user/x','https://me@space.bilibili.com/1','file:///home/x','https://b23.tv/test']) {
+    await reject(save(a,0,{bilibili}),'invalid_creator_link');
+  }
+  const oldLinks={bilibili:'https://space.bilibili.com/1',tutorial:'https://www.bilibili.com/video/BV1234'};
+  const before=await post(a,oldLinks), other=await post(b,oldLinks);
+  const route='/v1/recipes/'+before.id, list='/v1/recipes?game=steam:292030';
+  await f.call('PUT',route+'/vote',{revision:1,value:1},b.token,'local',16,h);
+  assert.deepEqual((await read(list)).items[0].content.links,oldLinks);
+  const links={bilibili:'https://space.bilibili.com/2',douyin:'https://www.douyin.com/user/abc',
+    heybox:'https://www.xiaoheihe.cn/bbs/user_profile_share?user_id=hey123'};
+  const saved=await save(a,0,{...links,heybox:links.heybox+'&h_src=tracking',douyin:links.douyin+'?from=abc#frag'});
+  assert.deepEqual(saved,{user:author,revision:1,links});
+  assert.deepEqual(await save(a,0,links),saved);
+  assert.deepEqual(await save(a,1,links),saved);
+  await reject(save(a,0,{}),'links_changed');
+  assert.deepEqual((await read(profile,a)).linkedProfiles,saved);
+  assert.equal((await read(profile,a,{})).linkedProfiles,undefined);
+  assert.deepEqual(await read(path,b),{user:b.user.id,revision:0,links:{}});
+  assert.deepEqual((await read('/v1/recipes/'+other.id)).content.links,oldLinks);
+  const after=await read(route,b);
+  assert.deepEqual(after.content.links,{...links,tutorial:oldLinks.tutorial});
+  assert.equal(after.updatedAt,before.updatedAt);
+  assert.equal(after.revision,1);
+  assert.equal(after.liked,true);
+  assert.equal(after.linkedProfiles,undefined);
+  assert.equal((await read(route,b,{})).content.links,undefined);
+  const newCard=await post(a,{});
+  assert.deepEqual(newCard.content.links,links);
+  const only={bilibili:links.bilibili};
+  assert.deepEqual((await save(a,1,only)).links,only);
+  assert.deepEqual((await read('/v1/recipes/'+newCard.id)).content.links,only);
+  assert.equal((await save(a,2,{})).revision,3);
+  assert.deepEqual((await read(route)).content.links,{tutorial:oldLinks.tutorial});
+  assert.equal((await read('/v1/recipes/'+newCard.id)).content.links,undefined);
+  assert.deepEqual((await read(list)).items.find(c=>c.id===other.id).content.links,oldLinks);
+});
+test('profile avatars, vote, report, visibility and account changes never leak across a cached page',async t=>{
+  const f=fixture(t), a=await f.login(), b=await f.login('other@example.com');
+  const headers={accept:'application/vnd.rtxfg.cards-v2+json','x-rtxfg-author-name':'1'};
+  const post=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:content()},a.token);
+  const path='/v1/recipes/'+post.id;
+  const list=(u,filter='')=>f.call('GET','/v1/recipes?game=steam:292030'+filter,null,u?.token,'here',16,headers);
+  await f.call('PUT',path+'/vote',{revision:1,value:-1},b.token,'here',16);
+  await f.call('PUT',path+'/report',{reason:'error'},b.token,'here',16);
+  await f.call('PUT','/v1/me/profile',{nickname:'River'},a.token);
+  await f.call('PUT','/v1/me/avatar',{avatar:89},a.token);
+  const changes=()=>f.db.prepare('SELECT total_changes() n').get().n;
+  const start=changes();
+  for(const who of [b,a,undefined,b]){
+    const {items:[row]}=await list(who);
+    assert.deepEqual([row.mine,row.disliked,row.reported,row.avatar,row.content.authorName],[who===a,who===b,who===b,89,'River']);
+  }
+  assert.equal((await list(a,'&reported=1')).items.length,0);
+  assert.equal((await list(b,'&mine=1')).items.length,0);
+  assert.equal(changes(),start);
+  f.db.prepare("UPDATE recipes SET status='hidden' WHERE id=?").run(post.id);
+  assert.equal((await list()).total,0);
+  assert.equal((await list(a,'&mine=1')).total,1);
+  assert.equal((await list(b,'&reported=1')).total,1);
+  await reject(list(null,'&mine=1'),'login_required');
+  await reject(list(null,'&sort=constructor'),'invalid_sort');
+  f.db.prepare("UPDATE users SET blocked=1 WHERE id=?").run(a.user.id);
+  assert.equal((await list(b,'&reported=1')).items.length,0);
+});
+test('an SMTP backlog is bounded and rejected requests do not consume delivery quota',async t=>{
+  const {promise,resolve}=Promise.withResolvers();
+  const f=fixture(t,{sendCode:()=>promise,dailyMailLimit:7});
+  const send=n=>f.call('POST','/v1/auth/code',{email:'test'+n+'@example.com'},null,'ip'+n);
+  const first=send(0);
+  await reject(send(0),'wait_before_resending');
+  const queued=[1,2,3,4,5].map(send);
+  await reject(send(6),'mail_busy');
+  assert.equal((await f.call('GET','/v1/health')).ok,true);
+  assert.equal(f.db.prepare("SELECT count FROM limits WHERE key='mail-total'").get().count,6);
+  resolve();
+  await Promise.all([first,...queued]);
+  await send(6);
+  await reject(send(7),'rate_limited');
+  assert.equal(f.db.prepare("SELECT count(*) n FROM codes").get().n,7);
+});
 test('Historical dates are recovered only when the first revision is still present',t=>{
   const dir=mkdtempSync(join(tmpdir(),'rtxfg-dates-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,'test.sqlite');let db=openStore(file);

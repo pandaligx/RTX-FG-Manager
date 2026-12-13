@@ -8,6 +8,8 @@ use windows::{
     core::{GUID, PCWSTR},
 };
 use winreg::{RegKey, RegValue, enums::*};
+#[path = "gpu_backups.rs"]
+mod backups;
 #[path = "gpu_models.rs"]
 mod models;
 pub use models::NAMES;
@@ -42,11 +44,7 @@ pub fn elevated_action(encoded: &str, action: &str) -> Result<()> {
     ensure!(encoded.len() <= 8192, "显示设备参数过长");
     let target: Device = serde_json::from_slice(&STANDARD.decode(encoded)?)?;
     let name = action_name(action)?;
-    let current = enumerate()?
-        .into_iter()
-        .find(|d| d.instance.eq_ignore_ascii_case(&target.instance))
-        .context("显卡或驱动已变化，不能套用旧名称备份")?;
-    apply(current, name)?;
+    apply(target, name)?;
     Ok(())
 }
 
@@ -385,6 +383,50 @@ fn same_instance(a: &serde_json::Value, b: &serde_json::Value) -> bool {
         _ => false,
     }
 }
+// A clean reinstall may reuse the instance, driver slot, version AND INF.
+// Accept only fields that the installed driver has verifiably reset. Never
+// promote an arbitrary third-party name to the new restoration baseline.
+fn stock_value(field: &str, value: &Option<Value>, installed: &str) -> bool {
+    if value.is_none() {
+        return matches!(field, "FriendlyName" | "HardwareInformation.AdapterString");
+    }
+    *value == named_value(installed, value)
+        || (field == "DeviceDesc"
+            && value.as_ref().is_some_and(|v| {
+                matches!(v.kind, 1 | 2)
+                    && v.data.starts_with('@')
+                    && v.data.rsplit_once(';').is_some_and(|(_, n)| n == installed)
+            }))
+}
+
+fn driver_reset_fields(b: &impl Backend, record: &Record, current: &Fields) -> Result<bool> {
+    let mut changed = record
+        .original
+        .keys()
+        .filter(|f| {
+            ![
+                &record.original[*f],
+                &record.previous[*f],
+                &record.written[*f],
+            ]
+            .contains(&&current[*f])
+        })
+        .peekable();
+    if changed.peek().is_none() {
+        return Ok(false);
+    }
+    let installed = b
+        .driver_description()?
+        .context("无法读取当前驱动的原始显卡名称，未修改；请确认驱动安装完成后重试")?;
+    ensure!(
+        !installed.trim().is_empty()
+            && installed.len() <= 8192
+            && current["DriverDesc"] == named_value(&installed, &current["DriverDesc"])
+            && changed.all(|f| stock_value(f, &current[f], &installed)),
+        "名称已被其他程序或驱动修改，未覆盖；请检查驱动状态"
+    );
+    Ok(true)
+}
 fn migrate_record(
     b: &impl Backend,
     r: &Record,
@@ -443,19 +485,12 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
         .iter()
         .map(|f| Ok(((*f).into(), b.read(f)?)))
         .collect::<Result<Fields>>()?;
-    let migrated = record.as_ref().is_some_and(|r| r.identity != identity);
-    if let Some(r) = &record
-        && migrated
-    {
-        record = Some(migrate_record(b, r, &identity, &current)?);
-    }
+    let mut migrated = false;
     if let Some(r) = &record {
-        r.validate(&identity)?;
-        for f in r.original.keys() {
-            ensure!(
-                [&r.original[f], &r.previous[f], &r.written[f]].contains(&&current[f]),
-                "名称已被其他程序或驱动修改，未覆盖；请检查驱动状态"
-            )
+        r.validate(&r.identity)?;
+        if r.identity != identity || driver_reset_fields(b, r, &current)? {
+            record = Some(migrate_record(b, r, &identity, &current)?);
+            migrated = true;
         }
     }
     let target = if let Some(name) = name {
@@ -525,7 +560,24 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
 struct WindowsBackend(Device);
 impl WindowsBackend {
     fn token(&self) -> String {
-        crate::core::hash(self.0.instance.to_uppercase().as_bytes())
+        backups::token(&self.0.instance)
+    }
+    fn decode_record(value: &RegValue) -> Result<Record> {
+        ensure!(
+            value.vtype == REG_SZ
+                && value.bytes.len() <= 131072
+                && value.bytes.len().is_multiple_of(2),
+            "显卡名称备份无效"
+        );
+        let units = value
+            .bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b))
+            .collect::<Vec<_>>();
+        let text = String::from_utf16(&units)?;
+        Ok(serde_json::from_str(text.trim_end_matches('\0'))?)
     }
     fn friendly<T>(
         &self,
@@ -627,21 +679,7 @@ impl Backend for WindowsBackend {
             .open_subkey_with_flags(BACKUPS, KEY_READ | KEY_WOW64_64KEY)
             .and_then(|k| k.get_raw_value(self.token()));
         match result {
-            Ok(v) => {
-                ensure!(
-                    v.vtype == REG_SZ && v.bytes.len() <= 131072,
-                    "显卡名称备份无效"
-                );
-                let text = crate::win::from_wide(
-                    &v.bytes
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|b| u16::from_le_bytes([b[0], b[1]]))
-                        .collect::<Vec<_>>(),
-                );
-                Ok(Some(serde_json::from_str(&text)?))
-            }
+            Ok(v) => Self::decode_record(&v).map(Some),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
         }
@@ -668,11 +706,15 @@ pub fn apply(target: Device, name: Option<&str>) -> Result<String> {
         .into_iter()
         .find(|d| d.instance.eq_ignore_ascii_case(&target.instance))
         .context("显卡已断开，请刷新后重试")?;
+    ensure!(
+        current.identity() == target.identity(),
+        "驱动已变化，请刷新后重试"
+    );
     change(&mut WindowsBackend(current), name)
 }
 
-/// Restore every display name with a manager-owned backup. Disconnected devices
-/// and corrupt records block reset rather than silently losing recovery data.
+/// Restore connected adapters only. Inactive HKLM records are retained in
+/// place and become usable again when the original instance reconnects.
 pub fn restore_all() -> Result<()> {
     ensure!(crate::win::is_admin(), "还原显卡名称需要管理员权限");
     let _lock = crate::win::game_lock(Path::new("RTXFG-global-gpu-name"))?;
@@ -689,11 +731,11 @@ pub fn restore_all() -> Result<()> {
     }
     let devices = enumerate()?;
     let mut backends = Vec::new();
-    for (token, _) in records {
-        let device = devices
-            .iter()
-            .find(|d| crate::core::hash(d.instance.to_uppercase().as_bytes()) == token)
-            .context("有显卡名称备份无法匹配当前设备；请连接原显卡并还原名称后重试")?;
+    for (token, value) in records {
+        let record = WindowsBackend::decode_record(&value)?;
+        let Some(device) = backups::attached(&token, &record, &devices)? else {
+            continue;
+        };
         let backend = WindowsBackend(device.clone());
         ensure!(backend.load()?.is_some(), "显卡名称备份已变化，请重试");
         backends.push(backend);
@@ -719,6 +761,12 @@ mod windows_read_only_tests {
             "NVIDIA CMP 70HX",
             "NVIDIA CMP 90HX",
             "NVIDIA CMP 170HX",
+            "NVIDIA P102-100",
+            "NVIDIA P102-101",
+            "NVIDIA P104-100",
+            "NVIDIA P104-101",
+            "NVIDIA P106-090",
+            "NVIDIA P106-100",
         ] {
             let index = NAMES.iter().position(|&s| s == n).unwrap();
             assert_eq!(action_name(&format!("model:{index}")).unwrap(), Some(n));
@@ -746,6 +794,7 @@ mod windows_read_only_tests {
             ("RTX 4060 Ti", true)
         );
         assert_eq!(display_model("NVIDIA CMP 90HX"), ("CMP 90HX", true));
+        assert_eq!(display_model("NVIDIA P106-090"), ("P106-090", true));
         assert_eq!(
             display_model("AMD Radeon RX 9070"),
             ("AMD Radeon RX 9070", false)
