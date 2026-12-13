@@ -370,6 +370,41 @@ mod engine_scan_tests {
         fs::write(path, bytes).unwrap();
     }
     #[test]
+    fn scan_keeps_mixed_case_markers_among_unrelated_assets() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        for (title, marker) in [("Orchid", "BattlEye"), ("Willow", "ACE-BASE.SYS")] {
+            let dir = t.path().join(title);
+            let game = dir.join(format!("{title}.ExE"));
+            exe(&game);
+            for i in 0..128 {
+                fs::write(dir.join(format!("texture_{i}.bin")), [])?;
+            }
+            fs::create_dir(dir.join(format!("{title}_DaTa")))?;
+            fs::write(dir.join("UnityPlayer.DLL"), [])?;
+            fs::write(dir.join("SL.DLSS_G.Dll"), [])?;
+            if marker == "BattlEye" {
+                fs::create_dir(dir.join(marker))?;
+            } else {
+                fs::write(dir.join(marker), [])?;
+            }
+        }
+        let report = scan_with_records(
+            &[t.path().into()],
+            &AtomicBool::new(false),
+            |_, _, _| {},
+            vec![],
+        )?;
+        assert_eq!(report.rows.len(), 2);
+        for game in report.rows {
+            assert!(game.anti);
+            assert!(game.exe.ends_with(".ExE"));
+            assert!(game.reasons.iter().any(|r| r.contains("Unity 游戏本体")));
+            assert!(game.reasons.iter().any(|r| r == "同目录有 DLSS 帧生成组件"));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn epic_declared_entry_does_not_require_engine_or_dlss_and_rejects_helper() {
         let t = tempfile::tempdir().unwrap();
         let game = t.path().join("Unusual client/bin/Render.exe");
@@ -721,22 +756,18 @@ impl AntiCheat {
     }
 
     /// Local installation markers only; not a query of running security software.
-    fn from_filename(name: &str) -> Option<Self> {
-        let name = name.to_ascii_lowercase();
+    fn from_lowercase_filename(name: &str) -> Option<Self> {
         if name.starts_with("easyanticheat") {
             Some(Self::EasyAntiCheat)
         } else if name == "battleye"
             || name.starts_with("battleye.")
             || matches!(
-                name.as_str(),
+                name,
                 "beservice.exe" | "beservice_x64.exe" | "beclient.dll" | "beclient_x64.dll"
             )
         {
             Some(Self::BattlEye)
-        } else if matches!(
-            name.as_str(),
-            "ace-base.sys" | "acesafe.sys" | "anticheatexpert"
-        ) {
+        } else if matches!(name, "ace-base.sys" | "acesafe.sys" | "anticheatexpert") {
             Some(Self::Ace)
         } else {
             None
@@ -876,7 +907,7 @@ fn inspect_with_limits(
             if meta.file_attributes() & 0x400 != 0 {
                 continue;
             }
-            if let Some(vendor) = AntiCheat::from_filename(&name) {
+            if let Some(vendor) = AntiCheat::from_lowercase_filename(&name) {
                 result.anti_cheat = true;
                 result.anti_cheat_vendors.insert(vendor);
             }
@@ -1257,9 +1288,15 @@ fn scan_with_records(
                     continue;
                 }
             };
-            let mut files = Vec::new();
-            let mut names = HashSet::new();
-            let mut subnames = Vec::new();
+            // Keep only paths we will open. Asset-heavy directories can contain
+            // thousands of unrelated files; engine probes only use DLL names.
+            let mut executables = Vec::new();
+            let mut gog_manifests = Vec::new();
+            let mut dlls = HashSet::new();
+            let mut data_dirs = Vec::new();
+            let mut has_installer = false;
+            let mut has_build_info = false;
+            let mut has_anti = false;
             for entry in entries {
                 if cancel.load(Ordering::Relaxed) {
                     break;
@@ -1268,8 +1305,6 @@ fn scan_with_records(
                     report.skip(&dir, "无法读取目录条目");
                     continue;
                 };
-                let name = entry.file_name().to_string_lossy().to_string();
-                let lower = name.to_lowercase();
                 let meta = match entry.metadata() {
                     Ok(m) => m,
                     Err(_) => {
@@ -1281,62 +1316,62 @@ fn scan_with_records(
                     report.skip(&entry.path(), "已跳过符号链接或目录联接");
                     continue;
                 }
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                let lower = name.to_lowercase();
+                has_anti = has_anti || AntiCheat::from_lowercase_filename(&lower).is_some();
                 if meta.is_dir() {
-                    subnames.push(lower.clone());
+                    has_installer |= lower == "__installer";
                     if !SKIP.contains(&lower.as_str()) {
                         stack.push(entry.path());
                     } else {
                         report.skip(&entry.path(), "已跳过系统或缓存目录");
                     }
-                } else {
-                    names.insert(lower);
-                    files.push((name, entry.path()));
+                    if lower.ends_with("_data") {
+                        data_dirs.push(lower);
+                    }
+                } else if lower.ends_with(".exe") {
+                    executables.push((name.into_owned(), entry.path()));
+                } else if lower.ends_with(".dll") {
+                    dlls.insert(lower);
+                } else if lower == ".build.info" {
+                    has_build_info = true;
+                } else if lower.ends_with(".info")
+                    && (lower.starts_with("goggame-") || lower.starts_with("goggame_"))
+                {
+                    gog_manifests.push(entry.path());
                 }
             }
-            if names.contains("nvngx_dlssg.dll") || names.contains("sl.dlss_g.dll") {
+            let local_fg = dlls.contains("nvngx_dlssg.dll") || dlls.contains("sl.dlss_g.dll");
+            if local_fg {
                 ancestors_into(&dir, &mut evidence);
             }
-            if names.contains("nvngx_dlss.dll") || names.contains("sl.dlss.dll") {
+            if dlls.contains("nvngx_dlss.dll") || dlls.contains("sl.dlss.dll") {
                 ancestors_into(&dir, &mut sr_evidence);
             }
-            if names
-                .iter()
-                .chain(subnames.iter())
-                .any(|n| AntiCheat::from_filename(n).is_some())
-            {
+            if has_anti {
                 ancestors_into(&dir, &mut anti);
             }
             if report.directories % 100 == 0 {
                 progress(report.directories, report.skipped, &dir);
             }
-            if subnames.iter().any(|n| n == "__installer")
-                && let Some(record) = crate::game_installations::ea(&dir)
-            {
+            if has_installer && let Some(record) = crate::game_installations::ea(&dir) {
                 records.push(record);
             }
-            if names.contains(".build.info")
-                && let Some(record) = crate::game_installations::build_info(&dir)
-            {
+            if has_build_info && let Some(record) = crate::game_installations::build_info(&dir) {
                 records.push(record);
             }
-            for (_, path) in files.iter().filter(|(name, _)| {
-                let name = name.to_ascii_lowercase();
-                (name.starts_with("goggame-") || name.starts_with("goggame_"))
-                    && name.ends_with(".info")
-            }) {
-                records.extend(crate::game_installations::gog_entries(path));
+            for path in gog_manifests {
+                records.extend(crate::game_installations::gog_entries(&path));
             }
-            for (name, path) in files {
+            for (name, path) in executables {
                 // Crytek's canonical GameLauncher is the renderer itself, but
                 // only when its project/asset/engine layout is verified.
                 let cry = name
                     .eq_ignore_ascii_case("GameLauncher.exe")
                     .then(|| crate::game_engines::cryengine(&path))
                     .flatten();
-                if !name.to_lowercase().ends_with(".exe")
-                    || auxiliary_exe(&name) && cry.is_none()
-                    || is_steam_client_binary(&path)
-                {
+                if auxiliary_exe(&name) && cry.is_none() || is_steam_client_binary(&path) {
                     continue;
                 }
                 if let Err(error) = core::pe64(&path, false) {
@@ -1350,7 +1385,7 @@ fn scan_with_records(
                 }
                 let xbox = crate::xbox::identified(&path);
                 let wegame = crate::game_installations::wegame_renderer(&path);
-                let engine = cry.or_else(|| crate::game_engines::probe(&path, &names));
+                let engine = cry.or_else(|| crate::game_engines::probe(&path, &dlls));
                 let mut row = Game {
                     exe: path.to_string_lossy().into(),
                     root: xbox
@@ -1382,7 +1417,7 @@ fn scan_with_records(
                         .push(format!("{} 游戏结构已确认（兼容性待确认）", entry.engine));
                     engine_entries.insert(core::key(&path));
                 }
-                if names.contains("nvngx_dlssg.dll") || names.contains("sl.dlss_g.dll") {
+                if local_fg {
                     row.rank += 80;
                     row.reasons.push("同目录有 DLSS 帧生成组件".into());
                 }
@@ -1397,9 +1432,9 @@ fn scan_with_records(
                     row.reasons
                         .push("Unreal 游戏目录候选（兼容性待确认）".into());
                 }
-                if names.contains("unityplayer.dll")
+                if dlls.contains("unityplayer.dll")
                     && path.file_stem().is_some_and(|s| {
-                        subnames.contains(&format!("{}_data", s.to_string_lossy().to_lowercase()))
+                        data_dirs.contains(&format!("{}_data", s.to_string_lossy().to_lowercase()))
                     })
                 {
                     row.rank += 20;
