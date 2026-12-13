@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-13T06:54:03+00:00",
-  "total": 9392145,
+  "updated_at": "2026-12-13T12:50:07+00:00",
+  "total": 9392813,
   "sources": [
     {
       "platform": "GitHub",
       "repository": "pandaligx/RTX-FG-Manager",
-      "downloads": 130685,
+      "downloads": 131353,
       "scope": "published_release_assets"
     },
     {
