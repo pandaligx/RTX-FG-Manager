@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.56/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## Download
 
-**Version 4.3.56** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.57** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Download | Purpose |
 | :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.56 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.56) | Default domestic source |
-| **GitHub** | [Open 4.3.56 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.56) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage) | Linux x86_64 download |
+| **GitCode** | [Open 4.3.57 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.57) | Default domestic source |
+| **GitHub** | [Open 4.3.57 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.57) | Primary project and fallback |
+| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 domestic mirror |
+| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 download |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.56-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.57-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.56-x86_64.AppImage
-./RTXManager-4.3.56-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.57-x86_64.AppImage
+./RTXManager-4.3.57-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.56/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -76,9 +76,9 @@ Open **DLSS / XeSS runtimes** on the right. The arrow runs from the game's insta
 
 ### Use a setup shared by another player
 
-Open **Cloud builds** in the sidebar to search for a game or browse games and contributors by install count. Select a game to see its most popular setups and switch the chart between patches and GPU families.
+Open **Cloud builds** in the sidebar and search by a game's localized title, original title or executable name. Select a game to compare popular setups, patches and GPU families. The last refresh time appears at the bottom right.
 
-Open **Setups shared by other players** in the right sidebar. Sort by **Most liked**, **Recently updated** or **Most downloaded**. Choose **View full details** to compare the author's GPU, patch version and changed settings. The arrow beside **Install and apply** lets you choose which patch, parameters and runtimes to use.
+Open **Setups shared by other players** in the right sidebar. Sort by likes, last update or downloads. Gold, silver and bronze borders mark the first three results in the current order. Select a setup title to check the GPU, patch and changed settings. Use the arrow next to **Install and apply** to choose what to install.
 
 [![Windows walkthrough of The Witcher 3 shared setups, from the game library to the list and a player's version and preset comparison](docs/player-plan-install-en.webp)](docs/player-plan-install-en.webp)
 
@@ -86,16 +86,17 @@ In this example the author tested 0.4.1 and the current patch is 0.4.3. The deta
 
 Select your avatar in the lower left and choose **Link profiles** to add a Bilibili, Douyin or HeyBox profile. Saved links appear on your existing and future setups and follow your account across devices. Clear a link and save to remove it. Each setup can have its own video tutorial.
 
+When linking for the first time, choose **Import from my posts** if your public setups contain a consistent profile link. Review the link before you save it. Links you removed stay unlinked.
+
 When sharing, clear **Include the game icon (thumbnail only)** to skip the icon. The icon upload contains a 64 × 64 thumbnail without the install path. The list prefers your local icon and shows a gamepad if neither a local nor a shared icon is available.
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.56 highlights
+## 4.3.57 highlights
 
-- Browse popular games and contributors by install count in Cloud builds. Compare setups for each game.
-- Download updates in the background, read the release notes and choose when to restart the manager.
-- OptiScaler 0.10.11 adds Neural Rendering presets and DX12 calibration. An optional acceleration pack is available for RTX 20/30 on Windows.
-- GPUI Kit 1.0 and GPUI Fast 0.1.23 improve the first window render and keyboard navigation.
+- Ranked cards now have distinct borders. Like badges appear at 11 and 21 likes. Install badges appear at 50, 1,000 and 2,000 installs.
+- See linked platforms in your account menu and import profile links from your own public setups when linking for the first time.
+- Improved sign-in queues and leaderboard loading. A retried report counts once, and a fresh install counts again.
 
 [Full changelog →](CHANGELOG.md)
 

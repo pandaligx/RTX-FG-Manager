@@ -1,14 +1,14 @@
 {
   "schema": 3,
-  "version": "4.3.56",
-  "file": "RTXManager-4.3.56-x86_64.AppImage",
-  "bytes": 26106360,
-  "sha256": "79f4dac0fb022006db988b734427b6ed0dfc5e780bbcde76b79b49980339cb4b",
+  "version": "4.3.57",
+  "file": "RTXManager-4.3.57-x86_64.AppImage",
+  "bytes": 26151416,
+  "sha256": "0c4dd0063e8c5ebf8d06236cceef9a810b8836510e9220d376c6316e479387ab",
   "notes": {
-    "zh-CN": "## 本次更新\n\n- 新增云端方案。按安装次数找热门游戏和玩家，点进游戏查看热门方案、补丁和显卡分布。\n- 自动更新可以在后台下载。下载完成后查看更新日志，自行选择重启时间。\n- OptiScaler 0.10.11 简中菜单支持保存神经渲染预设和 DX12 校准。RTX 20／30 系可选超分辨率与光线重建加速。\n- 升级 GPUI Kit 1.0 和 GPUI Fast 0.1.23，改善窗口首次显示和键盘操作。",
-    "en": "## What's new\n\n- Explore popular games and contributors by install count in Cloud builds. Open a game to compare top builds, patches and GPU families.\n- Updates can download in the background. Review the changes and restart when ready.\n- OptiScaler 0.10.11 adds saved Neural Rendering presets and DX12 calibration. Optional SR/RR acceleration is available for RTX 20/30 GPUs on Windows.\n- GPUI Kit 1.0 and GPUI Fast 0.1.23 improve initial window rendering and keyboard navigation.",
-    "ru": "## Что нового\n\n- В облачных сборках появились рейтинги игр и авторов по числу установок. Откройте игру, чтобы увидеть популярные сборки, патчи и серии видеокарт.\n- Обновления загружаются в фоне. После загрузки можно просмотреть изменения и выбрать время перезапуска.\n- В OptiScaler 0.10.11 добавлены пресеты нейронного рендеринга и калибровка в DX12. В Windows для RTX 20/30 доступно ускорение SR/RR.\n- GPUI Kit 1.0 и GPUI Fast 0.1.23 улучшают отображение окон при открытии и навигацию с клавиатуры.",
-    "ja": "## 更新内容\n\n- クラウドの設定にインストール数順のゲームと投稿者のランキングを追加しました。ゲームごとに人気の設定、パッチ、GPU の内訳を確認できます。\n- 更新をバックグラウンドでダウンロードできます。完了後に変更内容を確認してから再起動できます。\n- OptiScaler 0.10.11 でニューラルレンダリングのプリセット保存と DX12 のキャリブレーションに対応しました。Windows の RTX 20 / 30 では SR/RR 高速化も選べます。\n- GPUI Kit 1.0 と GPUI Fast 0.1.23 に更新し、ウィンドウの初回表示とキーボード操作を改善しました。",
-    "ko": "## 업데이트 내용\n\n- 클라우드 구성에 설치 횟수별 인기 게임과 플레이어 순위를 추가했습니다. 게임별로 인기 구성, 패치 및 GPU 분포를 볼 수 있습니다.\n- 백그라운드에서 업데이트를 다운로드합니다. 완료 후 변경 사항을 확인하고 다시 시작할 시점을 선택하세요.\n- OptiScaler 0.10.11에서 신경망 렌더링 프리셋 저장 및 DX12 보정을 지원합니다. Windows의 RTX 20/30에서는 SR/RR 가속도 선택할 수 있습니다.\n- GPUI Kit 1.0 및 GPUI Fast 0.1.23으로 창의 첫 표시와 키보드 탐색을 개선했습니다."
+    "zh-CN": "## 本次更新\n\n- 云端方案改用简洁的统计图标，更新时间移至右下角。用游戏原名或程序名搜索，也能找到更多中文游戏。\n- 当前排序前三名的玩家卡片显示金、银、铜色边框。点赞和安装次数达到相应门槛后会显示徽章。\n- 账号菜单显示已关联的平台。首次关联时，可从自己公开分享过的方案中导入主页，保存前由你确认。\n- 优化验证码排队和榜单加载。网络重试不再重复占用安装上报额度，重新安装仍单独计数。",
+    "en": "## What’s new\n\n- The Cloud builds page now uses simpler icons and shows the last refresh time at the bottom right. Search for more games by their original title or executable name.\n- The first three builds in the selected order have gold, silver and bronze borders. Badges highlight likes and installs.\n- Linked platforms appear in the account menu. When linking for the first time, you can review and import profile links from your public builds.\n- Improved sign-in queues and leaderboard loading. Retries no longer use another install reporting slot. A new installation still counts separately.",
+    "ru": "## Что нового\n\n- В облачных сборках обновлены значки, время обновления перенесено в правый нижний угол. Поиск распознаёт больше игр по исходному названию или имени исполняемого файла.\n- У первых трёх сборок в выбранном порядке золотая, серебряная и бронзовая рамки. У популярных сборок есть значки за отметки «Нравится» и установки.\n- В меню аккаунта видны привязанные платформы. При первой привязке можно проверить и импортировать ссылки на профили из своих открытых сборок.\n- Оптимизированы очередь отправки кодов и загрузка рейтингов. Повторная отправка отчёта не расходует дополнительную квоту. Каждая новая установка учитывается отдельно.",
+    "ja": "## 更新内容\n\n- クラウド構成のアイコンを整理し、更新時刻を右下に移動しました。原題や実行ファイル名で検索できるゲームが増えました。\n- 選択した並び順で上位 3 件のカードに金・銀・銅の枠を付けました。いいね数やインストール数に応じてバッジが表示されます。\n- アカウントメニューに連携済みのサービスが表示されます。初回連携時は、自分の公開済みの構成にあるプロフィールのリンクを確認して取り込めます。\n- 認証コードの送信待ちとランキングの読み込みを改善しました。インストール報告の再送で枠を余分に消費せず、再インストールは別に集計します。",
+    "ko": "## 업데이트 내용\n\n- 클라우드 구성의 아이콘을 정리하고 업데이트 시간을 오른쪽 아래로 옮겼습니다. 원제나 실행 파일 이름으로 더 많은 게임을 찾을 수 있습니다.\n- 선택한 정렬 순서의 상위 3개 카드에 금색, 은색, 동색 테두리를 표시합니다. 좋아요와 설치 횟수에 따라 배지도 표시됩니다.\n- 계정 메뉴에서 연결한 플랫폼을 확인할 수 있습니다. 처음 연결할 때는 직접 공개한 구성에서 프로필 링크를 확인한 후 가져올 수 있습니다.\n- 인증 코드 발송 대기열과 순위표 로딩을 개선했습니다. 같은 설치 기록을 다시 보내도 한도를 추가로 사용하지 않으며 다시 설치하면 별도로 집계됩니다."
   }
 }

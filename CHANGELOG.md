@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.57 — 2026-12-15
+
+- The Cloud builds page now uses simpler icons and shows the last refresh time at the bottom right. Search for more games by their original title or executable name.
+- The first three builds in the selected order have gold, silver and bronze borders. Badges highlight likes and installs.
+- Linked platforms appear in the account menu. When linking for the first time, you can review and import profile links from your public builds.
+- Improved sign-in queues and leaderboard loading. Retries no longer use another install reporting slot. A new installation still counts separately.
+
 ## 4.3.56 — 2026-12-15
 
 - Explore popular games and contributors by install count in Cloud builds. Open a game to compare top builds, patches and GPU families.

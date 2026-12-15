@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.56/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,27 @@
 
 ## 下载
 
-**版本 4.3.56** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.57** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 来源 | 下载入口 | 用途 |
 | :--- | :--- | :--- |
-| **GitCode** | [打开 4.3.56 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.56) | 国内默认下载源 |
-| **GitHub** | [打开 4.3.56 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.56) | 主项目与备用源 |
-| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage) | Linux x86_64 国内下载 |
-| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.56/RTXManager-4.3.56-x86_64.AppImage) | Linux x86_64 备用下载 |
+| **GitCode** | [打开 4.3.57 发行页](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.57) | 国内默认下载源 |
+| **GitHub** | [打开 4.3.57 发行页](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.57) | 主项目与备用源 |
+| **Linux · GitCode** | [下载 AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 国内下载 |
+| **Linux · GitHub** | [下载 AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 备用下载 |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.56-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.57-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.56-x86_64.AppImage
-./RTXManager-4.3.56-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.57-x86_64.AppImage
+./RTXManager-4.3.57-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.56/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -76,9 +76,9 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 ### 参考其他玩家的方案
 
-从左侧 **云端方案** 搜索游戏，或按安装次数浏览热门游戏和玩家。点进一款游戏，可以查看热门方案，切换图表对比补丁和显卡分布。
+在左侧打开 **云端方案**，用中文名、原名或程序名搜索游戏。点进游戏可以查看热门方案，比较补丁和显卡分布。右下角显示上次刷新时间。
 
-在右栏打开 **其他玩家分享的方案**，可按 **点赞最多**、**最近更新** 或 **下载最多** 排序。点 **查看完整信息**，先核对作者的显卡、补丁版本和改过的参数，再用 **安装并应用** 旁的箭头选择要采用的补丁、参数和运行库。
+右栏的 **其他玩家分享的方案** 支持按点赞、更新时间或下载量排序。当前排序的前三名用金、银、铜色边框标出。点击卡片标题查看完整方案，核对显卡、补丁版本和参数，再点 **安装并应用** 旁的箭头选择要安装的内容。
 
 [![《巫师 3》实机演示，从游戏库打开玩家方案列表，再查看作者使用的版本和修改过的参数](docs/player-plan-install.webp)](docs/player-plan-install.webp)
 
@@ -86,16 +86,17 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 登录后点左下角头像，选择 **关联平台**，粘贴哔哩哔哩、抖音或小黑盒的个人主页并保存。新旧方案都会显示对应图标，换电脑用同一邮箱登录也会保留。清空链接并保存即可取消关联。视频教程可为每个方案单独填写。
 
+首次关联时，如果旧方案里的主页链接一致，可点 **从我的分享导入**，核对后再点 **保存**。手动取消过关联的账号不会自动恢复旧链接。
+
 分享时可以取消勾选 **附带游戏图标，仅分享缩略图**。图标只上传 64 × 64 的缩略图，不包含安装路径。榜单优先用本机图标，找不到本机或玩家提供的图标时显示手柄。
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.56 更新亮点
+## 4.3.57 更新亮点
 
-- 在云端方案里按安装次数找热门游戏，查看玩家排行和单款游戏的方案分布。
-- 自动更新可在后台下载，完成后弹出更新日志，由你选择何时重启管理器。
-- OptiScaler 0.10.11 新增神经渲染预设和 DX12 校准。Windows 版可为 RTX 20 / 30 系列选装加速包。
-- 升级 GPUI Kit 1.0 和 GPUI Fast 0.1.23，改善窗口首次显示和键盘操作。
+- 玩家方案卡片增加排名边框。点赞达到 11 次显示「推荐」，21 次升级为「精品」。安装达到 50、1,000、2,000 次，分别显示「热门」「火爆」「爆款」。
+- 账号菜单可直接查看已关联的平台，首次关联可从自己的公开方案导入主页。
+- 优化验证码排队和榜单加载。网络重试只算一笔安装，重新安装会再计一次。
 
 [查看完整更新日志 →](CHANGELOG.zh-CN.md)
 
