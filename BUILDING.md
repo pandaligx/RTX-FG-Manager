@@ -12,7 +12,7 @@ The package does not bundle a driver or Wine/Proton. Use the game's existing pre
 Without FUSE, run these commands in the download directory. Use the exact filename you downloaded and the game's existing Wine prefix.
 
 ```sh
-image="./RTXManager-4.3.55-x86_64.AppImage"
+image="./RTXManager-4.3.56-x86_64.AppImage"
 chmod +x "$image"
 "$image" --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
@@ -113,7 +113,7 @@ cargo build --locked --features native-probes,fixture-tests
 
 ## Source and CI boundaries
 
-Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, language resources and both vendored GPUI backends together. GPUI Kit v0.13.0 (`24bbe05a8345e463355792e6d070f2269aec2e7a`) uses GPUI Fast 0.1.22 for this application. Use the pinned Rust 1.100.0 toolchain. Windows retains opaque HWND presentation and first-frame, DPI and font compatibility. Linux retains its OpenGL preference for X11 software rendering.
+Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, language resources and both vendored GPUI backends together. GPUI Kit v1.0.0 (`9c586e3a6ee147841a75aed97a33dcc8f47a870f`) uses GPUI Fast 0.1.23 for this application. Use the pinned Rust 1.100.0 toolchain. Windows retains opaque HWND presentation and first-frame, DPI and font compatibility. Linux retains its OpenGL preference for X11 software rendering.
 
 The GPUI Pre 0.3.9 sum-tree, ztracing and ztracing-macro packages are Apache-2.0. The former GPL-only tracing-chain workaround is therefore unnecessary. Preserve the actual upstream license files and local change notes.
 

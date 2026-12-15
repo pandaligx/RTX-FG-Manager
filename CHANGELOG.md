@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.56 — 2026-12-15
+
+- Explore popular games and contributors by install count in Cloud builds. Open a game to compare top builds, patches and GPU families.
+- Updates can download in the background. Review the changes and restart when ready.
+- OptiScaler 0.10.11 adds saved Neural Rendering presets and DX12 calibration. Optional SR/RR acceleration is available for RTX 20/30 GPUs on Windows.
+- GPUI Kit 1.0 and GPUI Fast 0.1.23 improve initial window rendering and keyboard navigation.
+
 ## 4.3.55 — 2026-12-13
 
 - Game library scans use less memory and run faster in folders with many textures, audio files or other assets. Thanks to [@PuerJJJ](https://github.com/PuerJJJ) for the optimization and regression test in [PR #27](https://github.com/pandaligx/RTX-FG-Manager/pull/27).
