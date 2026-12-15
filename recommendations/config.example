@@ -12,3 +12,6 @@ SMTP_PASSWORD=
 ADMIN_EMAIL=
 # Per UTC day. Set 0 to count only. Per-address, IP and concurrency limits still apply.
 DAILY_MAIL_LIMIT=100
+# Shared-network safeguards. Per-mailbox limits remain independent.
+MAIL_IP_PER_HOUR=60
+VERIFY_IP_PER_10MIN=120

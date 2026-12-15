@@ -119,7 +119,7 @@ pub(crate) fn is_chinese(value: &str) -> bool {
 }
 // Search hints only: never use a fuzzy title as an identity or platform ID.
 // Keep letters and digits (including sequel numbers); ignore spacing and punctuation.
-fn search_key(value: &str) -> String {
+pub(crate) fn search_key(value: &str) -> String {
     value
         .chars()
         .flat_map(char::to_lowercase)

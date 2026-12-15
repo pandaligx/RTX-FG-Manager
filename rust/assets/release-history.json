@@ -1,5 +1,15 @@
 [
   {
+    "version": "4.3.56",
+    "notes": {
+      "zh-CN": "## 本次更新\n\n- 新增云端方案。按安装次数找热门游戏和玩家，点进游戏查看热门方案、补丁和显卡分布。\n- 自动更新可以在后台下载。下载完成后查看更新日志，自行选择重启时间。\n- OptiScaler 0.10.11 简中菜单支持保存神经渲染预设和 DX12 校准。RTX 20／30 系可选超分辨率与光线重建加速。\n- 升级 GPUI Kit 1.0 和 GPUI Fast 0.1.23，改善窗口首次显示和键盘操作。",
+      "en": "## What's new\n\n- Explore popular games and contributors by install count in Cloud builds. Open a game to compare top builds, patches and GPU families.\n- Updates can download in the background. Review the changes and restart when ready.\n- OptiScaler 0.10.11 adds saved Neural Rendering presets and DX12 calibration. Optional SR/RR acceleration is available for RTX 20/30 GPUs on Windows.\n- GPUI Kit 1.0 and GPUI Fast 0.1.23 improve initial window rendering and keyboard navigation.",
+      "ru": "## Что нового\n\n- В облачных сборках появились рейтинги игр и авторов по числу установок. Откройте игру, чтобы увидеть популярные сборки, патчи и серии видеокарт.\n- Обновления загружаются в фоне. После загрузки можно просмотреть изменения и выбрать время перезапуска.\n- В OptiScaler 0.10.11 добавлены пресеты нейронного рендеринга и калибровка в DX12. В Windows для RTX 20/30 доступно ускорение SR/RR.\n- GPUI Kit 1.0 и GPUI Fast 0.1.23 улучшают отображение окон при открытии и навигацию с клавиатуры.",
+      "ja": "## 更新内容\n\n- クラウドの設定にインストール数順のゲームと投稿者のランキングを追加しました。ゲームごとに人気の設定、パッチ、GPU の内訳を確認できます。\n- 更新をバックグラウンドでダウンロードできます。完了後に変更内容を確認してから再起動できます。\n- OptiScaler 0.10.11 でニューラルレンダリングのプリセット保存と DX12 のキャリブレーションに対応しました。Windows の RTX 20 / 30 では SR/RR 高速化も選べます。\n- GPUI Kit 1.0 と GPUI Fast 0.1.23 に更新し、ウィンドウの初回表示とキーボード操作を改善しました。",
+      "ko": "## 업데이트 내용\n\n- 클라우드 구성에 설치 횟수별 인기 게임과 플레이어 순위를 추가했습니다. 게임별로 인기 구성, 패치 및 GPU 분포를 볼 수 있습니다.\n- 백그라운드에서 업데이트를 다운로드합니다. 완료 후 변경 사항을 확인하고 다시 시작할 시점을 선택하세요.\n- OptiScaler 0.10.11에서 신경망 렌더링 프리셋 저장 및 DX12 보정을 지원합니다. Windows의 RTX 20/30에서는 SR/RR 가속도 선택할 수 있습니다.\n- GPUI Kit 1.0 및 GPUI Fast 0.1.23으로 창의 첫 표시와 키보드 탐색을 개선했습니다."
+    }
+  },
+  {
     "version": "4.3.55",
     "notes": {
       "zh-CN": "## 更新内容\n\n- 扫描游戏库时，含大量贴图、音频等资源的目录扫描更快，内存占用更低。感谢 [@PuerJJJ](https://github.com/PuerJJJ) 提交 [PR #27](https://github.com/pandaligx/RTX-FG-Manager/pull/27)，优化扫描并补充识别测试。\n- 玩家方案可自动加载下一页。分享时可以填写副标题、预览卡片和排版后的备注，CPU 型号自动填写。查看完整方案时可以收起或展开备注。\n- 从左下角头像管理账号。修改昵称、选择头像或关联哔哩哔哩、抖音和小黑盒主页后，换机登录也会保留。\n- 在方案列表点显卡图标，可查看各项功能支持的型号。修改显卡名称时新增 P102、P104 和 P106 系列共 6 个选项。\n- 修复 Windows 更换电脑或显卡后，旧显卡的名称备份可能导致无法恢复初始状态的问题。未连接显卡的备份会保留，原卡接回后仍可还原。",

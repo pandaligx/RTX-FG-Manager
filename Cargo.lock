@@ -5912,7 +5912,7 @@ dependencies = [
 
 [[package]]
 name = "rtx-fg-manager"
-version = "4.3.56"
+version = "4.3.57"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

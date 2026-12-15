@@ -31,6 +31,11 @@ async function mailStatus(){
       const detail=limit===0?'未设全站日上限':'剩余 '+Math.max(0,limit-used)+' 次';
       const reset=new Date(resetAt*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
       label.title='本周期发信请求 '+used+' 次，'+detail+'。北京时间 '+reset+' 重新计数。';
+      if (data.queue) {
+        const q=data.queue;
+        label.title+=' 当前发送 '+q.running+'，排队 '+q.queued+'。本次服务启动后最长排队 '+q.peak+'，超时 '+q.expired+'，繁忙退回 '+q.busy+'。';
+        if(ok && q.queued)label.textContent='验证码发送中，排队 '+q.queued+' 封';
+      }
       if (data.state==='daily_limit') label.textContent+='，北京时间 '+reset+' 恢复';
     }
   } catch {
@@ -46,7 +51,7 @@ function clearAdmin(){
   void mailStatus();
 }
 void mailStatus();setInterval(()=>{void mailStatus();},60000);
-const errors={admin_required:'此邮箱没有管理员权限',session_expired:'登录已过期，请重新登录',revision_changed:'方案已被修改，请刷新后重新确认',not_found:'方案已被删除，请刷新',invalid_or_expired_code:'验证码错误或已过期',invalid_email:'请输入有效邮箱',rate_limited:'操作较频繁，请稍后重试',wait_before_resending:'请稍后再获取验证码',mail_unavailable:'邮件暂时无法发送，请稍后重试',cannot_block_self:'不能限制当前管理员'};
+const errors={admin_required:'此邮箱没有管理员权限',session_expired:'登录已过期，请重新登录',revision_changed:'方案已被修改，请刷新后重新确认',not_found:'方案已被删除，请刷新',invalid_or_expired_code:'验证码错误或已过期',invalid_email:'请输入有效邮箱',rate_limited:'操作较频繁，请稍后重试',wait_before_resending:'请稍后再获取验证码',mail_busy:'验证码正在排队，请几秒后再试',service_busy:'服务繁忙，请稍后重试',mail_unavailable:'邮件暂时无法发送，请稍后重试',cannot_block_self:'不能限制当前管理员'};
 Object.assign(errors,{mapping_changed:'游戏归类已变化，请重新搜索并预览',games_already_linked:'这两个条目已经属于同一游戏',game_not_found:'游戏条目不存在，请重新搜索',mapping_not_reversible:'只能撤销最近一次且未发生其他归类变动的关联'});
 function address(){const value=$('email').value.trim();return value && !value.includes('@') && $('domain').value?value+'@'+$('domain').value:value;}
 function previewEmail(){$('email-preview').textContent=address();}

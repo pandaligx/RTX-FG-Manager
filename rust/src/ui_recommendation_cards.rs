@@ -1,6 +1,69 @@
 //! The editor and the feed render the same card. Never run actions on a draft.
 use super::*;
 use gpui::IntoElement;
+use gpui::assets::IconName as Glyph;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Placement {
+    Draft,
+    Personal,
+    Public(usize),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Achievement {
+    Recommended,
+    Featured,
+    Trending,
+    Hot,
+    TopHit,
+}
+
+fn achievements(likes: u64, downloads: Option<u64>) -> [Option<Achievement>; 2] {
+    use Achievement::{Featured, Hot, Recommended, TopHit, Trending};
+    [
+        match likes {
+            21.. => Some(Featured),
+            11.. => Some(Recommended),
+            _ => None,
+        },
+        match downloads {
+            Some(2000..) => Some(TopHit),
+            Some(1000..) => Some(Hot),
+            Some(50..) => Some(Trending),
+            _ => None,
+        },
+    ]
+}
+
+impl Achievement {
+    fn badge(self, id: &str, tr: &i18n::Translator, cx: &App) -> impl IntoElement {
+        let (glyph, label, tooltip, index) = match self {
+            Self::Recommended => (Glyph::BadgeCheck, "推荐", "获得超过 10 个赞", 0),
+            Self::Featured => (Glyph::Gem, "精品", "获得超过 20 个赞", 1),
+            Self::Trending => (Glyph::TrendingUp, "热门", "下载量达到 50 次", 2),
+            Self::Hot => (Glyph::Flame, "火爆", "下载量达到 1,000 次", 3),
+            Self::TopHit => (Glyph::Crown, "爆款", "下载量达到 2,000 次", 4),
+        };
+        let ink = crate::ui_themes::badge_ink(cx.theme())[index];
+        let hint = tr.t(tooltip);
+        div()
+            .id(SharedString::from(format!("badge-{id}-{index}")))
+            .h_flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .h(rems(1.32))
+            .rounded_md()
+            .bg(ink.opacity(0.10))
+            .text_color(ink)
+            .text_xs()
+            .child(Icon::new(glyph).size(rems(0.92)))
+            .child(tr.t(label))
+            .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
+    }
+}
 
 #[derive(IntoElement)]
 struct VideoPlay(f32);
@@ -78,10 +141,15 @@ impl Recommendations {
         } else {
             let rows = list(
                 self.list.clone(),
-                cx.processor(|this, i, _, cx| {
+                cx.processor(|this, i: usize, _, cx| {
                     let mut row = div().w_full().pb_2().pt_0p5().px_0p5();
                     if let Some(card) = this.cards.get(i) {
-                        row = row.child(this.render_card(card, false, cx));
+                        let placement = if this.mine || this.reported || card.status != "visible" {
+                            Placement::Personal
+                        } else {
+                            Placement::Public(i + 1)
+                        };
+                        row = row.child(this.render_card(card, placement, cx));
                     }
                     row.into_any_element()
                 }),
@@ -177,7 +245,25 @@ impl Recommendations {
             })
     }
 
-    pub(super) fn render_card(&self, card: &rec::Card, sample: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn render_card(
+        &self,
+        card: &rec::Card,
+        placement: Placement,
+        cx: &Context<Self>,
+    ) -> Div {
+        let sample = placement == Placement::Draft;
+        let medal = match placement {
+            Placement::Public(rank) => {
+                crate::ui_themes::podium(cx.theme(), rank).map(|(edge, ink)| (rank, edge, ink))
+            }
+            _ => None,
+        };
+        let badges = if sample || card.status != "visible" {
+            [None, None]
+        } else {
+            achievements(card.likes, card.downloads)
+        };
+        let decorated = badges.iter().any(Option::is_some);
         let (title, subtitle) = card.content.card_lines();
         let (avatar, name) = self.byline(card, sample, cx);
         let mut copy = div().v_flex().flex_1().min_w_0().gap_0p5();
@@ -216,7 +302,7 @@ impl Recommendations {
                         .child(self.card_date(card)),
                 ),
         );
-        if !subtitle.is_empty() || !name.is_empty() {
+        if !subtitle.is_empty() || !name.is_empty() || decorated {
             copy = copy.child(
                 div()
                     .h_flex()
@@ -225,24 +311,45 @@ impl Recommendations {
                     .min_w_0()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .when(!name.is_empty(), |d| {
-                        d.child(self.byline_label(card, &name, sample, cx))
-                    })
-                    .when(!subtitle.is_empty(), |d| {
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .flex_1()
+                            .when(!name.is_empty(), |d| {
+                                d.child(self.byline_label(card, &name, sample, cx))
+                            })
+                            .when(!subtitle.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .id(SharedString::from(format!(
+                                            "recipe-subtitle-{}",
+                                            card.id
+                                        )))
+                                        .min_w_0()
+                                        .flex_1()
+                                        .when(!name.is_empty(), |d| {
+                                            d.border_l_1().border_color(cx.theme().border).pl_2()
+                                        })
+                                        .whitespace_normal()
+                                        .line_clamp(2)
+                                        .child(subtitle.clone())
+                                        .tooltip(move |window, cx| {
+                                            Tooltip::new(subtitle.clone()).build(window, cx)
+                                        }),
+                                )
+                            }),
+                    )
+                    .when(decorated, |d| {
                         d.child(
-                            div()
-                                .id(SharedString::from(format!("recipe-subtitle-{}", card.id)))
-                                .min_w_0()
-                                .flex_1()
-                                .when(!name.is_empty(), |d| {
-                                    d.border_l_1().border_color(cx.theme().border).pl_2()
-                                })
-                                .whitespace_normal()
-                                .line_clamp(2)
-                                .child(subtitle.clone())
-                                .tooltip(move |window, cx| {
-                                    Tooltip::new(subtitle.clone()).build(window, cx)
-                                }),
+                            div().h_flex().gap_1().flex_shrink_0().children(
+                                badges
+                                    .into_iter()
+                                    .flatten()
+                                    .map(|b| b.badge(&card.id, &self.tr, cx)),
+                            ),
                         )
                     }),
             );
@@ -252,13 +359,38 @@ impl Recommendations {
             .items_start()
             .gap_2()
             .min_w_0()
-            .child(portrait(
-                avatar,
-                &card.author,
-                SharedString::from(format!("card-avatar-{}", card.id)),
-                2.32,
-                cx,
-            ))
+            .child(
+                div()
+                    .relative()
+                    .flex_shrink_0()
+                    .child(portrait(
+                        avatar,
+                        &card.author,
+                        SharedString::from(format!("card-avatar-{}", card.id)),
+                        2.32,
+                        cx,
+                    ))
+                    .when_some(medal, |d, (rank, edge, ink)| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .bottom(rems(-0.22))
+                                .right(rems(-0.22))
+                                .size(rems(1.14))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(edge)
+                                .bg(cx.theme().popover)
+                                .text_color(ink)
+                                .font_semibold()
+                                .text_xs()
+                                .h_flex()
+                                .items_center()
+                                .justify_center()
+                                .child(rank.to_string()),
+                        )
+                    }),
+            )
             .child(copy);
         let choose = card.id.clone();
         let action = |key: &str, label: &str, icon: &'static str, light: u32, dark: u32| {
@@ -348,7 +480,7 @@ impl Recommendations {
                     .p_0()
                     .w(rems(1.68))
                     .h(rems(1.84))
-                    .child(Icon::default().path(icon).size(rems(1.2)))
+                    .child(account_links::platform_icon(icon, 1.2, cx))
                     .accessibility_label(hint.clone())
                     .tooltip(hint)
                     .tab_stop(!sample);
@@ -474,7 +606,7 @@ impl Recommendations {
             .flex_shrink_0()
             .rounded_lg()
             .border_1()
-            .border_color(cx.theme().border)
+            .border_color(medal.map_or(cx.theme().border, |(_, edge, _)| edge))
             .bg(cx.theme().popover)
             .shadow_xs()
             .overflow_hidden()
@@ -501,5 +633,34 @@ impl Recommendations {
                         .child(self.t("此方案已隐藏，等待维护者审核")),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Achievement::*, achievements};
+
+    #[test]
+    fn vote_thresholds_are_exclusive_and_download_milestones_are_inclusive() {
+        for (n, badge) in [
+            (0, None),
+            (10, None),
+            (11, Some(Recommended)),
+            (20, Some(Recommended)),
+            (21, Some(Featured)),
+        ] {
+            assert_eq!(achievements(n, None), [badge, None]);
+        }
+        for (n, badge) in [
+            (49, None),
+            (50, Some(Trending)),
+            (999, Some(Trending)),
+            (1000, Some(Hot)),
+            (1999, Some(Hot)),
+            (2000, Some(TopHit)),
+            (u64::MAX, Some(TopHit)),
+        ] {
+            assert_eq!(achievements(21, Some(n)), [Some(Featured), badge]);
+        }
     }
 }

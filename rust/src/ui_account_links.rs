@@ -11,6 +11,15 @@ pub(super) fn platforms(links: &rec::CreatorLinks) -> [(&'static str, &'static s
     ]
 }
 
+pub(super) fn platform_icon(path: &'static str, size: f32, cx: &App) -> Icon {
+    let tone = match path {
+        "app/profile-bilibili.svg" => cx.theme().magenta,
+        "app/profile-heybox.svg" => cx.theme().blue,
+        _ => cx.theme().foreground,
+    };
+    Icon::default().path(path).size(rems(size)).text_color(tone)
+}
+
 pub(super) fn paste(
     field: &Entity<InputState>,
     text: Option<String>,
@@ -47,6 +56,13 @@ pub(super) fn open(
             "https://www.xiaoheihe.cn/bbs/user_profile_share?…",
         ]
         .map(|url| cx.new(|cx| InputState::new(window, cx).placeholder(url)));
+        // Keep the last confirmed values visible during refresh, but never make
+        // them writable before the editor has read the owner's current revision.
+        if let Some(links) = account.read(cx).linked().cloned() {
+            for (field, (_, _, url)) in fields.iter().zip(platforms(&links)) {
+                field.update(cx, |s, cx| s.set_value(url.clone(), window, cx));
+            }
+        }
         for field in &fields {
             cx.subscribe(field, |this, _, e: &InputEvent, cx| {
                 if matches!(e, InputEvent::Change) {
@@ -63,6 +79,7 @@ pub(super) fn open(
             fields,
             tr,
             initial: None,
+            suggestions: rec::CreatorLinks::default(),
             loading: false,
             saving: false,
             error: String::new(),
@@ -91,6 +108,7 @@ struct Profiles {
     fields: [Entity<InputState>; 3],
     tr: i18n::Translator,
     initial: Option<rec::LinkedProfiles>,
+    suggestions: rec::CreatorLinks,
     loading: bool,
     saving: bool,
     error: String,
@@ -114,7 +132,7 @@ impl Profiles {
         cx.notify();
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let result = smol::unblock(move || client.linked_profiles()).await;
+            let result = smol::unblock(move || client.profile_editor()).await;
             let _ = handle.update(cx, |_, w, cx| {
                 let _ = this.update(cx, |form, cx| {
                     form.loading = false;
@@ -124,7 +142,9 @@ impl Profiles {
                         return;
                     }
                     match result {
-                        Ok(value) if account.author().as_ref() == Some(&value.user) => {
+                        Ok((value, suggestions))
+                            if account.author().as_ref() == Some(&value.user) =>
+                        {
                             form.account
                                 .update(cx, |a, cx| a.accept_profiles(value, cx));
                             let Some(snapshot) = form.account.read(cx).profiles.clone() else {
@@ -134,6 +154,9 @@ impl Profiles {
                                 form.fields.iter().zip(platforms(&snapshot.links))
                             {
                                 field.update(cx, |s, cx| s.set_value(url.clone(), w, cx));
+                            }
+                            if snapshot.revision == 0 {
+                                form.suggestions = suggestions;
                             }
                             form.initial = Some(snapshot);
                             form.fields[0].read(cx).focus_handle(cx).focus(w, cx);
@@ -195,11 +218,15 @@ impl Profiles {
                     let _ = this.update(cx, |form, cx| {
                         form.saving = false;
                         match saved {
-                            Ok(_) => {
+                            Ok(value) => {
                                 w.close_dialog(cx);
                                 tasks::notify(
                                     tasks::FeedbackKind::Success,
-                                    form.tr.t("主页已更新"),
+                                    form.tr.t(if value.links.is_empty() {
+                                        "已取消主页关联"
+                                    } else {
+                                        "主页已保存到账号"
+                                    }),
                                     w,
                                     cx,
                                 );
@@ -256,10 +283,10 @@ impl Render for Profiles {
                             .h_flex()
                             .items_center()
                             .gap_2()
-                            .w(rems(6.8))
+                            .w(rems(7.0))
                             .flex_shrink_0()
-                            .child(Icon::default().path(icon).size(rems(1.42)))
-                            .child(self.tr.t(name)),
+                            .child(platform_icon(icon, 1.3, cx))
+                            .child(div().truncate().child(self.tr.t(name))),
                     )
                     .child(
                         div().flex_1().min_w_0().child(
@@ -272,7 +299,58 @@ impl Render for Profiles {
                     ),
             );
         }
+        if !disabled && !self.suggestions.is_empty() && input.is_empty() {
+            body = body.child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_xs()
+                            .whitespace_normal()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.tr.t("旧方案里有主页链接，导入后请核对并保存。")),
+                    )
+                    .child(
+                        Button::new("profile-links-import")
+                            .small()
+                            .tab_stop(true)
+                            .label(self.tr.t("从我的分享导入"))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                if this.client(cx).is_none()
+                                    || !this.input(cx).is_empty()
+                                    || this.initial.as_ref().is_none_or(|p| p.revision != 0)
+                                    || this.account.read(cx).profiles != this.initial
+                                {
+                                    return;
+                                }
+                                for (field, (_, _, url)) in
+                                    this.fields.iter().zip(platforms(&this.suggestions))
+                                {
+                                    field.update(cx, |state, cx| {
+                                        state.set_value(url.clone(), w, cx)
+                                    });
+                                }
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
         let retry = self.initial.is_none() && !self.loading && !switched;
+        let hint = if self.loading {
+            "正在读取账号主页…"
+        } else if disabled {
+            ""
+        } else if self.initial.as_ref().is_some_and(|v| v.links != input) {
+            "保存后同步到所有设备"
+        } else if input.is_empty() {
+            "当前账号尚未关联主页"
+        } else {
+            "已同步，清空链接并保存可取消关联"
+        };
         body.when(!message.is_empty(), |d| {
             d.child(
                 div()
@@ -294,7 +372,7 @@ impl Render for Profiles {
                         .min_w_0()
                         .whitespace_normal()
                         .text_color(cx.theme().muted_foreground)
-                        .child(self.tr.t("清空链接并保存即可取消关联。")),
+                        .child(self.tr.t(hint)),
                 )
                 .child(
                     Button::new("profile-links-save")

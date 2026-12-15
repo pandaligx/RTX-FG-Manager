@@ -51,9 +51,11 @@ export function openStore(path) {
   // the request path: DatabaseSync runs on the HTTP event loop.
   db.exec(`CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user,expires DESC);
     CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+    CREATE INDEX IF NOT EXISTS codes_expiry ON codes(expires);
     CREATE INDEX IF NOT EXISTS codes_email_expiry ON codes(email,expires DESC);
     CREATE INDEX IF NOT EXISTS limits_expiry ON limits(bucket);
     CREATE INDEX IF NOT EXISTS recipes_by_author_game ON recipes(author,game,status);
+    CREATE INDEX IF NOT EXISTS recipes_author_recent ON recipes(author,updated DESC,id) WHERE status='visible';
     CREATE TABLE IF NOT EXISTS recipe_icons(
       recipe TEXT PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
       hash TEXT NOT NULL CHECK(length(hash)=64),
@@ -75,10 +77,16 @@ export function limit(db, key, now, seconds, max) {
   need(result.changes===1,'rate_limited',429);
 }
 export function cleanExpired(db, now) {
-  transaction(db, () => {
-    db.prepare('DELETE FROM sessions WHERE expires<?').run(now);
-    db.prepare('DELETE FROM codes WHERE expires<?').run(now);
-    db.prepare('DELETE FROM limits WHERE bucket<?').run(now-2*86400);
+  // Expiry is enforced on every read. A large expired backlog must not
+  // turn the first request of the hour into an unbounded write transaction.
+  return transaction(db,()=>{
+    let more=false;
+    for (const [table,column,before] of [['sessions','expires',now],['codes','expires',now],['limits','bucket',now-2*86400]]) {
+      const {changes}=db.prepare('DELETE FROM '+table+' WHERE rowid IN (SELECT rowid FROM '+
+        table+' WHERE '+column+'<? ORDER BY '+column+' LIMIT 256)').run(before);
+      if(changes===256)more=true;
+    }
+    return more;
   });
 }
 export const ranking = {

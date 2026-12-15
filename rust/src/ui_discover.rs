@@ -4,19 +4,21 @@ use gpui::assets::IconName as Glyph;
 use gpui_component::chart::PieChart;
 use rtx_fg_manager::recommendations::{
     self as rec,
-    discover::{Board, GameSummary, PAGE_SIZE, Query},
+    discover::{Board, GameSummary, PAGE_SIZE, Query, TitleFilter},
 };
 use std::sync::Arc;
 
 struct Loaded {
     board: Board,
     offset: usize,
+    filter: String,
     at: Instant,
     time: String,
 }
 
 pub(super) struct Discovery {
     pub(super) search: Entity<InputState>,
+    local_filter: TitleFilter,
     _watch: Subscription,
     query: Query,
     overview: Option<Loaded>,
@@ -46,6 +48,7 @@ impl Discovery {
                     .chars()
                     .take(120)
                     .collect::<String>();
+                owner.discovery.local_filter = TitleFilter::new(&value);
                 if !owner.discovery.query.filter.is_empty()
                     || owner
                         .discovery
@@ -64,6 +67,7 @@ impl Discovery {
         });
         Self {
             search,
+            local_filter: TitleFilter::default(),
             _watch: watch,
             query: Query::default(),
             overview: None,
@@ -287,6 +291,7 @@ impl Manager {
                         let entry = Some(Loaded {
                             board,
                             offset: view.query.offset,
+                            filter: view.query.filter.clone(),
                             at: Instant::now(),
                             time: chrono::Local::now().format("%H:%M").to_string(),
                         });
@@ -482,96 +487,75 @@ impl Manager {
         tile(game, image, side, cx)
     }
 
-    fn stat(&self, icon: Glyph, label: &str, n: u64, tint: Hsla, cx: &App) -> Div {
+    fn stat(&self, icon: Glyph, label: &str, n: u64, cx: &App) -> Div {
         div()
-            .h_flex()
+            .v_flex()
             .flex_1()
             .min_w_0()
-            .gap_3()
-            .px_3()
+            .gap_1()
+            .px_4()
             .child(
                 div()
                     .h_flex()
-                    .justify_center()
-                    .rounded_lg()
-                    .size(rems(2.6))
-                    .flex_shrink_0()
-                    .bg(tint.opacity(0.12))
-                    .child(Icon::new(icon).size_5().text_color(tint)),
-            )
-            .child(
-                div()
-                    .v_flex()
+                    .gap_1p5()
                     .min_w_0()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
-                            .child(self.t(label)),
-                    )
-                    .child(div().text_xl().font_semibold().truncate().child(number(n))),
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(Icon::new(icon).size(rems(1.05)))
+                    .child(div().truncate().child(self.t(label))),
             )
+            .child(div().text_xl().font_semibold().truncate().child(number(n)))
     }
 
     fn metrics(&self, b: &Board, narrow: bool, cx: &App) -> Div {
         let t = &b.totals;
-        let palette = colors(cx);
-        let count = if b.game.is_some() {
+        let (icon, label, count) = if b.game.is_some() {
             (Glyph::ThumbsUp, "获得点赞", t.likes)
         } else {
-            (GAME_ICON, "收录游戏", t.games as u64)
+            (Glyph::Joystick, "收录游戏", t.games as u64)
         };
         let rule = || {
             div()
                 .w(px(1.))
-                .h(rems(2.))
+                .h(rems(2.25))
                 .flex_shrink_0()
                 .bg(cx.theme().border)
+        };
+        let pair = |left: Div, right: Div| {
+            div()
+                .h_flex()
+                .min_w_0()
+                .when(!narrow, |d| d.flex_1())
+                .child(left)
+                .child(rule())
+                .child(right)
         };
         panel(cx)
             .flex_shrink_0()
             .py_3()
             .gap_2()
             .when(!narrow, |d| d.h_flex())
-            .child(
-                div()
-                    .h_flex()
-                    .min_w_0()
-                    .when(!narrow, |d| d.flex_1())
-                    .child(self.stat(
-                        Glyph::CloudDownload,
-                        "累计安装",
-                        t.downloads,
-                        palette[0],
-                        cx,
-                    ))
-                    .child(rule())
-                    .child(self.stat(Glyph::Layers, "公开方案", t.recipes as u64, palette[1], cx)),
-            )
+            .child(pair(
+                self.stat(Glyph::HardDriveDownload, "累计安装", t.downloads, cx),
+                self.stat(Glyph::PackageOpen, "公开方案", t.recipes as u64, cx),
+            ))
             .when(!narrow, |d| d.child(rule()))
-            .child(
-                div()
-                    .h_flex()
-                    .min_w_0()
-                    .when(!narrow, |d| d.flex_1())
-                    .child(self.stat(count.0, count.1, count.2, palette[2], cx))
-                    .child(rule())
-                    .child(self.stat(
-                        Glyph::UsersRound,
-                        "分享玩家",
-                        t.players as u64,
-                        palette[3],
-                        cx,
-                    )),
-            )
+            .child(pair(
+                self.stat(icon, label, count, cx),
+                self.stat(Glyph::UserRoundGroup, "分享玩家", t.players as u64, cx),
+            ))
     }
 
     fn game_ranking(&self, b: &Board, stack: bool, cx: &Context<Self>) -> Div {
         let t = cx.theme();
         let state = &self.discovery;
-        let filter = state.search.read(cx).value().trim().to_lowercase();
+        // The server can match aliases that are not present in a paged row.
+        // Only filter locally for complete boards or while the next page loads.
+        let input = state.search.read(cx).value();
+        let server_filtered = state
+            .overview
+            .as_ref()
+            .is_some_and(|loaded| !loaded.filter.is_empty() && loaded.filter == input.trim());
         let first = b.items.first().map_or(0, |r| r.downloads).max(1);
         let mut rows = div()
             .id("discover-games")
@@ -588,7 +572,7 @@ impl Manager {
             .items
             .iter()
             .enumerate()
-            .filter(|(_, g)| g.matches(&filter))
+            .filter(|(_, g)| server_filtered || state.local_filter.matches(g))
         {
             let name = self.game_label(g).to_owned();
             let id = g.id.clone();
@@ -875,7 +859,7 @@ impl Manager {
             let tip = p.title.clone();
             plans = plans.child(
                 div()
-                    .id(("discover-plan", i))
+                    .id(SharedString::from(format!("discover-plan-{}", p.id)))
                     .h_flex()
                     .w_full()
                     .gap_3()
@@ -905,7 +889,7 @@ impl Manager {
                         let game = g.clone();
                         let id = p.id.clone();
                         d.child(
-                            Button::new(("discover-view", i))
+                            Button::new(SharedString::from(format!("discover-view-{}", p.id)))
                                 .small()
                                 .ghost()
                                 .icon(IconName::ChevronRight)
@@ -1172,9 +1156,12 @@ impl Manager {
             .id("discover-page")
             .v_flex()
             .gap_3()
-            .p_4()
+            .px_4()
+            .pt_3()
+            .pb_2()
             .min_h_0()
-            .size_full()
+            .flex_1()
+            .w_full()
             .when(stack, |d| d.overflow_y_scroll());
         let loaded = state.current();
         let status = if state.failed {
@@ -1190,14 +1177,14 @@ impl Manager {
         } else {
             SharedString::default()
         };
-        page = page.child(
-            div()
-                .h_flex()
-                .w_full()
-                .flex_shrink_0()
-                .gap_2()
-                .when(detail, |d| {
-                    d.child(
+        if detail {
+            page = page.child(
+                div()
+                    .h_flex()
+                    .w_full()
+                    .flex_shrink_0()
+                    .gap_2()
+                    .child(
                         Button::new("discover-return")
                             .small()
                             .ghost()
@@ -1215,58 +1202,18 @@ impl Manager {
                                 cx.notify();
                             })),
                     )
-                })
-                .child(
-                    div()
-                        .text_lg()
-                        .font_semibold()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(self.t(if detail {
-                            "游戏详情"
-                        } else {
-                            "云端方案"
-                        })),
-                )
-                .when(self.c.smoke.is_some(), |d| {
-                    d.child(
+                    .child(
                         div()
-                            .text_xs()
-                            .text_color(t.warning)
-                            .child(self.t("示例数据")),
-                    )
-                })
-                .when(!narrow, |d| {
-                    d.child(
-                        div()
-                            .text_xs()
-                            .text_color(if state.failed {
-                                t.warning
-                            } else {
-                                t.muted_foreground
-                            })
-                            .child(status.clone()),
-                    )
-                })
-                .child(
-                    Button::new("discover-refresh")
-                        .small()
-                        .ghost()
-                        .icon(IconName::RefreshCw)
-                        .disabled(state.loading)
-                        .tooltip(self.t("刷新"))
-                        .accessibility_label(self.t("刷新"))
-                        .on_click(cx.listener(|owner, _, _, cx| {
-                            owner.discovery.local = Discovery::index(&owner.c);
-                            owner.fetch_discovery(false, cx);
-                        })),
-                ),
-        );
-        if let Some(board) = loaded.map(|v| &v.board).filter(|b| b.totals.recipes > 0) {
-            if narrow && state.failed {
-                page = page.child(div().text_xs().text_color(t.warning).child(status));
-            }
+                            .text_base()
+                            .font_semibold()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.t("游戏详情")),
+                    ),
+            );
+        }
+        let has_board = loaded.is_some_and(|v| v.board.totals.recipes > 0);
+        if let Some(board) = loaded.map(|v| &v.board).filter(|_| has_board) {
             page = page.child(self.metrics(board, narrow, cx));
             let left = if detail {
                 self.plan_ranking(board, stack, cx)
@@ -1307,13 +1254,58 @@ impl Manager {
                             .text_color(t.muted_foreground),
                     )
                     .child(if state.failed || state.loading {
-                        status
+                        status.clone()
                     } else {
                         self.t("暂无公开方案")
                     }),
             );
         }
-        page.into_any_element()
+        // Keep retry reachable even when the narrow layout scrolls vertically.
+        let footer = div()
+            .h_flex()
+            .w_full()
+            .min_w_0()
+            .flex_shrink_0()
+            .px_4()
+            .gap_2()
+            .h(rems(2.25))
+            .border_t_1()
+            .border_color(t.border)
+            .text_xs()
+            .text_color(t.muted_foreground)
+            .when(self.c.smoke.is_some(), |d| {
+                d.child(div().text_color(t.warning).child(self.t("示例数据")))
+            })
+            .child(div().flex_1().min_w_0())
+            .when(has_board, |d| {
+                d.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .when(state.failed, |v| v.text_color(t.warning))
+                        .child(status),
+                )
+            })
+            .child(
+                Button::new("discover-refresh")
+                    .small()
+                    .ghost()
+                    .icon(IconName::RefreshCw)
+                    .disabled(state.loading)
+                    .tooltip(self.t("刷新"))
+                    .accessibility_label(self.t("刷新"))
+                    .on_click(cx.listener(|owner, _, _, cx| {
+                        owner.discovery.local = Discovery::index(&owner.c);
+                        owner.fetch_discovery(false, cx);
+                    })),
+            );
+        div()
+            .v_flex()
+            .min_h_0()
+            .size_full()
+            .child(page)
+            .child(footer)
+            .into_any_element()
     }
 }
 
@@ -1329,10 +1321,8 @@ fn rank_label(rank: usize, cx: &App) -> Div {
         .text_xs()
         .flex_shrink_0()
         .text_color(t.muted_foreground)
-        .when(rank <= 3, |d| {
-            d.bg(t.chart_1.opacity(0.12))
-                .text_color(t.foreground)
-                .font_semibold()
+        .when_some(crate::ui_themes::podium(t, rank), |d, (edge, ink)| {
+            d.bg(edge.opacity(0.15)).text_color(ink).font_semibold()
         })
         .child(format!("{rank:02}"))
 }

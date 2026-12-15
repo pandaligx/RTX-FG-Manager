@@ -1,6 +1,6 @@
 [package]
 name = "rtx-fg-manager"
-version = "4.3.56"
+version = "4.3.57"
 edition = "2024"
 publish = false
 build = "rust/build.rs"

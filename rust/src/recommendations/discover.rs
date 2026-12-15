@@ -78,16 +78,61 @@ impl GameSummary {
         let first = recognized.next()?;
         recognized.all(|id| id == first).then_some(first)
     }
-    pub fn matches(&self, filter: &str) -> bool {
-        filter.is_empty()
-            || self.name.to_lowercase().contains(filter)
-            || self.original.to_lowercase().contains(filter)
-            || self.id.contains(filter)
-    }
     pub fn covers(&self, key: &str) -> bool {
         self.id == key || self.keys.iter().any(|k| k == key)
     }
 }
+
+/// Prepare a local ranking search once per edit. Never use these matches to
+/// choose a game directory or link two identities.
+#[derive(Debug, Default)]
+pub struct TitleFilter {
+    text: String,
+    program: String,
+    historical: Option<String>,
+}
+
+impl TitleFilter {
+    pub fn new(query: &str) -> Self {
+        let text = query.trim().to_lowercase();
+        if text.is_empty() {
+            return Self::default();
+        }
+        let program = game_names::program_key(&text);
+        let historical = GameIdentity::custom(text.strip_suffix(".exe").unwrap_or(&text))
+            .ok()
+            .map(|game| game.id);
+        Self {
+            text,
+            program,
+            historical,
+        }
+    }
+
+    pub fn matches(&self, game: &GameSummary) -> bool {
+        if self.text.is_empty()
+            || game.id.contains(&self.text)
+            || self.historical.as_deref().is_some_and(|id| game.covers(id))
+        {
+            return true;
+        }
+        for title in [&game.name, &game.original] {
+            if title.to_lowercase().contains(&self.text) {
+                return true;
+            }
+            if self.program.is_empty() || game_names::generic_program(&self.program) {
+                continue;
+            }
+            let key = game_names::search_key(title);
+            let base = game_names::program_base(&self.program);
+            if key.contains(&self.program) || (base.chars().count() >= 10 && key == base) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Player {
     pub id: String,
@@ -292,6 +337,46 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_title_search_recognizes_old_programs_without_changing_identity() {
+        let mut game: GameSummary = serde_json::from_value(json!({
+            "id":"catalog:q134465660", "rank":3, "name":"白银之城", "original":"Silver Palace",
+            "keys":[], "players":5, "recipes":6, "downloads":2008, "likes":33, "updatedAt":1
+        }))
+        .unwrap();
+        for q in [
+            "",
+            "白银之城",
+            "Silver Palace",
+            "SilverPalace",
+            "silver-palace",
+            "SilverPalaceClient-Win64-Shipping",
+            "SilverPalaceClient-Win64-Shipping.exe",
+            "SilverPalaceClient64_WinGDK_Shipping.EXE",
+            "catalog:q134465660",
+        ] {
+            assert!(TitleFilter::new(q).matches(&game), "missing {q}");
+        }
+        for q in [
+            "SilverPalace2",
+            "SilverPalaceDemo.exe",
+            "Client-Win64-Shipping",
+            "...",
+            ".exe",
+        ] {
+            assert!(!TitleFilter::new(q).matches(&game), "unexpected {q}");
+        }
+        game.original = "Silver Palace 2".to_owned();
+        assert!(!TitleFilter::new("SilverPalaceClient-Win64-Shipping").matches(&game));
+        assert_eq!(game.id, "catalog:q134465660");
+        assert!(game.keys.is_empty());
+        game.keys
+            .push(GameIdentity::custom("NGR-Win64-Shipping").unwrap().id);
+        assert!(TitleFilter::new("NGR-Win64-Shipping.exe").matches(&game));
+        assert!(!TitleFilter::new("NGR2-Win64-Shipping.exe").matches(&game));
+    }
+
     #[test]
     fn directory_parameters_never_become_paths_or_headers() {
         assert_eq!(
@@ -330,7 +415,10 @@ mod tests {
         board.items[0].icon = Some("file:///bad".into());
         assert!(board.validate(&q).is_err());
         board.items[0].icon = None;
-        assert!(board.items[0].matches("game one") && board.items[0].covers("gog:11"));
+        assert!(
+            TitleFilter::new("game one").matches(&board.items[0])
+                && board.items[0].covers("gog:11")
+        );
         assert!(board.validate(&Query::detail("gog:11")).is_err());
         board.next_offset = Some(0);
         assert!(board.validate(&q).is_err());

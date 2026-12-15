@@ -14,7 +14,7 @@ pub(super) struct Account {
     pub(super) busy: bool,
     login: Option<(WeakEntity<Login>, AnyWindowHandle)>,
     challenge: Option<(rec::Challenge, String, Instant)>,
-    resend: Instant,
+    resend: Option<(String, Instant)>,
 }
 
 impl Account {
@@ -48,8 +48,15 @@ impl Account {
             busy: false,
             login: None,
             challenge: None,
-            resend: Instant::now(),
+            resend: None,
         }
+    }
+
+    fn resend_in(&self, email: &str) -> u64 {
+        self.resend
+            .as_ref()
+            .filter(|(sent, _)| sent.eq_ignore_ascii_case(email.trim()))
+            .map_or(0, |(_, until)| seconds_left(*until))
     }
 
     pub(super) fn author(&self) -> Option<String> {
@@ -117,7 +124,7 @@ impl Account {
     fn change(&mut self, client: rec::Client, cx: &mut Context<Self>) {
         self.generation += 1;
         self.challenge = None;
-        self.resend = Instant::now();
+        self.resend = None;
         self.adopt(client, cx);
     }
 
@@ -288,7 +295,7 @@ impl Manager {
                 this.account_menu = *open;
                 cx.notify();
             }))
-            .w(rems(14.4))
+            .w(rems(15.6))
             .p_1()
             .gap_0p5();
         if self.account_menu {
@@ -342,7 +349,26 @@ impl Manager {
                                 .items_center()
                                 .gap_2()
                                 .child(Icon::new(icon).size(rems(1.1)))
-                                .child(div().text_sm().child(self.t(label))),
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(self.t(label)),
+                                )
+                                .when(key == 4, |mut row| {
+                                    if let Some(links) = account.linked() {
+                                        for (_, path, url) in account_links::platforms(links) {
+                                            if !url.is_empty() {
+                                                row = row.child(account_links::platform_icon(
+                                                    path, 1.0, cx,
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    row
+                                }),
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.account_menu = false;
@@ -604,17 +630,20 @@ impl Login {
                 InputEvent::Change => {
                     this.show_suffixes = true;
                     this.suffix_index = 0;
-                    if this.challenge.as_ref().is_some_and(|(_, email)| {
-                        !this
-                            .email
-                            .read(cx)
-                            .value()
-                            .trim()
-                            .eq_ignore_ascii_case(email)
-                    }) {
-                        this.challenge = None;
+                    let address = this.email.read(cx).value().to_string();
+                    let account = this.account.read(cx);
+                    this.cooldown = account.resend_in(&address);
+                    let matching = account.challenge.as_ref().filter(|(_, email, expires)| {
+                        *expires > Instant::now() && email.eq_ignore_ascii_case(address.trim())
+                    });
+                    if this.challenge.as_ref().map(|(token, _)| &token.challenge)
+                        != matching.map(|(token, _, _)| &token.challenge)
+                    {
+                        this.challenge =
+                            matching.map(|(token, email, _)| (token.clone(), email.clone()));
                         this.code.update(cx, |s, cx| s.set_value("", window, cx));
                     }
+                    this.message.clear();
                 }
                 InputEvent::Focus => this.show_suffixes = true,
                 InputEvent::Blur => this.show_suffixes = false,
@@ -636,12 +665,15 @@ impl Login {
         if let Some((_, address)) = &challenge {
             email.update(cx, |input, cx| input.set_value(address.clone(), window, cx));
         }
-        let cooldown = seconds_left(account.read(cx).resend);
+        let cooldown = account.read(cx).resend_in(&email.read(cx).value());
         cx.spawn(async move |this, cx| {
             loop {
                 smol::Timer::after(Duration::from_millis(250)).await;
                 let Ok(()) = this.update(cx, |form, cx| {
-                    let remaining = seconds_left(form.account.read(cx).resend);
+                    let remaining = form
+                        .account
+                        .read(cx)
+                        .resend_in(&form.email.read(cx).value());
                     if form.cooldown != remaining {
                         form.cooldown = remaining;
                         cx.notify();
@@ -699,26 +731,38 @@ impl Login {
             })
             .await;
             let _ = cx.update(|window, cx| {
-                if let Ok(token) = &result {
-                    account.update(cx, |a, cx| {
-                        if a.login.as_ref().is_some_and(|(form, _)| form == &this) {
-                            a.resend = Instant::now()
-                                + Duration::from_secs(token.retry_after.min(3600).into());
+                account.update(cx, |a, cx| {
+                    if !a.login.as_ref().is_some_and(|(form, _)| form == &this) {
+                        return;
+                    }
+                    let delay = match &result {
+                        Ok(token) => {
                             a.challenge = Some((
                                 token.clone(),
                                 email.clone(),
                                 Instant::now()
                                     + Duration::from_secs(token.expires_in.min(3600).into()),
                             ));
-                            cx.notify();
+                            Duration::from_secs(token.retry_after.min(60).into())
                         }
-                    });
-                }
+                        Err(e) => {
+                            let Some(delay) = rec::code_retry_delay(e) else {
+                                return;
+                            };
+                            delay
+                        }
+                    };
+                    a.resend = Some((email.clone(), Instant::now() + delay));
+                    cx.notify();
+                });
                 let _ = this.update(cx, |form, cx| {
                     form.busy = false;
+                    form.cooldown = form
+                        .account
+                        .read(cx)
+                        .resend_in(&form.email.read(cx).value());
                     match result {
                         Ok(token) => {
-                            form.cooldown = seconds_left(form.account.read(cx).resend);
                             if form
                                 .email
                                 .read(cx)
@@ -737,7 +781,17 @@ impl Login {
                             }
                             cx.notify();
                         }
-                        Err(e) => form.show_error(e, cx),
+                        Err(e)
+                            if form
+                                .email
+                                .read(cx)
+                                .value()
+                                .trim()
+                                .eq_ignore_ascii_case(&email) =>
+                        {
+                            form.show_error(e, cx);
+                        }
+                        Err(_) => cx.notify(),
                     }
                 });
             });

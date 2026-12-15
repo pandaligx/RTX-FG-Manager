@@ -1102,6 +1102,7 @@ enum ServiceError {
     Connection,
     TimedOut,
     Gateway,
+    CodeWait(u64),
     Api(&'static str),
 }
 impl std::fmt::Display for ServiceError {
@@ -1112,11 +1113,20 @@ impl std::fmt::Display for ServiceError {
             Self::Connection => "连接推荐服务失败，请稍后刷新",
             Self::TimedOut => "连接推荐服务超时，请稍后刷新",
             Self::Gateway => "推荐服务返回非数据页面，请稍后刷新或联系维护者",
+            Self::CodeWait(_) => "验证码已请求，请稍后重发",
             Self::Api(message) => message,
         })
     }
 }
 impl std::error::Error for ServiceError {}
+
+/// Cooldown for this mailbox only. Never retry a code request automatically.
+pub fn code_retry_delay(error: &anyhow::Error) -> Option<Duration> {
+    match error.downcast_ref::<ServiceError>() {
+        Some(ServiceError::CodeWait(seconds)) => Some(Duration::from_secs(*seconds)),
+        _ => None,
+    }
+}
 
 /// Only connection/server outages may be presented as offline browsing.
 pub fn allows_offline_cache(error: &anyhow::Error) -> bool {
@@ -1147,7 +1157,7 @@ fn connection_attempt<T>(route: NetworkRoute, elapsed: Duration, result: &Result
             Some(ServiceError::Gateway) => "non_json_response",
             Some(ServiceError::Unavailable) => "server_unavailable",
             Some(ServiceError::LoginExpired) => "login_expired",
-            Some(ServiceError::Api(_)) => "api_rejected",
+            Some(ServiceError::Api(_) | ServiceError::CodeWait(_)) => "api_rejected",
             None => "invalid_response",
         },
     };
@@ -1463,6 +1473,12 @@ impl Client {
             self.clear_session(&s.token, true)?;
             return Err(ServiceError::LoginExpired.into());
         }
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|s| s.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok())
+            .map(|secs| secs.clamp(1, 60));
         let mut bytes = Vec::new();
         response
             .take(RESPONSE_LIMIT + 1)
@@ -1473,14 +1489,23 @@ impl Client {
             "推荐服务返回内容过大"
         );
         if !status.is_success() {
+            let value: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let error = value["error"].as_str().unwrap_or("unavailable");
+            if route == "/v1/auth/code" {
+                match (status.as_u16(), error) {
+                    (429, "wait_before_resending") => {
+                        return Err(ServiceError::CodeWait(retry_after.unwrap_or(60)).into());
+                    }
+                    (503, "mail_busy" | "mail_unavailable" | "service_busy") => {
+                        return Err(ServiceError::Api(error_message(error)).into());
+                    }
+                    _ => {}
+                }
+            }
             if status.is_server_error() {
                 return Err(ServiceError::Unavailable.into());
             }
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or_default();
-            return Err(ServiceError::Api(error_message(
-                value["error"].as_str().unwrap_or("unavailable"),
-            ))
-            .into());
+            return Err(ServiceError::Api(error_message(error)).into());
         }
         let value = serde_json::from_slice(&bytes).context("推荐服务返回格式无效")?;
         // Later requests start on the last route that returned valid service data.
@@ -1880,7 +1905,8 @@ fn error_message(code: &str) -> &'static str {
         "invalid_or_expired_code" | "invalid_code" => "验证码不正确或已过期，请重新获取",
         "invalid_email" => "请输入有效邮箱地址",
         "invalid_game_icon" => "游戏图标无效，请取消附带图标后重试",
-        "mail_unavailable" | "mail_busy" => "验证码暂时无法发送，请稍后再试",
+        "mail_unavailable" => "验证码暂时无法发送，请稍后再试",
+        "mail_busy" | "service_busy" => "发送验证码的人较多，请稍后再试",
         "links_changed" => "主页已在其他设备更新，请重新打开关联平台",
         "account_changed" => "登录账号已更换，请重新打开关联平台",
         "invalid_creator_link" => "请输入该平台的个人主页地址",
@@ -2705,6 +2731,66 @@ mod tests {
                 .to_ascii_lowercase()
                 .contains(&format!("authorization: bearer {}", "p".repeat(43)))
         );
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn profile_editor_never_mistakes_suggestions_for_saved_links() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"f".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let user = Client::new(data.path())?.author_id().unwrap();
+        let suggestions = json!({"bilibili":"https://space.bilibili.com/42"});
+        let (origin, server) = mock_service(vec![
+            (200, json!({"user":user,"revision":0,"links":{}})),
+            (
+                200,
+                json!({"user":user,"revision":0,"links":{},"suggestions":suggestions}),
+            ),
+            (
+                200,
+                json!({"user":user,"revision":2,"links":{},"suggestions":suggestions}),
+            ),
+            (
+                200,
+                json!({"user":uuid::Uuid::new_v4().to_string(),"revision":0,"links":{},"suggestions":suggestions}),
+            ),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        assert!(client.profile_editor()?.1.is_empty());
+        let (saved, offer) = client.profile_editor()?;
+        assert!(saved.links.is_empty());
+        assert_eq!(offer.bilibili, "https://space.bilibili.com/42");
+        assert!(client.profile_editor()?.1.is_empty());
+        assert!(client.profile_editor().is_err());
+        assert!(
+            server
+                .join()
+                .unwrap()
+                .iter()
+                .all(|line| line.starts_with("GET /v1/me/links?history=1 "))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn code_cooldown_and_queue_errors_are_not_retried_as_outages() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let (origin, server) = mock_service(vec![
+            (429, json!({"error":"wait_before_resending"})),
+            (503, json!({"error":"mail_busy"})),
+            (503, json!({"error":"mail_unavailable"})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let send = || client.send_code("test@example.com").err().unwrap();
+        assert_eq!(code_retry_delay(&send()), Some(Duration::from_secs(60)));
+        assert_eq!(send().to_string(), "发送验证码的人较多，请稍后再试");
+        assert_eq!(send().to_string(), "验证码暂时无法发送，请稍后再试");
+        assert_eq!(server.join().unwrap().len(), 3);
         Ok(())
     }
 

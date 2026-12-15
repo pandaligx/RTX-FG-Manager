@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {presetMetadata} from './presets.mjs';
 import { ApiError, exact, need, recipe, gameId, text, uuid, legacyNotes, NOTES_LIMIT, creatorLinks as validateLinks } from './contracts.mjs';
-import { hasYanyunKit, kitVisibilitySql } from './runtimes.mjs';
+import { hasYanyunKit } from './runtimes.mjs';
 import { authService } from './auth.mjs';
+import {reviewReader} from './review.mjs';
 import { gameDirectory } from './games.mjs';
 import { discoverReader } from './discover.mjs';
 import { gameIcons } from './game-icons.mjs';
@@ -16,13 +17,32 @@ export function createApi(db, options) {
   const now = options.now || (() => Math.floor(Date.now()/1000));
   const auth = authService(db, { ...options, now });
   const games=gameDirectory(db,options.games || []);
-  const index=publicIndex(db);
+  const refresh=games.refresh;
+  const publish=operation=>transaction(db,()=>{
+    const result=operation();
+    refresh();
+    return result;
+  });
+  const index=publicIndex(db,65536,refresh);
   const feed=feedReader(db,index);
-  const discover=discoverReader(db,games);
+  const discover=discoverReader(db,games,publicIndex(db,1024*1024,refresh));
   const icons=gameIcons(db);
-  const throttle=trafficLimit((id,t)=>limit(db,'read:'+id,t,60,180));
-  let lastCleanup = 0;
+  // Small, fixed upper bound even if there are more distinct networks than
+  // available slots. Avoid creating a new persistent row for every unknown IP.
+  const burst=(size,maximum)=>{
+    const spill=new Uint16Array(4096);
+    let minute=-1;
+    return trafficLimit((id,t)=>{
+      if(minute!==Math.floor(t/60)) {minute=Math.floor(t/60);spill.fill(0);}
+      const slot=parseInt(id.slice(0,3),16);
+      need(spill[slot]<maximum,'rate_limited',429);
+      spill[slot]++;
+    },size,maximum);
+  };
+  const browsing=burst(16384,360), signIn=burst(4096,240), writes=burst(8192,180);
+  let nextCleanup = 0;
   const lookup = id => db.prepare(selectRecipes + ' WHERE r.id=?').get(id);
+  const review=reviewReader(db,lookup);
   const avatarOf = db.prepare('SELECT avatar FROM user_avatars WHERE user=?');
   const nameOf = db.prepare('SELECT nickname FROM user_nicknames WHERE user=?');
   const linksOf = db.prepare('SELECT revision,links FROM user_links WHERE user=?');
@@ -30,21 +50,48 @@ export function createApi(db, options) {
     const row=linksOf.get(user);
     return {user,revision:row?.revision ?? 0,links:row ? JSON.parse(row.links) : {}};
   }
+  // Older clients stored homepages per post. Only the owner may preview these
+  // suggestions, never bind automatically or undo a deliberate unlink.
+  const recentLinks=db.prepare(`SELECT json_extract(content,'$.links') links FROM recipes
+    WHERE author=? AND status='visible' ORDER BY updated DESC,id LIMIT 128`);
+  function suggestedLinks(user) {
+    const choices={bilibili:new Set(),douyin:new Set(),heybox:new Set()};
+    for(const row of recentLinks.iterate(user)) {
+      if(!row.links) continue;
+      if(typeof row.links!=='string'|| !row.links.startsWith('{'))continue;
+      const links=JSON.parse(row.links);
+      for(const key of Object.keys(choices)) {
+        if(!links?.[key]) continue;
+        try {
+          const value=validateLinks({[key]:links[key]})[key];
+          if(value) choices[key].add(value);
+        } catch(error) {
+          if(!(error instanceof ApiError)) throw error;
+        }
+      }
+    }
+    return Object.fromEntries(Object.entries(choices)
+      .filter(([,urls])=>urls.size===1).map(([key,urls])=>[key,urls.values().next().value]));
+  }
   const saveProfiles=db.prepare(`INSERT INTO user_links(user,revision,links) VALUES(?,1,?)
     ON CONFLICT(user) DO UPDATE SET links=excluded.links,revision=revision+1`);
   return async ({ method, url, headers = {}, body = {}, ip = 'local' }) => {
     const t = now(), route = url.pathname;
-    if (t-lastCleanup>3600) { cleanExpired(db,t); lastCleanup=t; }
     if (method === 'GET' && route === '/v1/health') return { ok:true, protocol:1 };
-    throttle(auth.fingerprint(ip),t);
-    if (method==='GET' && route==='/v1/discover') return discover(url,t);
-    if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
-    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
-    if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'GET' && route === '/v1/health/mail') {
       need(options.mailHealth?.().ok,'mail_unavailable',503);
       return {ok:true};
     }
+    const throttle=method==='GET'?browsing:route.startsWith('/v1/auth/')?signIn:writes;
+    throttle(auth.fingerprint(ip),t);
+    if (t>=nextCleanup) {
+      nextCleanup=t+2;
+      if(!cleanExpired(db,t))nextCleanup=t+3600;
+    }
+    if (method==='GET' && route==='/v1/discover') return discover(url,t);
+    if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
+    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'POST' && route === '/v1/auth/code') return auth.request(body,ip);
     if (method === 'POST' && route === '/v1/auth/verify') return auth.verify(body,ip);
     const install = /^\/v1\/recipes\/([a-f0-9-]{36})\/installs$/.exec(route);
@@ -53,8 +100,12 @@ export function createApi(db, options) {
       need(uuid(body.operation),'invalid_operation');
       const id = install[1];
       need(db.prepare("SELECT 1 FROM recipes r JOIN users u ON r.author=u.id WHERE r.id=? AND r.status='visible' AND u.blocked=0").get(id),'install_target_gone',410);
-      limit(db,'install:'+auth.fingerprint(ip),t,60,30);
-      db.prepare('INSERT OR IGNORE INTO recipe_installs(recipe,operation) VALUES(?,?)').run(id,body.operation);
+      // An ACK may be lost. A retry for an existing receipt is already
+      // protected by the request budget and must not consume a second install.
+      publish(()=>{
+        const receipt=db.prepare('INSERT OR IGNORE INTO recipe_installs(recipe,operation) VALUES(?,?)').run(id,body.operation);
+        if(receipt.changes)limit(db,'install:'+auth.fingerprint(ip),t,60,30);
+      });
       return {ok:true};
     }
     const user = auth.user(headers.authorization, method!=='GET');
@@ -164,7 +215,10 @@ export function createApi(db, options) {
       if(crossStore && requested) {
         need(requested===row.game || games.resolve(requested)===games.resolve(row.game),'game_mismatch');
         // All cards on this page share one requested group. A custom ID is a hash of its exact name.
-        if (displayGame?.id !== requested) displayGame={id:requested,name:games.displayName(requested)};
+        if (displayGame?.id !== requested) {
+          const name=games.displayName(requested);
+          displayGame={id:requested,name:name===requested && row.game===requested?result.content.game.name:name};
+        }
         result.content.game={...displayGame};
       }
       if(!crossStore){delete result.content.platform;delete result.content.edition;}
@@ -178,7 +232,10 @@ export function createApi(db, options) {
     }
     if (method==='GET' && route==='/v1/me/links') {
       need(user,'login_required',401);
-      return profiles(user.id);
+      const current=profiles(user.id);
+      if(current.revision===0 && url.searchParams.get('history')==='1')
+        current.suggestions=suggestedLinks(user.id);
+      return current;
     }
     if (method === 'GET' && route === '/v1/me/avatar') {
       need(user,'login_required',401);
@@ -195,7 +252,7 @@ export function createApi(db, options) {
       need(!(mine || reported) || user,'login_required',401);
       const group=crossStore?games.ids(game):[game];
       const sort = url.searchParams.get('sort') || 'likes';
-      const {rows,total,nextOffset}=feed({game,group,sort,offset,mine,reported,user,supportsKit,crossStore,t});
+      const {rows,total,nextOffset}=feed({game,canonical:games.resolve(game),group,sort,offset,mine,reported,user,supportsKit,crossStore,t});
       return { items: rows.map(row=>card(row,game)), total,nextOffset,
         ...(cardsV2 && crossStore && offset===0 && group.length<=512 ? {groupKeys:group} : {}),
         ...(linksV1 && user && offset===0 ? {myProfiles:profiles(user.id)} : {}),
@@ -210,9 +267,9 @@ export function createApi(db, options) {
       const q = text(url.searchParams.get('q') || '',120);
       need(q.length>=2,'query_too_short');
       const escaped = q.replace(/[\\%_]/g, c=>'\\'+c);
-      const rows = db.prepare(`SELECT r.game id,json_extract(r.content,'$.game.name') name,COUNT(*) recipes
-        FROM recipes r JOIN users u ON u.id=r.author WHERE r.status='visible' AND u.blocked=0 ${kitVisibilitySql(supportsKit)}
-        AND json_extract(r.content,'$.game.name') LIKE ? ESCAPE '\\' GROUP BY r.game ORDER BY recipes DESC LIMIT 20`).all('%'+escaped+'%');
+      refresh();
+      const rows = db.prepare(`SELECT raw id,name,SUM(classic) recipes FROM rank_names
+        WHERE classic>0 AND name LIKE ? ESCAPE '\\' GROUP BY raw ORDER BY recipes DESC LIMIT 20`).all('%'+escaped+'%');
       return { items:rows };
     }
     const match = /^\/v1\/recipes\/([a-f0-9-]{36})(?:\/(like|vote|report))?$/.exec(route);
@@ -265,7 +322,7 @@ export function createApi(db, options) {
       exact(body,['submission','content','icon']); need(uuid(body.submission),'invalid_submission');
       const content = recipe(body.content), encoded=JSON.stringify(content);
       checkKit(content);
-      return transaction(db,()=>{
+      return publish(()=>{
         const old=db.prepare('SELECT id,content,status FROM recipes WHERE author=? AND submission=?').get(user.id,body.submission);
         if(old) { need(old.content===encoded && old.status!=='deleted','submission_conflict',409); return card(lookup(old.id)); }
         const group=games.ids(content.game.id);
@@ -277,7 +334,7 @@ export function createApi(db, options) {
         return card(lookup(id));
       });
     }
-    if (match && method!=='GET') return transaction(db,()=>{
+    if (match && method!=='GET') return publish(()=>{
       const row=lookup(match[1]); need(row && row.status!=='deleted','not_found',404);
       checkKit(JSON.parse(row.content));
       if (['like','vote'].includes(match[2]) && method==='PUT') {
@@ -395,31 +452,11 @@ export function createApi(db, options) {
       if(method==='POST' && route==='/v1/admin/game-associations/undo')return games.undo(body,user.id,t);
       if(method==='GET' && route==='/v1/admin/mail-health') {
         const health = options.mailHealth?.() ?? {ok:false,state:'not_configured'};
-        return {...health, quota:auth.mailUsage()};
+        return {...health, quota:auth.mailUsage(),...(options.delivery?{queue:options.delivery.stats()}:{})};
       }
       if(method==='GET' && route==='/v1/admin/recipes') {
-        const offset=Number(url.searchParams.get('offset')||0), filter=url.searchParams.get('filter')||'all';
-        const query=text(url.searchParams.get('q')||'',120,true);
-        need(Number.isSafeInteger(offset) && offset>=0 && offset<=10000,'invalid_page');
-        need(['all','visible','hidden','reported','duplicates'].includes(filter),'invalid_filter');
-        // Suspected duplicates share the game, patch, sorted loaders, API and GPU requirements.
-        // Notes may differ: show candidates for review, never delete them automatically.
-        const cte=`WITH candidates AS (${selectRecipes} WHERE r.status!='deleted'), keyed AS (
-          SELECT *,json_array(COALESCE((SELECT canonical FROM game_keys WHERE id=c.game),game),json_extract(content,'$.platform'),json_extract(content,'$.edition'),json_extract(content,'$.scheme'),json_extract(content,'$.patchVersion'),
-          (SELECT json_group_array(value) FROM (SELECT value FROM json_each(json_extract(c.content,'$.entries')) ORDER BY value)),
-          json_extract(content,'$.renderer'),json_extract(content,'$.gpuAlias'),json_extract(content,'$.neuralRuntime'),
-          lower(replace(json_extract(content,'$.gpuModel'),' ','')),json_extract(content,'$.driver'),json_extract(content,'$.presets.values'),json_extract(content,'$.runtimes')) duplicateKey
-          FROM candidates c), reviewed AS (SELECT *,COUNT(*) OVER(PARTITION BY duplicateKey) duplicateCount,
-          (SELECT COUNT(*) FROM reports p JOIN users u ON u.id=p.user WHERE p.recipe=k.id AND p.active=1 AND u.blocked=0) reports FROM keyed k)`;
-        const clauses=[],args=[];
-        if(['visible','hidden'].includes(filter)) {clauses.push('status=?');args.push(filter);}
-        if(filter==='reported')clauses.push('reports>0');
-        if(filter==='duplicates')clauses.push('duplicateCount>1');
-        if(query) {clauses.push("(json_extract(content,'$.game.name') LIKE ? ESCAPE '\\' OR json_extract(content,'$.title') LIKE ? ESCAPE '\\' OR game=?)");const pattern='%'+query.replace(/[\\%_]/g,c=>'\\'+c)+'%';args.push(pattern,pattern,query);}
-        const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
-        const rows=db.prepare(cte+' SELECT *,COUNT(*) OVER() total FROM reviewed'+where+' ORDER BY updated DESC,id LIMIT 25 OFFSET ?').all(...args,offset);
-        const total=rows[0]?.total ?? (offset ? Number(db.prepare(cte+' SELECT COUNT(*) n FROM reviewed'+where).get(...args).n) : 0);
-        return {items:rows.slice(0,24).map(r=>({...publicRecipe(db,r,user,true),reports:Number(r.reports),duplicateCount:Number(r.duplicateCount),authorBlocked:!!db.prepare('SELECT blocked FROM users WHERE id=?').get(r.author).blocked,reasons:db.prepare('SELECT reason FROM reports p JOIN users u ON u.id=p.user WHERE p.recipe=? AND p.active=1 AND u.blocked=0').all(r.id).map(v=>v.reason)})),total,nextOffset:rows.length>24?offset+24:null};
+        refresh();
+        return review(url,user);
       }
       if(method==='GET' && route==='/v1/admin/reports') {
         const rows=db.prepare(`SELECT r.*,h.links linkedProfiles,COUNT(p.user) reports FROM recipes r JOIN reports p ON p.recipe=r.id
@@ -430,7 +467,7 @@ export function createApi(db, options) {
       if(method==='POST' && route==='/v1/admin/moderate') {
         exact(body,['id','action','revision']); need(uuid(body.id),'invalid_id');
         need(['hide','restore','delete','block_author','unblock_author'].includes(body.action),'invalid_action');
-        return transaction(db,()=>{
+        return publish(()=>{
           const row=lookup(body.id); need(row && row.status!=='deleted','not_found',404);
           if(body.action==='delete' || body.revision!==undefined)need(body.revision===row.revision,'revision_changed',409);
           if(body.action==='delete') deleteRecipe(db,row.id,t);

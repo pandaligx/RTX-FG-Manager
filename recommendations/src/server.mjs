@@ -5,6 +5,7 @@ import { openStore } from './store.mjs';
 import { createApi } from './api.mjs';
 import { httpServer } from './http.mjs';
 import { smtpSender } from './mail.mjs';
+import { serviceMailPolicy } from './mail-queue.mjs';
 import { mailHealth } from './mail-health.mjs';
 import { configuredMailLimit, mailUsage } from './auth.mjs';
 
@@ -19,7 +20,7 @@ const mail=mailHealth({...smtp,
   quota:()=>dailyMailLimit===0 || mailUsage(db,dailyMailLimit,Math.floor(Date.now()/1000)).used<dailyMailLimit,
 });
 const api=createApi(db,{secret:env.AUTH_SECRET,adminEmail:env.ADMIN_EMAIL,
-  dailyMailLimit,sendCode:mail.sendCode,mailHealth:mail.status,
+  dailyMailLimit,...serviceMailPolicy(env),sendCode:mail.sendCode,mailHealth:mail.status,
   games:JSON.parse(readFileSync(resolve(root,'game-directory.json'),'utf8')).entries});
 // Browsing and existing sessions must not wait for a cold SMTP connection.
 void mail.check();

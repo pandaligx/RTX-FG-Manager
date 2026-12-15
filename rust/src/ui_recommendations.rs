@@ -2683,7 +2683,7 @@ impl Recommendations {
                 .or_else(|| self.editing.as_ref().map(|c| c.avatar))
                 .unwrap_or_default();
             let sample = rec::Card::draft(draft, author, avatar, self.editing.as_ref());
-            panel = panel.child(self.render_card(&sample, true, cx));
+            panel = panel.child(self.render_card(&sample, cards::Placement::Draft, cx));
             panel = panel.child(self.notes_panel(&sample.content.notes, cx));
             if let Some(name) = sample.content.required_gpu_name() {
                 panel = panel.child(
@@ -2885,7 +2885,7 @@ impl Recommendations {
                 let mut row = div().h_flex().gap_2().items_center().px_1();
                 for (_, icon, url) in account_links::platforms(links) {
                     if !url.is_empty() {
-                        row = row.child(Icon::default().path(icon).size(rems(1.22)));
+                        row = row.child(account_links::platform_icon(icon, 1.22, cx));
                     }
                 }
                 fields.push(field(

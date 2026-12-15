@@ -38,6 +38,18 @@ pub struct LinkedProfiles {
     pub links: CreatorLinks,
 }
 
+/// Private, opt-in response used only by the account editor. The regular
+/// profile and public cards never carry legacy suggestions.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditorProfiles {
+    user: String,
+    revision: u64,
+    links: CreatorLinks,
+    #[serde(default)]
+    suggestions: CreatorLinks,
+}
+
 impl LinkedProfiles {
     pub(super) fn validate(&self) -> Result<()> {
         ensure!(
@@ -91,6 +103,30 @@ impl Client {
         let value: LinkedProfiles = self.request(Method::GET, "/v1/me/links", None, true)?;
         self.check_account_links(&value)?;
         Ok(value)
+    }
+
+    /// Read saved links and separate, uncommitted suggestions for this owner.
+    ///
+    /// # Errors
+    /// Returns an error if authentication, transport or the saved profile is invalid.
+    pub fn profile_editor(&self) -> Result<(LinkedProfiles, CreatorLinks)> {
+        let EditorProfiles {
+            user,
+            revision,
+            links,
+            mut suggestions,
+        } = self.request(Method::GET, "/v1/me/links?history=1", None, true)?;
+        let saved = LinkedProfiles {
+            user,
+            revision,
+            links,
+        };
+        self.check_account_links(&saved)?;
+        if revision != 0 {
+            return Ok((saved, CreatorLinks::default()));
+        }
+        suggestions.tutorial.clear();
+        Ok((saved, suggestions.normalized().unwrap_or_default()))
     }
 
     pub fn set_linked_profiles(

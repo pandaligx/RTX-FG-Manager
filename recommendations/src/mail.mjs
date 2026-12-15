@@ -6,8 +6,8 @@ export function smtpSender(env) {
   need(host && [465,587].includes(port) && env.SMTP_USER && env.SMTP_PASSWORD,'smtp_not_configured',503);
   const from=email(env.SMTP_FROM || env.SMTP_USER);
   const transport=nodemailer.createTransport({ host,port,secure:port===465,requireTLS:true,
-    auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD},pool:true,maxConnections:2,
-    connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,
+    auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD},pool:true,maxConnections:2,maxRequeues:1,idleTimeout:60000,
+    connectionTimeout:5000,greetingTimeout:5000,socketTimeout:9000,
     disableFileAccess:true,disableUrlAccess:true });
   return {verify:()=>transport.verify(),close:()=>transport.close(),sendCode:async (to,code) => {
     const result=await transport.sendMail({from:{name:'RTX-FG-Manager',address:from},to,

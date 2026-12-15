@@ -1,113 +1,96 @@
-import {digest, gameId, need, text} from './contracts.mjs';
-import {publicIndex} from './feed.mjs';
-import {ranking} from './store.mjs';
-import {chooseIcon} from './game-icons.mjs';
+import {gameId, need, text} from './contracts.mjs';
+import {publicTitle,titleFilter} from './cloud-titles.mjs';
 
 const pageSize = 100;
-const counts = () => ({recipes:0, downloads:0, likes:0});
-const line = s=>s.replace(/[\s\p{Cc}]+/gu,' ').trim();
-// Group public hardware labels. Do not return a free-form GPU/driver string.
-function family(model) {
-  const name=String(model).toUpperCase();
-  const nvidia=/\bRTX\s*([2-5]0)\d{2}(?!\d)/.exec(name);
-  if (nvidia) return 'RTX '+nvidia[1];
-  if (/\bGTX\s*\d/.test(name)) return 'GTX';
-  if (/\bRADEON\b|\bRX\s*\d{3,4}/.test(name)) return 'Radeon';
-  if (/\bARC\b/.test(name)) return 'Intel Arc';
-  return 'other';
-}
-const add = (bucket, row) => {
-  bucket.recipes++;
-  bucket.downloads += row.downloads;
-  bucket.likes += row.likes;
-};
-const hot = (a, b) => b.downloads-a.downloads || b.likes-a.likes ||
-  b.recipes-a.recipes || a.id.localeCompare(b.id);
+const line = value=>value.replace(/[\s\p{Cc}]+/gu,' ').trim();
 
-// No viewer identity, profile links, comments, email addresses or machine data.
-// A fresh read and the public feed use the same visibility and revision rules.
-// Select directly from public rows: the admin directory can contain hidden names.
-export function discoverReader(db, directory) {
-  const index = publicIndex(db, 1024*1024);
-  const sql = `SELECT r.author, r.game, r.updated, r.id,
-    (SELECT i.hash FROM recipe_icons i WHERE i.recipe=r.id) AS icon, coalesce(r.created,r.updated) AS firstSeen,
-    coalesce(k.canonical,r.game) AS canonical,
-    coalesce(g.name,k.name,json_extract(r.content,'$.game.name')) AS name,
-    coalesce(g.original,k.original,'') AS original,
-    json_extract(r.content,'$.scheme') AS scheme,
-    json_extract(r.content,'$.gpuModel') AS model,
-    coalesce(n.nickname,json_extract(r.content,'$.authorName'),'') AS nickname,
-    coalesce(a.avatar,0) AS avatar,
-    ${ranking.downloads} AS downloads, ${ranking.likes} AS likes`;
-  const scope = ` FROM recipes r JOIN users author ON author.id=r.author
-    LEFT JOIN user_nicknames n ON n.user=r.author
-    LEFT JOIN user_avatars a ON a.user=r.author
-    LEFT JOIN game_keys k ON k.id=r.game LEFT JOIN game_keys g ON g.id=k.canonical
-    WHERE r.status='visible' AND author.blocked=0`;
-  const overview = db.prepare(sql + scope);
-  const details = db.prepare(sql + `,json_extract(r.content,'$.title') AS title` + scope +
-    ' AND r.game IN (SELECT value FROM json_each(?))');
+// Global and per-game rankings share the same rollups. Select only ten
+// contributors and ten picks. Neither user IDs, raw hardware strings nor
+// personal fields enter the cached public snapshot.
+export function discoverReader(db, directory, index) {
+  const totals=db.prepare('SELECT n recipes,downloads,likes,peers players FROM rank_counts WHERE scope=\'\' AND kind=? AND key=?');
+  const currentGames=`SELECT s.key id,s.n recipes,s.downloads,s.likes,s.peers players,
+    c.updated updatedAt,c.name,c.original,c.keys,c.icon
+    FROM rank_counts s CROSS JOIN rank_header c ON c.game=s.key
+    WHERE s.scope='' AND s.kind='game'`;
+  const order=' ORDER BY s.downloads DESC,s.likes DESC,s.n DESC,s.tag';
+  const gameCount=db.prepare('SELECT count(*) n FROM rank_header');
+  const page=db.prepare(currentGames+order+' LIMIT 100 OFFSET ?');
+  const one=db.prepare(currentGames+' AND s.key=?');
+  const search=db.prepare(`SELECT s.key id,c.name,c.original
+    FROM rank_counts s CROSS JOIN rank_header c ON c.game=s.key
+    WHERE s.scope='' AND s.kind='game'`+order);
+  function label({id,name,original}) {
+    name=line(name);
+    original=line(original);
+    return {id,name,original,...publicTitle(id,name,original)};
+  }
+  function item({keys,icon,...row},rank) {
+    return {...row,...label(row),rank,keys:JSON.parse(keys),icon:icon||undefined};
+  }
+  function games(query,offset,total) {
+    let matches=total;
+    let items=[];
+    if(query) {
+      // Preserve global ranks through filtering. Do not build or cache a
+      // response containing the complete directory for each search term.
+      const accept=titleFilter(query);
+      let rank=0;
+      matches=0;
+      for(const row of search.iterate()) {
+        rank++;
+        if(!accept(label(row)))continue;
+        if(matches++>=offset && items.length<pageSize)items.push(item(one.get(row.id),rank));
+      }
+    } else if(offset<total)items=page.all(offset).map((row,i)=>item(row,offset+i+1));
+    const end=offset+pageSize;
+    return {matches,items,nextOffset:end<matches?end:null};
+  }
+  const leaders=db.prepare(`SELECT tag id, n recipes,likes,downloads,peers games,key FROM rank_counts
+    WHERE scope=? AND kind='author' ORDER BY downloads DESC,likes DESC,n DESC,tag LIMIT 10`);
+  const byline=local=>db.prepare(`SELECT coalesce(n.nickname,c.signature) name,coalesce(a.avatar,0) avatar
+    FROM rank_cards c LEFT JOIN user_nicknames n ON c.author=n.user LEFT JOIN user_avatars a ON c.author=a.user
+    WHERE c.author=? ${local?'AND c.game=?':''} ORDER BY c.updated DESC,c.id LIMIT 1`);
+  const globalAuthor=byline(false),gameAuthor=byline(true);
+  const shares=db.prepare(`SELECT id,title,scheme,downloads,likes,updated updatedAt FROM rank_cards
+    WHERE game=? ORDER BY downloads DESC,updated DESC,id LIMIT 10`);
+  const segments=db.prepare(`SELECT key id,n recipes,likes,downloads FROM rank_counts
+    WHERE scope=? AND kind=? ORDER BY n DESC,downloads DESC,likes DESC,key`);
+  const categories=(scope,kind)=>segments.all(scope,kind).map(row=>({...row}));
   function read(game) {
-    const games=new Map(), authors=new Map(), schemes=new Map(), graphics=new Map(), picks=[];
-    const totals=counts();
-    const rows = game ? details.iterate(JSON.stringify(directory.ids(game))) : overview.iterate();
-    for (const row of rows) {
-      const id=row.canonical, gpu=family(row.model);
-      if (!games.has(id)) games.set(id, {id, name:line(row.name), original:line(row.original),
-        keys:new Set(), players:new Set(), icons:new Map(), ...counts(), updatedAt:0});
-      const entry=games.get(id);
-      if(row.icon) {
-        const candidate=entry.icons.get(row.icon) ?? {hash:row.icon,authors:new Set(),first:row.firstSeen};
-        candidate.authors.add(row.author);
-        candidate.first=Math.min(candidate.first,row.firstSeen);
-        entry.icons.set(row.icon,candidate);
-      }
-      entry.players.add(row.author);
-      if (entry.keys.size<24) entry.keys.add(row.game);
-      if (row.updated>entry.updatedAt) {
-        entry.updatedAt=row.updated;
-        entry.name=line(row.name);
-      }
-      if (!authors.has(row.author)) authors.set(row.author, {id:digest(row.author).slice(0,10),
-        name:'', avatar:row.avatar<=148?row.avatar:0, games:new Set(), ...counts(), updatedAt:0});
-      const author=authors.get(row.author);
-      author.games.add(id);
-      if (row.updated>author.updatedAt) {
-        author.updatedAt=row.updated;
-        author.name=line(row.nickname);
-      }
-      if (!schemes.has(row.scheme)) schemes.set(row.scheme, {id:row.scheme,...counts()});
-      if (!graphics.has(gpu)) graphics.set(gpu, {id:gpu,...counts()});
-      for (const bucket of [totals,entry,author,schemes.get(row.scheme),graphics.get(gpu)]) add(bucket,row);
-      if (game) {
-        picks.push({id:row.id,title:line(row.title),scheme:row.scheme,downloads:row.downloads,likes:row.likes,updatedAt:row.updated});
-        picks.sort((a,b)=>b.downloads-a.downloads || b.updatedAt-a.updatedAt || a.id.localeCompare(b.id));
-        if (picks.length>10) picks.pop();
-      }
-    }
+    const scope=game || '';
+    const data=game ? one.all(game) : [];
+    const sums=totals.get(game?'game':'total',game||'all') || {recipes:0,downloads:0,likes:0,players:0};
     return {
-      schema:1, game, totals:{...totals, games:games.size, players:authors.size},
-      items:[...games.values()].sort(hot).map(({keys,players,icons,...row},i)=>
-        ({...row,rank:i+1,keys:[...keys].sort(),players:players.size,icon:chooseIcon(icons)})),
-      players:[...authors.values()].sort(hot).slice(0,10).map(({games,updatedAt,...row})=>
-        ({...row,games:games.size,avatar:row.avatar || parseInt(row.id.slice(0,2),16)%48+1})),
-      schemes:[...schemes.values()].sort((a,b)=>b.recipes-a.recipes || hot(a,b)), picks,
-      graphics:[...graphics.values()].sort((a,b)=>b.recipes-a.recipes || hot(a,b)),
+      schema:1,game,totals:{...sums,games:game?data.length:gameCount.get().n},
+      items:data.map(row=>item(row,1)),
+      players:leaders.all(scope).map(({key,...row})=>{
+        const {name,avatar}=game ? gameAuthor.get(key,game) : globalAuthor.get(key);
+        return {...row,name:line(name),games:game?1:row.games,avatar:avatar>=1&&avatar<=148 ? avatar : parseInt(row.id.slice(0,2),16)%48+1};
+      }),
+      schemes:categories(scope,'scheme'),
+      graphics:categories(scope,'gpu'),
+      picks:game ? shares.all(game).map(row=>({...row,title:line(row.title)})) : [],
     };
   }
   return (url,t) => {
     const p=url.searchParams;
-    const game=p.has('game') ? directory.resolve(gameId(p.get('game'))) : null;
+    const requested=p.has('game') ? gameId(p.get('game')) : null;
+    const game=requested ? directory.resolve(requested) : null;
     const offset=p.get('offset') ?? '0';
     need(/^(0|[1-9]\d{0,6})$/.test(offset) && (!game || offset==='0'),'invalid_offset');
-    // Page slicing follows the aggregate, so an arbitrary offset cannot force
-    // repeated site-wide ranking queries or grow the cache.
+    // The summary stays shared across all pages and searches.
     const q=text(p.get('q') || '',120,true).toLowerCase();
     need(!q || !game,'invalid_query');
     const snapshot=index(game || 'all', t, ()=>read(game));
-    const items=q ? snapshot.items.filter(r=>[r.name,r.original,r.id].some(s=>s.toLowerCase().includes(q))) : snapshot.items;
-    const end=Number(offset)+pageSize;
-    return {...snapshot,items:items.slice(Number(offset),end),matches:items.length,
-      nextOffset:end<items.length ? end:null};
+    // A running 4.3.56 can still have the old ranking in memory for a minute.
+    // It checks both echoed IDs, so adapt this response without mutating cache.
+    if (requested && requested!==game && directory.route(requested)===game) {
+      return {...snapshot,game:requested,items:snapshot.items.map(row=>({...row,id:requested})),
+        matches:snapshot.items.length,nextOffset:null};
+    }
+    if(game)return {...snapshot,matches:snapshot.items.length,nextOffset:null};
+    const data=index(JSON.stringify(['page',q,offset]),t,()=>games(q,Number(offset),snapshot.totals.games));
+    return {...snapshot,...data};
   };
 }

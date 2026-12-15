@@ -13,6 +13,30 @@ pub(crate) fn nvidia_brand() -> gpui::Hsla {
     gpui::rgb(0x76b900).into()
 }
 
+/// Rank is also printed, so it can be read without distinguishing the metals.
+pub(crate) fn podium(theme: &Theme, rank: usize) -> Option<(gpui::Hsla, gpui::Hsla)> {
+    let (edge, ink) = match (rank, theme.mode.is_dark()) {
+        (1, false) => (0xd7a12c, 0x845200),
+        (2, false) => (0x99a9bd, 0x45586f),
+        (3, false) => (0xc7865e, 0x88441d),
+        (1, true) => (0xc99b42, 0xffd47b),
+        (2, true) => (0x899bb2, 0xd1deef),
+        (3, true) => (0xb97653, 0xffbd96),
+        _ => return None,
+    };
+    Some((gpui::rgb(edge).into(), gpui::rgb(ink).into()))
+}
+
+/// Accessible ink on the small tinted achievement labels in the player feed.
+pub(crate) fn badge_ink(theme: &Theme) -> [gpui::Hsla; 5] {
+    let colors = if theme.mode.is_dark() {
+        [0x77dabf, 0xd3a9ff, 0x88caff, 0xffad77, 0xff91a5]
+    } else {
+        [0x006b53, 0x7642a7, 0x165dac, 0x9f450c, 0xac284b]
+    };
+    colors.map(|color| gpui::rgb(color).into())
+}
+
 /// Product accent tokens for the optional community light border. Separate from
 /// status/chart colors: the stock chart palette is monochrome blue. Luminance
 /// follows the surface mode so the thin decorative edge works in both themes.

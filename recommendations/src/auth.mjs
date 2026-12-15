@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { ApiError, need, email, exact, digest, uuid } from './contracts.mjs';
 import { limit, transaction } from './store.mjs';
+import { mailQueue } from './mail-queue.mjs';
 
 const DAY = 86400;
 const mailBucket = t => Math.floor(t / DAY) * DAY;
@@ -20,7 +21,8 @@ export function mailUsage(db, limit, t) {
   return { used, limit, resetAt:bucket + DAY };
 }
 
-export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, adminEmail = '' }) {
+export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, adminEmail = '',
+  delivery=mailQueue({parallel:6,waiting:0}), mailIpLimit=10, verifyIpLimit=30 }) {
   need(typeof secret === 'string' && secret.length >= 32, 'server_secret_required', 503);
   need(validLimit(dailyMailLimit),'invalid_mail_limit',503);
   const hash = value => createHmac('sha256', secret).update(value).digest('hex');
@@ -28,7 +30,15 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
   const admin = adminEmail ? email(adminEmail) : '';
   const countMail = db.prepare(`INSERT INTO limits(key,bucket,count) VALUES('mail-total',?,1)
     ON CONFLICT(key,bucket) DO UPDATE SET count=count+1`);
-  let deliveries=0;
+  const recentCode=db.prepare('SELECT expires FROM codes WHERE email=? ORDER BY expires DESC LIMIT 1');
+  function checkCooldown(address,t) {
+    const recent=recentCode.get(address);
+    if(recent && recent.expires>t+540) {
+      const error=new ApiError('wait_before_resending',429);
+      error.retryAfter=Math.min(60,recent.expires-t-540);
+      throw error;
+    }
+  }
   return {
     fingerprint,
     mailUsage: () => mailUsage(db, dailyMailLimit, now()),
@@ -42,42 +52,46 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
     },
     async request(body, ip) {
       exact(body, ['email']);
-      const address = email(body.email), t = now();
-      // Reserve quotas before awaiting mail: concurrent requests cannot overrun them.
-      limit(db, 'mail-ip:' + fingerprint(ip), t, 3600, 10);
-      // At most two SMTP connections plus a small queue. A blocked SMTP
-      // server must neither starve other routes nor build an unbounded queue.
-      need(deliveries<6,'mail_busy',503);
-      const id = randomUUID(), code = String(randomInt(0, 1000000)).padStart(6, '0');
-      transaction(db, () => {
-        const recent = db.prepare('SELECT expires FROM codes WHERE email=? ORDER BY expires DESC LIMIT 1').get(address);
-        need(!recent || recent.expires <= t + 540, 'wait_before_resending', 429);
-        limit(db, 'mail-email:' + fingerprint(address), t, 3600, 5);
-        if (dailyMailLimit === 0) countMail.run(mailBucket(t));
-        else limit(db, 'mail-total', t, DAY, dailyMailLimit);
-        db.prepare('DELETE FROM codes WHERE email=?').run(address);
-        db.prepare('INSERT INTO codes(id,email,hash,expires) VALUES(?,?,?,?)').run(id,address,hash(id + ':' + code),t+600);
+      const address = email(body.email);
+      checkCooldown(address,now());
+      return delivery.run(address,async()=>{
+        const id=randomUUID(), code=String(randomInt(0,1000000)).padStart(6,'0'), t=now();
+        // Reserve atomically when a slot opens. A pending challenge has no
+        // attempts left and can never verify. Keep the last issued code usable.
+        transaction(db,()=>{
+          checkCooldown(address,t);
+          limit(db,'mail-email:'+fingerprint(address),t,3600,5);
+          limit(db,'mail-ip:'+fingerprint(ip),t,3600,mailIpLimit);
+          if(dailyMailLimit===0)countMail.run(mailBucket(t));
+          else limit(db,'mail-total',t,DAY,dailyMailLimit);
+          db.prepare('INSERT INTO codes(id,email,hash,expires,attempts) VALUES(?,?,?,?,5)')
+            .run(id,address,hash(id+':'+code),t+600);
+        });
+        try { await sendCode(address,code); }
+        catch {
+          db.prepare('DELETE FROM codes WHERE id=?').run(id);
+          throw new ApiError('mail_unavailable',503);
+        }
+        transaction(db,()=>{
+          const accepted=db.prepare('UPDATE codes SET attempts=0,expires=? WHERE id=?').run(now()+600,id);
+          need(accepted.changes===1,'mail_unavailable',503);
+          db.prepare('DELETE FROM codes WHERE email=? AND id<>?').run(address,id);
+        });
+        return {challenge:id,expiresIn:600,retryAfter:60};
       });
-      deliveries++;
-      try { await sendCode(address, code); }
-      catch {
-        db.prepare('DELETE FROM codes WHERE id=?').run(id);
-        throw new ApiError('mail_unavailable', 503);
-      } finally { deliveries--; }
-      return { challenge: id, expiresIn: 600, retryAfter: 60 };
     },
     verify(body, ip) {
       exact(body, ['challenge','code']);
       need(uuid(body.challenge) && typeof body.code === 'string' && /^\d{6}$/.test(body.code), 'invalid_code');
       const t = now();
-      limit(db, 'verify:' + fingerprint(ip), t, 600, 30);
+      limit(db, 'verify:' + fingerprint(ip), t, 600, verifyIpLimit);
       // Failed attempts must commit too; throwing inside this transaction would undo them.
       const result = transaction(db, () => {
         const row = db.prepare('SELECT * FROM codes WHERE id=?').get(body.challenge);
         if (!row || row.expires <= t || row.attempts >= 5) return null;
         db.prepare('UPDATE codes SET attempts=attempts+1 WHERE id=?').run(row.id);
         if (!timingSafeEqual(Buffer.from(row.hash,'hex'),Buffer.from(hash(row.id+':'+body.code),'hex'))) return null;
-        db.prepare('DELETE FROM codes WHERE email=?').run(row.email);
+        db.prepare('DELETE FROM codes WHERE id=?').run(row.id);
         let user = db.prepare('SELECT * FROM users WHERE email=?').get(row.email);
         if (user?.blocked) return null;
         if (!user) {
