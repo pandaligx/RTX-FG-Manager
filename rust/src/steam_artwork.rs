@@ -60,7 +60,7 @@ fn tile(path: &Path, require_square: bool) -> Option<RgbaImage> {
     icon.pixels().any(|p| p[3] > 0).then_some(icon)
 }
 
-fn launcher_logo(root: &Path, id: &str) -> Option<RgbaImage> {
+fn launcher_logo(root: &Path, id: &str, square_only: bool) -> Option<RgbaImage> {
     let cache = root.join("appcache/librarycache");
     let dir = cache.join(id);
     let mut files = vec![
@@ -99,7 +99,7 @@ fn launcher_logo(root: &Path, id: &str) -> Option<RgbaImage> {
             let named_logo = path
                 .file_name()
                 .is_some_and(|n| n.eq_ignore_ascii_case("logo.png"));
-            tile(path, !named_logo)
+            tile(path, square_only || !named_logo)
         })
         .max_by_key(|i| i.width().min(i.height()))
 }
@@ -115,6 +115,43 @@ fn cover_art(root: &Path, id: &str) -> Option<RgbaImage> {
     ]
     .iter()
     .find_map(|p| tile(p, false))
+}
+
+fn client_libraries() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    #[cfg(windows)]
+    {
+        use winreg::{RegKey, enums::*};
+        if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam")
+            && let Ok(root) = key.get_value::<String, _>("SteamPath")
+        {
+            roots.push(root.into());
+        }
+        if let Some(dir) = std::env::var_os("ProgramFiles(x86)") {
+            roots.push(PathBuf::from(dir).join("Steam"));
+        }
+    }
+    #[cfg(not(windows))]
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = Path::new(&home);
+        roots.extend([
+            home.join(".local/share/Steam"),
+            home.join(".steam/steam"),
+            home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
+        ]);
+    }
+    roots.dedup();
+    roots
+}
+
+/// Read artwork only, never an executable or its location. Accept a parsed
+/// numeric ID so catalog text can never become a path or a remote location.
+pub(crate) fn cached_app_icon(id: u32) -> Option<RgbaImage> {
+    let name = id.to_string();
+    client_libraries()
+        .into_iter()
+        .filter(|root| root.is_absolute())
+        .find_map(|root| launcher_logo(&root, &name, true))
 }
 
 pub(crate) fn resolve(
@@ -166,26 +203,13 @@ pub(crate) fn resolve(
                 }
             }
         }
-        if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam")
-            && let Ok(root) = key.get_value::<String, _>("SteamPath")
-        {
-            roots.push(root.into());
-        }
-        if let Some(dir) = std::env::var_os("ProgramFiles(x86)") {
-            roots.push(PathBuf::from(dir).join("Steam"));
-        }
     }
-    #[cfg(not(windows))]
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = Path::new(&home);
-        roots.extend([
-            home.join(".local/share/Steam"),
-            home.join(".steam/steam"),
-            home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-        ]);
-    }
+    roots.extend(client_libraries());
     roots.dedup();
-    for icon in roots.iter().filter_map(|root| launcher_logo(root, id)) {
+    for icon in roots
+        .iter()
+        .filter_map(|root| launcher_logo(root, id, false))
+    {
         logo = Some(best_logo(logo, icon));
     }
     // A verified launcher logo is preferable to a generic executable icon.
@@ -204,6 +228,30 @@ pub(crate) fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "Optional local preview fixture from Steam's official library thumbnails; no upload"]
+    fn cloud_artwork_preview_data() -> anyhow::Result<()> {
+        use rtx_fg_manager::recommendations::game_icons::{Change, Thumbnail};
+        let mut result = serde_json::json!({});
+        for id in [2358720, 2767030, 1551360, 1203220, 578080, 730, 550] {
+            let Some(mut icon) = cached_app_icon(id) else {
+                continue;
+            };
+            for p in icon.pixels_mut() {
+                p.0.swap(0, 2);
+            }
+            let thumb = Thumbnail::from_bgra(icon.width(), icon.height(), icon.as_raw()).unwrap();
+            result[format!("steam:{id}")] =
+                Change::Attach(thumb).apply(serde_json::json!({}))?["icon"].clone();
+            println!("Steam {id} {} x {}", icon.width(), icon.height());
+        }
+        let dir = std::env::var("RTXFG_TEST_ICON_DIR")?;
+        std::fs::write(
+            PathBuf::from(dir).join("steam-logotypes.json"),
+            serde_json::to_vec(&result)?,
+        )?;
+        Ok(())
+    }
     #[test]
     fn artwork_uses_the_verified_steam_install_dir() -> anyhow::Result<()> {
         let tmp = tempfile::tempdir()?;

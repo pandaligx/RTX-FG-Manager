@@ -39,10 +39,7 @@ impl Clip {
     }
 }
 
-#[cfg(all(
-    not(target_family = "wasm"),
-    any(test, feature = "bench-support", feature = "test-support")
-))]
+#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
 pub(crate) fn headless_instance() -> wgpu::Instance {
     if cfg!(target_os = "macos") {
         wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -194,6 +191,7 @@ pub(crate) fn texture(
     height: u32,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("rounded_clip_mask"),
         size: wgpu::Extent3d {
             width,

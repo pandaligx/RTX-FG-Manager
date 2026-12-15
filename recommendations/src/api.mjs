@@ -4,6 +4,8 @@ import { ApiError, exact, need, recipe, gameId, text, uuid, legacyNotes, NOTES_L
 import { hasYanyunKit, kitVisibilitySql } from './runtimes.mjs';
 import { authService } from './auth.mjs';
 import { gameDirectory } from './games.mjs';
+import { discoverReader } from './discover.mjs';
+import { gameIcons } from './game-icons.mjs';
 import { feedReader, publicIndex, trafficLimit } from './feed.mjs';
 import { cleanExpired, limit, transaction, selectRecipes, publicRecipe, deleteRecipe } from './store.mjs';
 
@@ -16,6 +18,8 @@ export function createApi(db, options) {
   const games=gameDirectory(db,options.games || []);
   const index=publicIndex(db);
   const feed=feedReader(db,index);
+  const discover=discoverReader(db,games);
+  const icons=gameIcons(db);
   const throttle=trafficLimit((id,t)=>limit(db,'read:'+id,t,60,180));
   let lastCleanup = 0;
   const lookup = id => db.prepare(selectRecipes + ' WHERE r.id=?').get(id);
@@ -33,7 +37,9 @@ export function createApi(db, options) {
     if (t-lastCleanup>3600) { cleanExpired(db,t); lastCleanup=t; }
     if (method === 'GET' && route === '/v1/health') return { ok:true, protocol:1 };
     throttle(auth.fingerprint(ip),t);
-    if (method === 'GET' && route === '/v1/capabilities') return { playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method==='GET' && route==='/v1/discover') return discover(url,t);
+    if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
+    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'GET' && route === '/v1/health/mail') {
       need(options.mailHealth?.().ok,'mail_unavailable',503);
@@ -97,7 +103,10 @@ export function createApi(db, options) {
     const encore230=p=>p?.profile==='rtx_encore_json_v4' && ['values','defaults'].some(part=>['xefgSourcePacingMode','xefgSourcePacingLossPercent','xefgSourcePacingManualDetection','xefgSourcePacingManualAdjustments','nrExposureMode'].some(k=>Object.hasOwn(p[part],k)) || p[part].nrPlacement==='present' || p[part].presentOpticalFlow==='game' || p[part].dlssWithoutGameDlssEngine==='fsr1');
     const nativeSL = headers['x-rtxfg-native-streamline'] === '1';
     const privateSL = headers['x-rtxfg-optiscaler-sl'] === '1';
-    const visibleSL = c => (c.kind!=='streamline' || nativeSL) && (c.kind!=='optiscaler-sl' || privateSL);
+    const optiAccel = accepted.includes('application/vnd.rtxfg.opti-accel-v1+json');
+    const gameIconsV1 = accepted.includes('application/vnd.rtxfg.game-icons-v1+json');
+    const visibleSL = c => (c.kind!=='streamline' || nativeSL) && (c.kind!=='optiscaler-sl' || privateSL)
+      && (c.kind!=='optiscaler-srrr' || optiAccel);
     const addedFg=r=>r?.components.some(c=>c.kind==='encorefg');
     const crossStore=['4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback);
     const context=url.searchParams.get('game');
@@ -105,6 +114,7 @@ export function createApi(db, options) {
     const card = (row,requested=context) => {
       const result=publicRecipe(db,row,user,['2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback),['3','4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback),['5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback));
       if (supportsInstalls) result.downloads = Number(row.downloads);
+      if (result.mine && gameIconsV1 && icons.has(row.id)) result.ownGameIcon=true;
       if (cardsV2) result.avatar = row.avatar;
       else {
         delete result.content.cpuModel;
@@ -114,7 +124,7 @@ export function createApi(db, options) {
       if (hideAlias(result.content.gpuAlias)) result.content.gpuAlias = 'unknown';
       if(!['6','7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.presets;
       if(!['7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.runtimes;
-      if((!nativeSL || !privateSL) && result.content.runtimes){
+      if((!nativeSL || !privateSL || !optiAccel) && result.content.runtimes){
         result.content.runtimes.components=result.content.runtimes.components.filter(visibleSL);
         if(!result.content.runtimes.components.length)delete result.content.runtimes;
       }
@@ -252,7 +262,7 @@ export function createApi(db, options) {
       return {avatar:body.avatar};
     }
     if (method === 'POST' && route === '/v1/recipes') {
-      exact(body,['submission','content']); need(uuid(body.submission),'invalid_submission');
+      exact(body,['submission','content','icon']); need(uuid(body.submission),'invalid_submission');
       const content = recipe(body.content), encoded=JSON.stringify(content);
       checkKit(content);
       return transaction(db,()=>{
@@ -263,6 +273,7 @@ export function createApi(db, options) {
         need(count<5,'five_recipes_per_game',409);
         const id=randomUUID();
         db.prepare('INSERT INTO recipes(id,author,game,content,updated,submission,created) VALUES(?,?,?,?,?,?,?)').run(id,user.id,content.game.id,encoded,t,body.submission,t);
+        icons.save(id,body.icon);
         return card(lookup(id));
       });
     }
@@ -306,7 +317,7 @@ export function createApi(db, options) {
         deleteRecipe(db,row.id,t);
         return { ok:true };
       }
-      need(method==='PUT','not_found',404); exact(body,['revision','content']);
+      need(method==='PUT','not_found',404); exact(body,['revision','content','icon']);
       need(row.revision===body.revision,'revision_changed',409);
       const content=recipe(body.content); need(games.resolve(content.game.id)===games.resolve(row.game),'game_cannot_change');
       checkKit(content);
@@ -361,7 +372,7 @@ export function createApi(db, options) {
         if(encore200(original.presets)) content.presets=original.presets;
         if(addedFg(original.runtimes)) content.runtimes=original.runtimes;
       }
-      if((!nativeSL || !privateSL) && original.scheme===content.scheme && original.patchVersion===content.patchVersion){
+      if((!nativeSL || !privateSL || !optiAccel) && original.scheme===content.scheme && original.patchVersion===content.patchVersion){
         const hidden=original.runtimes?.components.filter(c=>!visibleSL(c));
         if(hidden?.length){
           const components=(content.runtimes?.components || []).filter(visibleSL);
@@ -370,6 +381,7 @@ export function createApi(db, options) {
       }
       if(!crossStore)for(const field of ['platform','edition'])if(original[field])content[field]=original[field];
       db.prepare('UPDATE recipes SET content=?,revision=revision+1,updated=? WHERE id=?').run(JSON.stringify(content),t,row.id);
+      icons.save(row.id,body.icon);
       // Feedback belongs to the shared setup across edits. Keep the revision guard
       // for stale writes, while moving the current votes atomically with the edit.
       for (const table of ['likes','dislikes']) db.prepare(`UPDATE ${table} SET revision=? WHERE recipe=? AND revision=?`).run(row.revision+1,row.id,row.revision);
@@ -381,7 +393,10 @@ export function createApi(db, options) {
       if(method==='GET' && route==='/v1/admin/game-associations/preview')return games.preview(url.searchParams.get('source'),url.searchParams.get('target'));
       if(method==='POST' && route==='/v1/admin/game-associations')return games.merge(body,user.id,t);
       if(method==='POST' && route==='/v1/admin/game-associations/undo')return games.undo(body,user.id,t);
-      if(method==='GET' && route==='/v1/admin/mail-health') return options.mailHealth?.() || {ok:false,state:'not_configured'};
+      if(method==='GET' && route==='/v1/admin/mail-health') {
+        const health = options.mailHealth?.() ?? {ok:false,state:'not_configured'};
+        return {...health, quota:auth.mailUsage()};
+      }
       if(method==='GET' && route==='/v1/admin/recipes') {
         const offset=Number(url.searchParams.get('offset')||0), filter=url.searchParams.get('filter')||'all';
         const query=text(url.searchParams.get('q')||'',120,true);

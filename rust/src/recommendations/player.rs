@@ -263,6 +263,7 @@ impl Card {
             author,
             avatar,
             own_signature: None,
+            own_game_icon: false,
             revision: 0,
             updated_at: now,
             created_at: editing.map_or(Some(now), |c| c.created_at),

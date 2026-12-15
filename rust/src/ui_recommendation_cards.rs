@@ -107,7 +107,7 @@ impl Recommendations {
         body
     }
 
-    fn open_card(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(super) fn open_card(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.busy || self.mode != Mode::Browse {
             return;
         }

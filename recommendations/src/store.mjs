@@ -54,6 +54,11 @@ export function openStore(path) {
     CREATE INDEX IF NOT EXISTS codes_email_expiry ON codes(email,expires DESC);
     CREATE INDEX IF NOT EXISTS limits_expiry ON limits(bucket);
     CREATE INDEX IF NOT EXISTS recipes_by_author_game ON recipes(author,game,status);
+    CREATE TABLE IF NOT EXISTS recipe_icons(
+      recipe TEXT PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
+      hash TEXT NOT NULL CHECK(length(hash)=64),
+      pixels BLOB NOT NULL CHECK(length(pixels)=16384));
+    CREATE INDEX IF NOT EXISTS recipe_icons_public ON recipe_icons(hash,recipe);
     PRAGMA busy_timeout=75;`);
   return db;
 }
@@ -108,5 +113,5 @@ export function publicRecipe(db,row,user,feedback=false,reporting=false,dates=fa
 }
 export function deleteRecipe(db,id,now) {
   db.prepare("UPDATE recipes SET status='deleted',content='{}',revision=revision+1,updated=? WHERE id=?").run(now,id);
-  for(const table of ['likes','dislikes','reports','recipe_installs']) db.prepare(`DELETE FROM ${table} WHERE recipe=?`).run(id);
+  for(const table of ['likes','dislikes','reports','recipe_installs','recipe_icons']) db.prepare(`DELETE FROM ${table} WHERE recipe=?`).run(id);
 }

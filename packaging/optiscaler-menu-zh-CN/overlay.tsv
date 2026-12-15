@@ -278,3 +278,29 @@ The unlocker settings are hidden until it is on.	开启硬件加速 GPU 调度�
 Read from Windows at startup. The log line "HAGS (hardware-accelerated GPU scheduling):" shows the state found.	启动时读取 Windows 的设置。日志中的“HAGS (hardware-accelerated GPU scheduling):”一行会显示检测结果。
 Hardware-accelerated GPU scheduling is not available on this system. DLSS Frame Generation needs it: the game may hide DLSS FG or crash when it is turned on. It needs Windows 10 2004 or newer and a current NVIDIA driver.	当前系统无法使用硬件加速 GPU 调度。DLSS 帧生成需要这项功能，否则游戏可能隐藏帧生成选项或在开启时崩溃。请使用 Windows 10 2004 或更高版本，并更新 NVIDIA 驱动。
 Hardware-accelerated GPU scheduling is off. DLSS Frame Generation needs it: the game may hide DLSS FG or crash when it is turned on. Turn it on in Windows Settings > System > Display > Graphics, then restart Windows.	硬件加速 GPU 调度已关闭。游戏可能隐藏 DLSS 帧生成选项，或在开启时崩溃。请前往 Windows 设置 → 系统 → 显示 → 图形，开启硬件加速 GPU 调度，然后重启电脑。
+NR presets and calibration	神经渲染预设与校准
+(none saved)	尚无预设
+Presets	预设列表
+Preset	预设
+Load	加载
+Overwrite	覆盖
+Delete	删除
+Delete NR preset	删除神经渲染预设
+Delete the preset "%s"?	删除预设“%s”？
+Delete it	删除预设
+Keep it	取消
+Name	名称
+Save as new preset	另存为新预设
+Rename selected	重命名
+Calibrate the edit pass to a preset	按预设校准当前轮次
+Preset to match	目标预设
+Edit pass: pass %u	当前为第 %u 轮
+Enable skin settings optimisation	一起优化皮肤和环境
+Calibrate	开始校准
+NR must be running with Direct3D 12.	请在 DirectX 12 下启用 OptiScaler 神经渲染。
+Cancel calibration	取消并还原
+Stop and keep best	停止并保留最佳结果
+A preset is the NR settings saved under a name: where NR runs, the passes and their models, resolution, composition, halo suppression and white point. It leaves alone Enable, the toggle key, Apply model, Hold frame, Compare and the debug views. Files: the nr-presets folder beside OptiScaler.	预设保存在游戏目录的 nr-presets 文件夹中，包含各轮的模型、强度、合成、光晕抑制和白点等。加载时会保留当前开关、快捷键、定格与对比状态。
+Holds the current frame and renders the preset to match on it (all of its passes). Then it tries values of Intensity, Local structure and Local tone of the pass chosen under "Edit pass" (Model section), and of Detail strength and Colour strength, until NR's picture is as close to that preset's as it gets, and leaves the best values in the sliders. Other passes that are enabled keep running as they are set. Takes about a minute; the picture changes while it runs. Direct3D 12 only.	在同一帧中对比目标预设，自动调整当前轮次的强度、局部结构、局部色调以及细节与色彩强度。其他轮次保持原设置。仅支持 DirectX 12，校准可能持续几秒到几分钟，期间画面会变化。
+Also tries Skin detail, Skin colour, Environment detail and Environment colour (Composition; "Separate skin / environment controls" is switched on) and Highlight guard.	同时调整皮肤和环境的细节、色彩以及高光保护，并启用皮肤与环境分开设置。
+Ends the calibration now and keeps the best values found so far. Cancel puts the settings back as they were.	停止会保留当前最佳参数。取消则恢复校准前的设置。

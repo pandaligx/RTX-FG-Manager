@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../src/store.mjs';
 import { createApi } from '../src/api.mjs';
+import { configuredMailLimit, mailUsage } from '../src/auth.mjs';
 import { httpServer } from '../src/http.mjs';
 import { recipe, digest } from '../src/contracts.mjs';
 import { gpuModels } from '../src/gpu-models.mjs';
@@ -33,6 +34,150 @@ test('standalone OptiScaler presets survive an older client editing the notes', 
   assert.throws(()=>recipe({...content(),runtimes}));
   assert.deepEqual(fresh.content.entries,['OptiScaler.asi']);
   assert.throws(()=>recipe({...setup,entries:['dxgi.dll','version.dll']}));
+});
+
+test('private OptiScaler 0.10.11 extension is optional and old editors leave it intact',async t=>{
+  const f=fixture(t), user=await f.login();
+  const old={'x-rtxfg-optiscaler-sl':'1'};
+  const modern={...old,accept:'application/json, application/vnd.rtxfg.opti-accel-v1+json'};
+  const component=(kind,v)=>({kind,source:'managed',versions:[v],packageVersion:v});
+  const base=component('optiscaler-sl','2.14.16'), addon=component('optiscaler-srrr','0.10.11');
+  const setup={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.11',
+    runtimes:{schema:1,components:[base,addon]}};
+  const post=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:setup},user.token,'ip',16,modern);
+  const route='/v1/recipes/'+post.id;
+  const read=async h=>(await f.call('GET',route,null,user.token,'ip',16,h)).content;
+  const previous=await read(old);
+  assert.deepEqual(previous.runtimes.components,[base]);
+  await f.call('PUT',route,{revision:1,content:{...previous,title:'Updated'}},user.token,'ip',16,old);
+  assert.deepEqual((await read(modern)).runtimes,setup.runtimes);
+  await f.call('PUT',route,{revision:2,content:previous},user.token,'ip',16,modern);
+  assert.deepEqual((await read(modern)).runtimes.components,[base]);
+  assert.throws(()=>recipe({...setup,patchVersion:'0.10.10'}));
+  assert.throws(()=>recipe({...setup,scheme:content().scheme}));
+  assert.throws(()=>recipe({...setup,runtimes:{schema:1,components:[{...addon,source:'game'}]}}));
+});
+
+test('cloud icons round trip anonymously, stay out of feeds and respect author, status, revision and legacy edits',async t=>{
+  const f=fixture(t);
+  const user=await f.login(), other=await f.login('other@example.com');
+  const modern={accept:'application/vnd.rtxfg.game-icons-v1+json'};
+  const request=(method,path,body,token=user.token)=>f.call(method,path,body,token,'ip',false,modern);
+  const icon=Buffer.alloc(16384,225).toString('base64');
+  const b={content:content(),submission:randomUUID(),icon};
+  assert.equal((await f.call('GET','/v1/capabilities')).gameIcons,1);
+  const a=await request('POST','/v1/recipes',b);
+  assert.equal(a.ownGameIcon,true);
+  assert.ok(!JSON.stringify(a).includes(icon));
+  assert.equal((await request('POST','/v1/recipes',b)).id,a.id);
+  const route='/v1/recipes/'+a.id;
+  const list=()=>f.call('GET','/v1/discover');
+  const read=key=>f.call('GET','/v1/discover/icons?ids='+key).then(result=>result.icons);
+  const hash=(await list()).items[0].icon;
+  assert.match(hash,/^[a-f0-9]{64}$/);
+  assert.deepEqual(await read(hash),{[hash]:icon});
+  assert.equal((await request('GET',route,null,other.token)).ownGameIcon,undefined);
+  assert.equal((await f.call('GET',route,null,user.token)).ownGameIcon,undefined);
+  await reject(request('PUT',route,{content:content(),revision:1,icon:null},other.token),'not_owner');
+  await f.call('PUT',route,{content:content(),revision:1},user.token); // old client
+  assert.equal((await list()).items[0].icon,hash);
+  await reject(request('PUT',route,{content:content(),revision:1,icon:null}),'revision_changed');
+  assert.deepEqual(await read(hash),{[hash]:icon});
+  f.db.prepare("UPDATE recipes SET status='hidden' WHERE id=?").run(a.id);
+  assert.deepEqual(await read(hash),{});
+  f.db.prepare("UPDATE recipes SET status='visible' WHERE id=?").run(a.id);
+  f.db.prepare('UPDATE users SET blocked=1 WHERE id=?').run(a.author);
+  assert.deepEqual(await read(hash),{});
+  f.db.prepare('UPDATE users SET blocked=0 WHERE id=?').run(a.author);
+  assert.equal((await list()).items[0].icon,hash);
+  await request('PUT',route,{content:content(),revision:2,icon:null});
+  assert.deepEqual(await read(hash),{});
+  assert.equal((await list()).items[0].icon,undefined);
+  await request('PUT',route,{content:content(),revision:3,icon});
+  await request('DELETE',route,{revision:4});
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM recipe_icons').get().n,0);
+  assert.deepEqual(await read(hash),{});
+});
+test('cloud icons reject malformed input atomically, remove hidden RGB and never accept a URL',async t=>{
+  const f=fixture(t), user=await f.login();
+  const publish=icon=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:content(),icon},user.token);
+  const raw=Buffer.alloc(16384,180);
+  for(const bad of ['file:///C:/Users/any','https://invalid',{},0,'!',raw.subarray(1).toString('base64'),
+    Buffer.alloc(16384).toString('base64'),Buffer.alloc(16385).toString('base64'),'='.repeat(21848)]) {
+    await reject(publish(bad),'invalid_game_icon');
+  }
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM recipes').get().n,0);
+  raw[3]=0;
+  await publish(raw.toString('base64'));
+  const read=query=>f.call('GET','/v1/discover/icons?ids='+query);
+  const key=(await f.call('GET','/v1/discover')).items[0].icon;
+  raw.fill(0,0,3);
+  assert.equal((await read(key)).icons[key],raw.toString('base64'));
+  for (const bad of ['','..%2Fetc','https://invalid',key+','+key,Array(13).fill(key).join(',')]) {
+    await reject(read(bad),'invalid_game_icon');
+  }
+});
+test('the cloud icon follows a reviewed game group and counts unique authors, not repeated submissions',async t=>{
+  const f=fixture(t,{games:[{id:'Q123',keys:['steam:292030','gog:141'],zh:'巫师 3',en:'The Witcher 3'}]});
+  const a=await f.login(), b=await f.login('second@example.com'), c=await f.login('third@example.com');
+  const share=(u,id,value)=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:{...content(),game:{id,name:'Witcher'}},icon:Buffer.alloc(16384,value).toString('base64')},u.token);
+  const icon=async()=> (await f.call('GET','/v1/discover?game=gog:141')).items[0].icon;
+  await share(a,'steam:292030',191);
+  const first=await icon();
+  f.tick(1);
+  await share(b,'gog:141',178);
+  await share(b,'gog:141',178);
+  assert.equal(await icon(),first);
+  const latest=await share(c,'steam:292030',178);
+  assert.notEqual(await icon(),first);
+  await f.call('DELETE','/v1/recipes/'+latest.id,{revision:1},c.token);
+  assert.equal(await icon(),first);
+});
+test('discover aggregates only public activity, merges reviewed aliases and refreshes after edits',async t=>{
+  const f=fixture(t,{games:[{id:'Q123',keys:['steam:292030','gog:141'],zh:'巫师 3',en:'The Witcher 3'}]});
+  const alice=await f.login(),bob=await f.login('bob@example.com');
+  const publish=async (author,id,name)=>f.call('POST','/v1/recipes',{submission:randomUUID(),
+    content:{...content(),game:{id,name},title:name,notes:'PrivateNoteTest'}},author.token);
+  const a=await publish(alice,'steam:292030','Witcher');
+  const b=await publish(bob,'gog:141','Witcher GOG');
+  const c=await publish(alice,'steam:1234','Demo');
+  await f.call('PUT','/v1/me/profile',{nickname:'River'},alice.token);
+  await f.call('PUT','/v1/me/avatar',{avatar:99},alice.token);
+  const read=(parameters='')=>f.call('GET','/v1/discover'+parameters);
+  const install=async (id,operation=randomUUID())=>f.call('POST','/v1/recipes/'+id+'/installs',{operation});
+  const op=randomUUID();
+  assert.equal((await read()).totals.downloads,0);
+  await install(b.id,op); await install(b.id,op);
+  await install(c.id); await install(c.id);
+  f.db.prepare('INSERT INTO likes VALUES(?,1,?)').run(a.id,b.author);
+  const all=await read();
+  assert.deepEqual(all.totals,{games:2,players:2,recipes:3,likes:1,downloads:3});
+  assert.deepEqual(all.items.map(g=>g.name),['Demo','巫师 3']);
+  assert.equal((await read('?q=witcher')).items[0].rank,2);
+  assert.equal((await read('?q=巫师')).items[0].rank,2);
+  assert.equal(all.players[0].name,'River'); assert.equal(all.players[0].avatar,99);
+  assert.equal(all.players[0].games,2);
+  assert.equal(all.schemes[0].recipes,3);
+  assert.deepEqual(all.graphics,[{id:'RTX 30',recipes:3,downloads:3,likes:1}]);
+  const detail=await read('?game=gog:141');
+  assert.equal(detail.game,'steam:292030');
+  assert.deepEqual(detail.items[0].keys,['gog:141','steam:292030']);
+  assert.equal(detail.players[0].downloads,1);
+  assert.equal(detail.picks[0].title,'Witcher GOG');
+  assert.ok(!JSON.stringify(detail).includes('PrivateNoteTest'));
+  for(const secret of [alice.token,bob.token,a.author,b.author,'@example.com','email','links','cpuModel']){
+    assert.ok(!JSON.stringify(all).includes(secret));
+  }
+  f.db.prepare("UPDATE recipes SET status='hidden' WHERE id=?").run(c.id);
+  assert.equal((await read()).items.length,1);
+  f.db.prepare('UPDATE users SET blocked=1 WHERE id=?').run(b.author);
+  assert.deepEqual((await read()).totals,{games:1,players:1,recipes:1,likes:0,downloads:0});
+  await reject(read('?game=../fake'),'invalid_game');
+  await reject(read('?offset=-1'),'invalid_offset');
+  await reject(read('?game=gog:141&offset=1'),'invalid_offset');
+  await reject(read('?game=gog:141&q=witcher'),'invalid_query');
+  await f.call('DELETE','/v1/recipes/'+a.id,{revision:1},alice.token);
+  assert.deepEqual((await read()).items,[]);
 });
 
 test('OptiScaler 0.10.10 parameters survive an edit from an earlier OptiScaler client', async t => {
@@ -673,6 +818,36 @@ test('MFG 171 look parameters survive old-client metadata edits without breaking
   assert.deepEqual(current.content.presets,c.presets);
 });
 
+test('discovery keeps global ranks through pagination, scopes and public labels',async t=>{
+  const f=fixture(t);
+  const caps=await f.call('GET','/v1/capabilities');
+  assert.equal(caps.discover,1);
+  assert.equal(caps.optiAccel,1);
+  const read=(parameters='')=>f.call('GET','/v1/discover'+parameters);
+  assert.equal((await read()).totals.recipes,0);
+  f.db.prepare('INSERT INTO users VALUES(?,?,0,0)').run('owner','offline@example.invalid');
+  const add=f.db.prepare('INSERT INTO recipes(id,author,game,content,updated,submission) VALUES(?,?,?,?,?,?)');
+  for(let i=0;i<106;i++){
+    const id='steam:'+(1000+i);
+    const gpuModel=['RTX3070Ti','RTX 2060','NVIDIA GeForce GTX 1650','Intel Arc A750','Radeon RX 6800','generic device'][i%6];
+    add.run(randomUUID(),'owner',id,JSON.stringify({...content(),gpuModel,game:{id,name:'Title '+i}}),1800000000-i,randomUUID());
+  }
+  const list=await read();
+  assert.equal(list.nextOffset,100);
+  assert.equal(list.items.length,100);
+  assert.equal(list.matches,106);
+  assert.equal(list.players[0].games,106);
+  const second=await read('?offset=100');
+  assert.deepEqual(second.items.map(i=>i.rank),[101,102,103,104,105,106]);
+  assert.equal(second.nextOffset,null);
+  assert.equal((await read('?q=Title%20105')).items[0].rank,106);
+  assert.equal((await read('?q=missing')).items.length,0);
+  assert.equal((await read('?game=steam:55555')).items.length,0);
+  assert.deepEqual(list.graphics.map(g=>g.id).sort(),['GTX','Intel Arc','RTX 20','RTX 30','Radeon','other']);
+  assert.equal(list.graphics.reduce((n,g)=>n+g.recipes,0),106);
+  assert.ok(!JSON.stringify(list).includes('generic device'));
+});
+
 function fixture(t,extra={}) {
   const db=openStore(':memory:');t.after(()=>db.close());let clock=1800000000;const mail=[];
   const api=createApi(db,{secret:'unit-test-'.repeat(5),now:()=>clock,sendCode:async(email,code)=>mail.push({email,code}),adminEmail:'admin@example.com',...extra});
@@ -807,6 +982,36 @@ test('profile avatars, vote, report, visibility and account changes never leak a
   await reject(list(null,'&sort=constructor'),'invalid_sort');
   f.db.prepare("UPDATE users SET blocked=1 WHERE id=?").run(a.user.id);
   assert.equal((await list(b,'&reported=1')).items.length,0);
+});
+test('only explicit 0 disables the site-wide mail limit',()=>{
+  assert.equal(configuredMailLimit(),100);
+  assert.equal(configuredMailLimit(''),100);
+  assert.equal(configuredMailLimit('0'),0);
+  assert.equal(configuredMailLimit('150'),150);
+  for (const x of ['-1','00',' ','0.0','1.5','10001','invalid']) {
+    assert.throws(()=>configuredMailLimit(x),/invalid_mail_limit/);
+  }
+});
+test('a full day can continue without resetting counts or bypassing email, IP and resend limits',async t=>{
+  const f=fixture(t,{dailyMailLimit:0,mailHealth:()=>({ok:true,state:'ready'})});
+  const start=1800000000, day=Math.floor(start/86400)*86400;
+  f.db.prepare("INSERT INTO limits VALUES('mail-total',?,100)").run(day);
+  const admin=await f.login('admin@example.com');
+  const view=()=>f.call('GET','/v1/admin/mail-health',null,admin.token);
+  assert.deepEqual((await view()).quota,{used:101,limit:0,resetAt:day+86400});
+  assert.deepEqual(await f.call('GET','/v1/health/mail'),{ok:true});
+  const normal=await f.login();
+  await reject(f.call('GET','/v1/admin/mail-health',null,normal.token),'admin_required');
+  const send=(email,ip)=>f.call('POST','/v1/auth/code',{email},null,ip);
+  await send('repeat@example.com','first');
+  await reject(send('repeat@example.com','another'),'wait_before_resending');
+  for(let j=1;j<5;j++){f.tick(61);await send('repeat@example.com','ip'+j);}
+  f.tick(61);await reject(send('repeat@example.com','other'),'rate_limited');
+  for(let j=0;j<10;j++)await send('u'+j+'@example.com','same-ip');
+  await reject(send('next@example.com','same-ip'),'rate_limited');
+  assert.equal((await view()).quota.used,117);
+  assert.equal(f.mail.length,17);
+  assert.equal(mailUsage(f.db,0,day+86400).used,0);
 });
 test('an SMTP backlog is bounded and rejected requests do not consume delivery quota',async t=>{
   const {promise,resolve}=Promise.withResolvers();

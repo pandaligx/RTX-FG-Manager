@@ -6,16 +6,17 @@ import { createApi } from './api.mjs';
 import { httpServer } from './http.mjs';
 import { smtpSender } from './mail.mjs';
 import { mailHealth } from './mail-health.mjs';
+import { configuredMailLimit, mailUsage } from './auth.mjs';
 
 const env=process.env, root=dirname(fileURLToPath(import.meta.url));
 const path=resolve(env.DATA_FILE || './data/recommendations.sqlite');
 mkdirSync(dirname(path),{recursive:true,mode:0o700});
 const db=openStore(path);
-const dailyMailLimit=Number(env.DAILY_MAIL_LIMIT || 100),smtp=smtpSender(env);
+const dailyMailLimit=configuredMailLimit(env.DAILY_MAIL_LIMIT),smtp=smtpSender(env);
 const mail=mailHealth({...smtp,
   read:()=>JSON.parse(db.prepare("SELECT value FROM service_state WHERE key='mail'").get()?.value || 'null'),
   write:state=>db.prepare("INSERT INTO service_state VALUES('mail',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(state)),
-  quota:()=>Number(db.prepare("SELECT count FROM limits WHERE key='mail-total' AND bucket=?").get(Math.floor(Date.now()/86400000)*86400)?.count || 0)<dailyMailLimit,
+  quota:()=>dailyMailLimit===0 || mailUsage(db,dailyMailLimit,Math.floor(Date.now()/1000)).used<dailyMailLimit,
 });
 const api=createApi(db,{secret:env.AUTH_SECRET,adminEmail:env.ADMIN_EMAIL,
   dailyMailLimit,sendCode:mail.sendCode,mailHealth:mail.status,

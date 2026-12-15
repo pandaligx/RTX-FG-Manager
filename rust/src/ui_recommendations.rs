@@ -65,6 +65,9 @@ struct Recommendations {
     mode: Mode,
     cards: Vec<rec::Card>,
     sort: rec::CardSort,
+    // A dashboard link is only a locator. Resolve it against a fresh, validated
+    // game-scoped feed before letting the user inspect or install anything.
+    pending_pick: Option<String>,
     scroll_handles: HashMap<String, ScrollHandle>,
     candidates: Vec<rec::GameCandidate>,
     next: Option<rec::FeedCursor>,
@@ -94,6 +97,7 @@ struct Recommendations {
     hardware_gpu: String,
     driver: String,
     draft: Option<rec::Recipe>,
+    include_game_icon: bool,
     editing: Option<rec::Card>,
     preview: Option<rec::Card>,
     preview_generation: u64,
@@ -228,6 +232,7 @@ impl Recommendations {
             },
             cards: vec![],
             sort: rec::CardSort::Likes,
+            pending_pick: None,
             scroll_handles: HashMap::new(),
             candidates: vec![],
             next: None,
@@ -257,6 +262,7 @@ impl Recommendations {
             gpu,
             driver,
             draft: None,
+            include_game_icon: true,
             editing: None,
             preview: None,
             preview_generation: 0,
@@ -453,8 +459,12 @@ impl Recommendations {
                         }
                         self.show_page(page, append, cx);
                         self.cached |= warm;
+                        if !append && !warm {
+                            self.open_ranked_pick(cx);
+                        }
                     }
                     Err(error) => {
+                        self.pending_pick = None;
                         if !append {
                             // Retry the failed refresh, not a cursor from the old snapshot.
                             self.next = None;
@@ -492,6 +502,7 @@ impl Recommendations {
             }
             match *result {
                 Err(e) => {
+                    self.pending_pick = None;
                     if e == "登录已过期，请重新获取邮箱验证码" {
                         self.login(false, window, cx);
                     }
@@ -544,6 +555,7 @@ impl Recommendations {
                         return;
                     }
                     if page.items.is_empty() {
+                        self.pending_pick = None;
                         self.find_candidates(true, cx);
                         cx.notify();
                         return;
@@ -555,6 +567,8 @@ impl Recommendations {
                     if warm {
                         self.cached = true;
                         self.refresh(false);
+                    } else {
+                        self.open_ranked_pick(cx);
                     }
                 }
                 Ok(Update::Games(query, games)) => {
@@ -583,6 +597,7 @@ impl Recommendations {
                         });
                         self.fill_links(&draft.links, window, cx);
                         self.editing = None;
+                        self.include_game_icon = true;
                         self.subtitle
                             .update(cx, |s, cx| s.set_value(draft.subtitle.clone(), window, cx));
                         self.title
@@ -715,6 +730,19 @@ impl Recommendations {
         {
             self.refresh(true);
             cx.notify();
+        }
+    }
+
+    fn open_ranked_pick(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.pending_pick.take() else {
+            return;
+        };
+        if self.cached || self.busy || self.mode != Mode::Browse || self.mine || self.reported {
+            return;
+        }
+        self.open_card(&id, cx);
+        if self.mode == Mode::Browse {
+            self.message = self.t("列表已更新，请重新选择方案");
         }
     }
 
@@ -1101,6 +1129,7 @@ impl Recommendations {
             draft.cpu_model = rec::local_cpu_model();
         }
         self.draft = Some(draft);
+        self.include_game_icon = card.own_game_icon;
         self.editing = Some(card);
         self.preview_scroll = ScrollHandle::default();
         self.preview_expanded = true;
@@ -1148,6 +1177,7 @@ impl Recommendations {
         }
     }
     fn clear_page(&mut self) {
+        self.pending_pick = None;
         self.cards.clear();
         self.total = 0;
         self.loaded = false;
@@ -1897,7 +1927,7 @@ impl Render for Recommendations {
         let body = match self.mode {
             Mode::Browse | Mode::Login => self.browse(cx),
             Mode::Identity => self.identity_page(cx),
-            Mode::Share => self.share_page(window, &mut primary, cx),
+            Mode::Share => self.share_page(window, &mut primary, game_image.clone(), cx),
             Mode::Preview => self.preview_page(&mut install, cx),
             Mode::Selected => {
                 let name = self
@@ -2673,7 +2703,13 @@ impl Recommendations {
         }
         panel
     }
-    fn share_page(&self, window: &Window, primary: &mut Option<Button>, cx: &Context<Self>) -> Div {
+    fn share_page(
+        &self,
+        window: &Window,
+        primary: &mut Option<Button>,
+        game_image: Option<Arc<RenderImage>>,
+        cx: &Context<Self>,
+    ) -> Div {
         let ring = crate::ui_focus::visible(cx);
         let mut body = div().v_flex().gap_3().min_w_0();
         if self.editing.is_some() {
@@ -2709,7 +2745,34 @@ impl Recommendations {
                 ]
             };
             let notes = self.notes_editor(window, cx);
-            let mut fields = vec![
+            let had_icon = self.editing.as_ref().is_some_and(|card| card.own_game_icon);
+            let mut fields = Vec::new();
+            if game_image.is_some() || had_icon {
+                let line = div()
+                    .h_flex()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .when_some(game_image.clone(), |line, image| {
+                        line.child(img(image).size(rems(2.)).object_fit(ObjectFit::Contain))
+                    })
+                    .child(
+                        Checkbox::new("recipe-game-icon")
+                            .checked(self.include_game_icon)
+                            .disabled(self.busy)
+                            .label(self.t(if had_icon {
+                                "保留已分享的游戏图标"
+                            } else {
+                                "附带游戏图标，仅分享缩略图"
+                            }))
+                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                this.include_game_icon = *checked;
+                                cx.notify();
+                            })),
+                    );
+                fields.push(field("游戏图标", line.into_any_element()));
+            }
+            fields.extend([
                 field(
                     "方案名称",
                     Input::new(&self.title).focus_ring(ring).into_any_element(),
@@ -2816,7 +2879,7 @@ impl Recommendations {
                             .into_any_element()
                     },
                 ),
-            ];
+            ]);
             let linked = self.account.read(cx).linked();
             if let Some(links) = linked {
                 let mut row = div().h_flex().gap_2().items_center().px_1();
@@ -2879,19 +2942,41 @@ impl Recommendations {
                         || self.notes.read(cx).value().chars().count() > rec::NOTES_LIMIT
                         || self.subtitle.read(cx).value().trim().chars().count() > 80,
                 )
-                .on_click(cx.listener(|this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, _, cx| {
                     if let (Some(client), Some(mut recipe)) =
                         (this.client.clone(), this.draft_content(cx))
                     {
+                        let rendered = game_image.clone();
+                        let attach = this.include_game_icon;
                         let catalog = this.catalog.clone();
                         let submission = this.submission.clone();
                         let editing = this.editing.clone();
                         this.job(move || {
+                            use rec::game_icons::{Change, Thumbnail};
+                            let change = match (had_icon, attach, rendered) {
+                                (true, false, _) => Change::Clear,
+                                (false, true, Some(image)) => {
+                                    let size = image.size(0);
+                                    image
+                                        .as_bytes(0)
+                                        .and_then(|data| {
+                                            Thumbnail::from_bgra(
+                                                size.width.0 as u32,
+                                                size.height.0 as u32,
+                                                data,
+                                            )
+                                        })
+                                        .map(Change::Attach)
+                                        .unwrap_or_default()
+                                }
+                                _ => Change::Preserve,
+                            };
                             recipe.links = recipe.links.prepare_for_sharing()?;
                             let card = if let Some(original) = editing {
-                                client.update_share(&original, &recipe, &catalog)?
+                                client
+                                    .update_share_with_icon(&original, &recipe, &catalog, &change)?
                             } else {
-                                client.share(&submission, &recipe, &catalog)?
+                                client.share_with_icon(&submission, &recipe, &catalog, &change)?
                             };
                             Ok(Update::Card(card))
                         });
@@ -3157,6 +3242,17 @@ impl Manager {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.recommendations_at(exe, share, None, window, cx)
+    }
+
+    pub(super) fn recommendations_at(
+        &mut self,
+        exe: String,
+        share: bool,
+        requested: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.dialog_active || self.utility_opening {
             return;
         }
@@ -3164,12 +3260,28 @@ impl Manager {
             cx.defer(move |cx| {
                 let _ = handle.update(cx, |root, w, cx| {
                     w.activate_window();
-                    if share
+                    if (share || requested.is_some())
                         && let Ok(root) = root.downcast::<Root>()
                         && let Ok(view) = root.read(cx).view().clone().downcast::<Recommendations>()
                     {
                         view.update(cx, |this, cx| {
-                            if this.mode == Mode::Login {
+                            if let Some(id) = requested {
+                                // Never discard an editor, login, report, or a pending action.
+                                if !this.busy
+                                    && !this.pending_share
+                                    && this.mode == Mode::Browse
+                                    && this.client.is_some()
+                                    && this.identity.is_some()
+                                {
+                                    this.clear_page();
+                                    this.mine = false;
+                                    this.reported = false;
+                                    this.show_history = false;
+                                    this.sort = rec::CardSort::Downloads;
+                                    this.pending_pick = Some(id);
+                                    this.refresh(false);
+                                }
+                            } else if this.mode == Mode::Login {
                                 this.share_after_login = true;
                             } else if !matches!(
                                 this.mode,
@@ -3222,7 +3334,7 @@ impl Manager {
                 window.on_window_should_close(cx, |window, cx| !window.has_active_dialog(cx));
                 let view = owner.update(cx, |manager, cx| {
                     cx.new(|cx| {
-                        Recommendations::new(
+                        let mut view = Recommendations::new(
                             owner.downgrade(),
                             game,
                             &manager.c,
@@ -3230,7 +3342,12 @@ impl Manager {
                             share,
                             window,
                             cx,
-                        )
+                        );
+                        if requested.is_some() {
+                            view.sort = rec::CardSort::Downloads;
+                            view.pending_pick = requested;
+                        }
+                        view
                     })
                 });
                 cx.new(|cx| Root::new(view, window, cx))

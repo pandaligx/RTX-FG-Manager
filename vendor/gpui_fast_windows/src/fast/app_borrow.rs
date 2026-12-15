@@ -34,7 +34,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 use crate::{
-    WM_GPUI_DISPLAYS_CHANGED, WM_GPUI_DOCK_MENU_ACTION, WM_GPUI_KEYBOARD_LAYOUT_CHANGED,
+    WM_GPUI_DOCK_MENU_ACTION, WM_GPUI_KEYBOARD_LAYOUT_CHANGED,
     WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
 };
 
@@ -57,7 +57,6 @@ fn calls_into_app(message: u32) -> bool {
         WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
             | WM_GPUI_DOCK_MENU_ACTION
             | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
-            | WM_GPUI_DISPLAYS_CHANGED
     )
 }
 

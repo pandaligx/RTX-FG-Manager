@@ -18,12 +18,20 @@ def current_source_export_files():
     script = (ROOT / 'tools/export-source.ps1').read_text(encoding='utf-8-sig')
     files = set()
     lists = re.findall(
-        r'foreach \(\$name in @\((.*?)\)\) \{ Add-File \$name(?: \$false)? \}',
-        script, re.S)
+        r'foreach \(\$name in @\(([^)]*)\)\) \{ Add-File \$name(?: \$false)? \}', script)
     if len(lists) != 8:
         raise AssertionError('Review the source exporter Add-File list structure')
     for group in lists:
         files.update(re.findall(r"'([^']+)'", group))
+    # This list uses relative names. Do not silently absorb it into the
+    # following list of full paths and skip the translated patch sources.
+    menu = re.search(
+        r'foreach \(\$name in @\(([^)]*)\)\) \{\s+Add-File "packaging/optiscaler-menu-zh-CN/\$name"\s+\}',
+        script)
+    if not menu:
+        raise AssertionError('Review the OptiScaler menu export list')
+    files.update('packaging/optiscaler-menu-zh-CN/' + name
+                 for name in re.findall(r"'([^']+)'", menu.group(1)))
     files.update(re.findall(r"Add-File '([^']+)'", script))
     trees = re.findall(r"Add-Tree '([^']+)' @\(([^)]*)\)", script)
     if len(trees) != 19:
@@ -154,6 +162,9 @@ class SourceAllowlistTests(unittest.TestCase):
                          'vendor/gpui_fast_windows/Cargo.toml',
                          'vendor/gpui_fast_windows/Cargo.toml.orig',
                          'vendor/gpui_fast_windows/LICENSE',
+                         'vendor/gpui_fast_windows/build.rs',
+                         'vendor/gpui_fast_windows/resources/gpui.manifest.xml',
+                         'vendor/gpui_fast_windows/resources/gpui.rc',
                          'vendor/gpui_fast_windows/src/fast/composition.rs',
                          'vendor/gpui_fast_windows/src/color_text_raster.hlsl',
                          'vendor/gpui_fast_wgpu/Cargo.toml', 'vendor/gpui_fast_wgpu/LICENSE',
@@ -177,6 +188,10 @@ class SourceAllowlistTests(unittest.TestCase):
                          'tests/test_encore_cloud.py',
                          'tests/v429_encore_cloud.rs',
                          'recommendations/src/api.mjs', 'recommendations/Dockerfile',
+                         'recommendations/src/discover.mjs', 'recommendations/src/game-icons.mjs',
+                         'rust/src/ui_discover.rs', 'rust/src/recommendations/game_icons.rs',
+                         'rust/assets/optiscaler-sr-rr.json', 'tools/package_optiscaler_accel.py',
+                         'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.11.patch',
                          'recommendations/src/presets.mjs',
                          'recommendations/src/preset-contracts.json',
                          'recommendations/config.example', 'recommendations/NODEMAILER-LICENSE'):

@@ -2,15 +2,36 @@ import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { ApiError, need, email, exact, digest, uuid } from './contracts.mjs';
 import { limit, transaction } from './store.mjs';
 
+const DAY = 86400;
+const mailBucket = t => Math.floor(t / DAY) * DAY;
+const validLimit = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000;
+
+export function configuredMailLimit(value) {
+  // Only an explicit zero may disable the shared daily ceiling.
+  if (value === '0') return 0;
+  const limit = Number(value || 100);
+  need(validLimit(limit) && limit > 0, 'invalid_mail_limit', 503);
+  return limit;
+}
+
+export function mailUsage(db, limit, t) {
+  const bucket = mailBucket(t);
+  const used = db.prepare("SELECT count FROM limits WHERE key='mail-total' AND bucket=?").get(bucket)?.count ?? 0;
+  return { used, limit, resetAt:bucket + DAY };
+}
+
 export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, adminEmail = '' }) {
   need(typeof secret === 'string' && secret.length >= 32, 'server_secret_required', 503);
-  need(Number.isSafeInteger(dailyMailLimit) && dailyMailLimit>0 && dailyMailLimit<=10000,'invalid_mail_limit',503);
+  need(validLimit(dailyMailLimit),'invalid_mail_limit',503);
   const hash = value => createHmac('sha256', secret).update(value).digest('hex');
   const fingerprint = value => hash(value).slice(0, 40);
   const admin = adminEmail ? email(adminEmail) : '';
+  const countMail = db.prepare(`INSERT INTO limits(key,bucket,count) VALUES('mail-total',?,1)
+    ON CONFLICT(key,bucket) DO UPDATE SET count=count+1`);
   let deliveries=0;
   return {
     fingerprint,
+    mailUsage: () => mailUsage(db, dailyMailLimit, now()),
     user(header, required = false) {
       if (!header) { need(!required, 'login_required', 401); return null; }
       need(typeof header === 'string' && /^Bearer [A-Za-z0-9_-]{43}$/.test(header), 'session_expired', 401);
@@ -32,7 +53,8 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
         const recent = db.prepare('SELECT expires FROM codes WHERE email=? ORDER BY expires DESC LIMIT 1').get(address);
         need(!recent || recent.expires <= t + 540, 'wait_before_resending', 429);
         limit(db, 'mail-email:' + fingerprint(address), t, 3600, 5);
-        limit(db, 'mail-total', t, 86400, dailyMailLimit);
+        if (dailyMailLimit === 0) countMail.run(mailBucket(t));
+        else limit(db, 'mail-total', t, DAY, dailyMailLimit);
         db.prepare('DELETE FROM codes WHERE email=?').run(address);
         db.prepare('INSERT INTO codes(id,email,hash,expires) VALUES(?,?,?,?)').run(id,address,hash(id + ':' + code),t+600);
       });

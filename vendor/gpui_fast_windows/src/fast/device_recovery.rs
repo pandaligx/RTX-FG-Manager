@@ -1,5 +1,5 @@
 // Modified by Longbridge for gpui-fast.
-//! The window side of `gpui_d3d11::fast::device_recovery`: a resize that failed without losing
+//! The window side of `gpui_renderer_d3d11::fast::device_recovery`: a resize that failed without losing
 //! the device asks for a frame to retry it, and a window whose renderer failed to rebuild on
 //! recovered devices waits for the session's device monitor to recreate them again.
 
@@ -19,13 +19,15 @@ pub(crate) fn resize(window: &WindowsWindowInner, size: Size<DevicePixels>) {
 /// Forwarded to by `WindowsWindowInner::draw_window`: retries a resize that failed. Retrying
 /// does not request another frame, which would spin on a size that cannot be allocated yet.
 pub(crate) fn retry_resize(window: &WindowsWindowInner) {
-    gpui_d3d11::fast::device_recovery::retry_resize(&mut window.state.renderer.borrow_mut());
+    gpui_renderer_d3d11::fast::device_recovery::retry_resize(
+        &mut window.state.renderer.borrow_mut(),
+    );
 }
 
 /// Forwarded to by `WindowsWindowInner::handle_device_lost`: rebuilds the renderer on the
 /// session's new devices, and returns whether it can draw again.
 pub(crate) fn recover(window: &WindowsWindowInner, graphics: &GraphicsSession) -> bool {
-    let recovered = gpui_d3d11::fast::device_recovery::recover(
+    let recovered = gpui_renderer_d3d11::fast::device_recovery::recover(
         graphics,
         &mut window.state.renderer.borrow_mut(),
     );
@@ -35,4 +37,4 @@ pub(crate) fn recover(window: &WindowsWindowInner, graphics: &GraphicsSession) -
     recovered
 }
 
-pub(crate) use gpui_d3d11::fast::device_recovery::recovery_failed;
+pub(crate) use gpui_renderer_d3d11::fast::device_recovery::recovery_failed;

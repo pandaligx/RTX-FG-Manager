@@ -99,7 +99,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "支持 Windows 和 Linux / SteamOS（Proton）。在游戏内开启帧生成，若有多项请选择 NVIDIA。HDR 需使用 scRGB 输出。",
             source: "https://github.com/apex-compute/ANR/releases/tag/FG-V.B20",
         },
-        (optiscaler_nr::SCHEME, "0.10.10") => Guide {
+        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11") => Guide {
             columns: &["显卡系列", "神经渲染", "多帧生成", "平滑动态", "超分辨率"],
             rows: &[
                 (
@@ -125,7 +125,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
                 ),
             ],
             note: "XeMFG 最高 6X。GTX 的 XeMFG 尚未实测，可选 OptiFG 2X。超分辨率和光线重建加速扩展仅适用于 RTX 20 / 30。",
-            source: "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.10/README.md#hardware-matrix",
+            source: "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix",
         },
         _ => return None,
     })

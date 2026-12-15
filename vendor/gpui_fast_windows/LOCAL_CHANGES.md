@@ -1,5 +1,10 @@
 # Windows manager compatibility patch
 
+For 4.3.56 the Fast 0.1.23 backend clears a queued frame request even if the
+window is still hidden or minimized. Showing or restoring it schedules a new
+frame. This keeps asynchronously loaded content visible on first open and
+after restoring the window, without polling or requiring mouse input.
+
 For manager 4.3.29, `WindowsPlatform::without_direct_composition` explicitly
 selects the existing opaque HWND swap-chain path before any app window opens.
 The manager uses it for its opaque main and child windows: GamePP monitoring
@@ -11,11 +16,11 @@ implementation remain intact. No global environment variable or GamePP
 setting is changed. This app policy does not support transparent backdrops or
 native composition surfaces; revisit it if such a feature is introduced.
 
-Baseline: the published `gpui-fast-windows` **0.1.22** crate from crates.io
-(`gpui-fast-windows-0.1.22.crate` SHA-256
-`9acec2e0b37a3f2368cec3570173e5f70d645d6ac7cd7d5aa4f9bdc88b833878`).
+Baseline: the published `gpui-fast-windows` **0.1.23** crate from crates.io
+(`gpui-fast-windows-0.1.23.crate` SHA-256
+`990758fb623aff96f8d097d103cd41e6ad1c6538ae9399c8d3346b0b99a703ab`).
 The crate's Apache-2.0 `LICENSE`, README and original manifest are retained.
-The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.22`
+The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.23`
 and sets `publish = false`.
 
 The manager previously applied equivalent compatibility changes to Zed commit
@@ -39,16 +44,10 @@ monorepo. It is only compiled with `test-support`, not in a manager release.
 One interior 50% green sample accepts both 127 and 128 for Direct3D UNORM
 rounding; its other channels, opacity and all clip-edge checks remain exact.
 
-- `fast/startup.rs`: apply final window size while hidden, request a first frame
-  after GPUI registers its frame callback, then defer native visibility until a
-  successful draw has returned. Both regular and composed drawing use this path.
-  A renderer frame skipped during device recovery does not expose the window.
-  Native focus preference is preserved. Deferral avoids synchronous size/focus
-  callbacks while the renderer borrow and GPUI draw coordinator are held.
-  First-frame posts carry the platform validation token required by 0.1.10;
-  an untagged post would now be discarded, leaving the initial window hidden.
-- `fast/compat.rs`: resolve `GetDpiForWindow` and `GetSystemMetricsForDpi`
-  dynamically; retain monitor-DPI/system-metric fallbacks on earlier Windows 10.
+- Fast 0.1.23 owns the initial size, first frame and pending show. The manager
+  no longer posts a second first-frame request.
+- Resolve GetDpiForWindow, AdjustWindowRectExForDpi and OpenThemeDataForDpi
+  dynamically. Older systems fall back to the corresponding legacy APIs.
 - `fast/font_loader.rs` and `direct_write.rs`: preserve the earlier Windows 10
   DirectWrite path (`IDWriteFactory3`, `IDWriteFontSetBuilder`, custom
   `IDWriteFontFileLoader`/`IDWriteFontFileStream`). Loader and stream ownership

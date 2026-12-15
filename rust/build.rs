@@ -89,6 +89,10 @@ fn main() {
         println!("cargo:rerun-if-changed=rust/assets/manager.manifest");
         println!("cargo:rustc-link-arg-bin=RTXManager=/NOIMPLIB");
         println!("cargo:rustc-link-arg-bin=RTXManager=/NOEXP");
+        // Opening a second Kit root can build and lay out the full editor
+        // during the parent dispatch. The MSVC 1 MiB default overflows in
+        // debug builds. Reserve virtual space only, keep lazy stack commits.
+        println!("cargo:rustc-link-arg-bin=RTXManager=/STACK:8388608");
         // GPUI Kit expects the host to provide its manifest. Keep asInvoker
         // so existing updaters can launch the manager before it requests UAC.
         let mut resource = winres::WindowsResource::new();

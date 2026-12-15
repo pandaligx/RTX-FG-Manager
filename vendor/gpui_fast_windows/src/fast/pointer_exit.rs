@@ -20,7 +20,7 @@
 //! one of the window's popups and off it again, would otherwise be an exit too, besides the
 //! popup's own.
 
-use gpui::{MouseButton, MouseExitEvent, NavigationDirection, PlatformInput};
+use gpui::{MouseButton, NavigationDirection};
 use gpui_util::ResultExt;
 use windows::Win32::{
     Foundation::{HWND, LPARAM, POINT, WPARAM},
@@ -37,7 +37,7 @@ use windows::Win32::{
     },
 };
 
-use crate::{WindowsWindowInner, current_modifiers, logical_point};
+use crate::{WindowsWindowInner, logical_point};
 
 /// The part of the window a `TrackMouseEvent` tracking covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +84,7 @@ pub(crate) fn handle_mouse_leave(
     // it hovered (`fast::popup_host::mouse_left`, which reads the same point), and the popup
     // sends `MouseExited` when the pointer leaves it.
     if crate::fast::popup_host::popup_at(hwnd, cursor).is_some() {
-        return window.handle_mouse_leave_msg();
+        return window.handle_mouse_leave_msg(hwnd);
     }
     let left = if msg == WM_MOUSELEAVE {
         Area::Client
@@ -108,11 +108,8 @@ pub(crate) fn handle_mouse_leave(
             );
             Some(0)
         }
-        Leave::Exited => {
-            send_exit(window);
-            window.handle_mouse_leave_msg()
-        }
-        Leave::Ignore => window.handle_mouse_leave_msg(),
+        // Upstream's handler sends the `MouseExited` itself now.
+        Leave::Exited | Leave::Ignore => window.handle_mouse_leave_msg(hwnd),
     }
 }
 
@@ -178,20 +175,6 @@ pub(crate) fn release_capture() {
 }
 
 /// Sends `MouseExited` at the position `note_left_client_area` recorded.
-fn send_exit(window: &WindowsWindowInner) {
-    let event = MouseExitEvent {
-        position: window.state.mouse_position.get(),
-        pressed_button: pressed_button(),
-        modifiers: current_modifiers(),
-    };
-    log::debug!("pointer left the window at {:?}", event.position);
-    let Some(mut input) = window.state.callbacks.input.take() else {
-        return;
-    };
-    input(PlatformInput::MouseExited(event));
-    window.state.callbacks.input.set(Some(input));
-}
-
 /// The button held as of the message being handled, the first of left, right, middle, back
 /// and forward.
 fn pressed_button() -> Option<MouseButton> {

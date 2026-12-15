@@ -10,5 +10,5 @@ SMTP_FROM=
 SMTP_PASSWORD=
 # Only this verified email can access /admin.
 ADMIN_EMAIL=
-# Global hard cap for verification emails per UTC day.
+# Per UTC day. Set 0 to count only. Per-address, IP and concurrency limits still apply.
 DAILY_MAIL_LIMIT=100

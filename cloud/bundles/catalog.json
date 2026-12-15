@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 243984,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-f149f96804a5f52a6e63.json",
-    "sha256": "babdff0d4d2b5d7f7a3a435ca2e7af4bb34d324d61fc894135bec819ddcd97c7",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-f149f96804a5f52a6e63.json"
+    "bytes": 251670,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-66da1a091c99af835c7e.json",
+    "sha256": "7a2c5f275a1f893421d40e4dd69fef0914cd5b4002adcb4317f28fbadda1b8ae",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-66da1a091c99af835c7e.json"
   },
-  "revision": "bundles-f149f96804a5f52a6e63",
+  "revision": "bundles-66da1a091c99af835c7e",
   "schema": 3,
   "schemes": [
     {
@@ -492,6 +492,20 @@
             "ko": "OptiScaler-NR-PreSR-MFG · 0.10.10",
             "ru": "OptiScaler-NR-PreSR-MFG · 0.10.10",
             "zh": "OptiScaler-NR-PreSR-MFG · 0.10.10"
+          }
+        },
+        {
+          "archives": [
+            "optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip"
+          ],
+          "min_manager_version": "4.3.56",
+          "name": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+          "names": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.11"
           }
         }
       ]

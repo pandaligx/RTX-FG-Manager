@@ -3,9 +3,47 @@ let token='',challenge='',offset=0,nextOffset=null,busy=false;
 let items=[],selectedId=null,metadata={},activeView='recipes';
 $('today').textContent=new Intl.DateTimeFormat('zh-CN').format(new Date());
 let gameSource=null,gameTarget=null,gamePlan=null,gameRevision=0;
+let mailRequest=0;
 async function mailStatus(){
-  try{const response=await fetch('/v1/health/mail',{cache:'no-store',signal:AbortSignal.timeout(20000)});const data=await response.json();$('mail-status').dataset.state=response.ok && data.ok?'ok':'error';$('mail-status').textContent=response.ok && data.ok?'验证码服务正常':'验证码服务异常，请检查邮箱配置';$('mail-status').title='SMTP 每 5 分钟检查，不发送邮件';}
-  catch{$('mail-status').textContent='验证码服务暂时无法连接';}
+  const session=token, request=++mailRequest, label=$('mail-status');
+  const current=()=>request===mailRequest && session===token;
+  try {
+    const response=await fetch(session?'/v1/admin/mail-health':'/v1/health/mail',{
+      cache:'no-store',signal:AbortSignal.timeout(15000),
+      headers:session?{Authorization:'Bearer '+session}:{},
+    });
+    if (!current()) return;
+    if (session && (response.status===401 || response.status===403)) {
+      clearAdmin();
+      return;
+    }
+    const data=await response.json();
+    if (!current()) return;
+    const ok=response.ok && data.ok===true;
+    const reasons={daily_limit:'今日验证码额度已用完',smtp_unavailable:'邮箱连接或认证失败',
+      delivery_failed:'最近一次验证码发送未成功',check_pending:'正在检查发信服务',not_configured:'尚未配置发信邮箱'};
+    const reason=session && response.ok && reasons[data.state];
+    label.dataset.state=ok?'ok':'error';
+    label.textContent=ok?'验证码服务正常':reason || '验证码服务暂不可用';
+    label.title='每 5 分钟检查邮箱连接，检查时不发信';
+    if (session && response.ok && data.quota) {
+      const {used,limit,resetAt}=data.quota;
+      const detail=limit===0?'未设全站日上限':'剩余 '+Math.max(0,limit-used)+' 次';
+      const reset=new Date(resetAt*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+      label.title='本周期发信请求 '+used+' 次，'+detail+'。北京时间 '+reset+' 重新计数。';
+      if (data.state==='daily_limit') label.textContent+='，北京时间 '+reset+' 恢复';
+    }
+  } catch {
+    if (!current()) return;
+    label.dataset.state='error';
+    label.textContent='暂时无法查询验证码状态';
+    label.title='';
+  }
+}
+function clearAdmin(){
+  token='';$('review').hidden=true;$('login').hidden=false;$('logout').hidden=true;
+  $('mail-status').title='';$('mail-status').textContent='正在检查验证码服务…';
+  void mailStatus();
 }
 void mailStatus();setInterval(()=>{void mailStatus();},60000);
 const errors={admin_required:'此邮箱没有管理员权限',session_expired:'登录已过期，请重新登录',revision_changed:'方案已被修改，请刷新后重新确认',not_found:'方案已被删除，请刷新',invalid_or_expired_code:'验证码错误或已过期',invalid_email:'请输入有效邮箱',rate_limited:'操作较频繁，请稍后重试',wait_before_resending:'请稍后再获取验证码',mail_unavailable:'邮件暂时无法发送，请稍后重试',cannot_block_self:'不能限制当前管理员'};
@@ -17,11 +55,11 @@ $('email').onblur=()=>{$('email').value=address();previewEmail();};
 $('domain').onchange=()=>{const value=$('email').value.trim();if($('domain').value && value.includes('@'))$('email').value=value.split('@')[0];previewEmail();};
 async function api(path,method='GET',body){
   const response=await fetch('/v1/'+path,{method,headers:{'X-RTXFG-Feedback':'11',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
-  const value=await response.json();if(!response.ok){if(response.status===401){token='';$('review').hidden=true;$('login').hidden=false;$('logout').hidden=true;}throw new Error(errors[value.error]||'操作失败，请稍后重试');}return value;
+  const value=await response.json();if(!response.ok){if(response.status===401)clearAdmin();throw new Error(errors[value.error]||'操作失败，请稍后重试');}return value;
 }
 async function run(action){if(busy)return;busy=true;$('status').textContent='处理中…';$('review').setAttribute('aria-busy','true');try{await action();$('status').textContent='';}catch(error){$('status').textContent=error.message;}finally{busy=false;$('review').setAttribute('aria-busy','false');}}
 $('send').onclick=()=>run(async()=>{$('email').value=address();previewEmail();$('send').disabled=true;try{const r=await api('auth/code','POST',{email:address()});challenge=r.challenge;$('send').textContent='已发送，60 秒后可重发';setTimeout(()=>{$('send').disabled=false;$('send').textContent='发送验证码';},60000);}catch(e){$('send').disabled=false;throw e;}});
-$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await api('auth/verify','POST',{challenge,code:$('code').value});token=r.token;$('code').value='';if(!r.user.admin){await api('auth/logout','POST',{});token='';throw new Error('此邮箱没有管理员权限');}$('login').hidden=true;$('review').hidden=false;$('logout').hidden=false;offset=0;await refresh();});};
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await api('auth/verify','POST',{challenge,code:$('code').value});token=r.token;$('code').value='';if(!r.user.admin){await api('auth/logout','POST',{});token='';throw new Error('此邮箱没有管理员权限');}$('login').hidden=true;$('review').hidden=false;$('logout').hidden=false;void mailStatus();offset=0;await refresh();});};
 function element(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
 function ask(message){return new Promise(resolve=>{
   const dialog=element('dialog','','confirm-dialog'),title=element('h2','确认审核操作'),copy=element('p',message),actions=element('div','','confirm-actions');
@@ -142,7 +180,7 @@ $('filter').onchange=()=>run(async()=>{offset=0;await refresh();});
 $('refresh').onclick=()=>{if(token)run(activeView==='games'?loadGames:refresh);else void mailStatus();};
 $('previous').onclick=()=>run(async()=>{offset=Math.max(0,offset-24);await refresh();});
 $('next').onclick=()=>run(async()=>{if(nextOffset!==null){offset=nextOffset;await refresh();}});
-$('logout').onclick=()=>run(async()=>{await api('auth/logout','POST',{});token='';$('review').hidden=true;$('login').hidden=false;$('cards').replaceChildren();gameSource=gameTarget=gamePlan=null;$('game-results').replaceChildren();gameSelection();});
+$('logout').onclick=()=>run(async()=>{await api('auth/logout','POST',{});clearAdmin();$('cards').replaceChildren();gameSource=gameTarget=gamePlan=null;$('game-results').replaceChildren();gameSelection();});
 function gameSelection(){
   gamePlan=null;$('game-plan').hidden=true;
   $('game-selection').textContent='待归类：'+(gameSource?.name||'未选择')+' → 正确游戏：'+(gameTarget?.name||'未选择');

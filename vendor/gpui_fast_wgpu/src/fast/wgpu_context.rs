@@ -44,12 +44,60 @@ pub fn wgpu_context() -> Option<WgpuContext> {
     GPU_CONTEXT.with_borrow(|noted| noted.as_ref()?.borrow().clone())
 }
 
+/// Drops this thread's GPU context before the platform closes the display
+/// connection that drew its windows, as Linux does when it goes headless.
+///
+/// This empties the slot every window's renderer was created with, not only
+/// this thread's note of it, so call it only once no window exists: a window
+/// still drawing from that slot would lose its context.
+///
+/// Two process-wide holders would otherwise keep the device, and with it the
+/// driver, alive with no window to draw: the slot noted for [`wgpu_context`]
+/// and the dynamic texture backend. Call it while the connection is still
+/// open: the context is dropped here, not with the connection, because the
+/// Vulkan instance keeps objects on the Wayland display (Mesa's WSI) and
+/// destroying them after the display is disconnected crashes in
+/// libwayland-client.
+///
+/// [`wgpu_context`] returns `None` until the next window's renderer is
+/// created; dynamic textures keep their CPU pixels and are uploaded to that
+/// renderer's device, as after a device loss.
+pub fn release_gpu_context() {
+    crate::fast::dynamic_textures::release_lost_device();
+    forget_noted_context();
+}
+
+/// Forgets the noted slot and drops the context inside it.
+fn forget_noted_context() {
+    if let Some(slot) = GPU_CONTEXT.with_borrow_mut(Option::take) {
+        let context = slot.borrow_mut().take();
+        drop(context);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-    use super::{note_gpu_context, wgpu_context};
+    use super::{forget_noted_context, note_gpu_context, wgpu_context};
     use crate::WgpuContext;
+
+    // Tests the thread-local half of `release_gpu_context` only: the other
+    // half releases the process-wide dynamic texture backend, which the
+    // dynamic texture tests share under their own lock.
+    #[test]
+    fn releasing_lets_go_of_the_noted_slot() {
+        let slot = Rc::new(RefCell::new(None));
+        note_gpu_context(&slot);
+        assert_eq!(Rc::strong_count(&slot), 2, "noted");
+
+        forget_noted_context();
+        assert_eq!(Rc::strong_count(&slot), 1, "only the connection's");
+        assert!(wgpu_context().is_none());
+        // The next window's renderer notes its connection's slot again.
+        note_gpu_context(&slot);
+        assert_eq!(Rc::strong_count(&slot), 2, "noted again");
+    }
 
     #[test]
     fn returns_the_context_in_the_noted_slot() {

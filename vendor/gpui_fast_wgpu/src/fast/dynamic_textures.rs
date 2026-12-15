@@ -856,6 +856,7 @@ fn create_upload_texture(
     size: Size<DevicePixels>,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("dynamic_texture"),
         size: wgpu::Extent3d {
             width: size.width.0 as u32,
@@ -1054,6 +1055,7 @@ impl WgpuContext {
             "dynamic texture size must be positive and within the device's {limit} pixel limit"
         );
         let target = self.device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("dynamic_texture"),
             size: wgpu::Extent3d {
                 width: size.width.0 as u32,

@@ -9,6 +9,7 @@ use gpui::{
     WindowOptions, div, point, px, rgb, size,
 };
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     rc::Rc,
     sync::{
@@ -39,6 +40,30 @@ static STATE: OnceLock<parking_lot::Mutex<Trace>> = OnceLock::new();
 static PAINT_TARGET: AtomicUsize = AtomicUsize::new(0);
 static PAINT_PHASE: AtomicUsize = AtomicUsize::new(0);
 static PAINT_RETAINED: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static COUNTED_PRESENTS: Cell<Option<(HWND, usize)>> = const { Cell::new(None) };
+    static DRAWS_AFTER_DESTROY: Cell<usize> = const { Cell::new(0) };
+}
+
+pub(crate) fn about_to_draw(window: &crate::WindowsWindow) {
+    if window.state.fast_teardown.destroyed() {
+        DRAWS_AFTER_DESTROY.set(DRAWS_AFTER_DESTROY.get() + 1);
+    }
+}
+
+pub(crate) fn take_draws_after_destroy() -> usize {
+    DRAWS_AFTER_DESTROY.replace(0)
+}
+
+pub(crate) fn count_presents(hwnd: HWND) {
+    gpui_renderer_d3d11::fast::set_present_hook(present);
+    COUNTED_PRESENTS.set(Some((hwnd, 0)));
+}
+
+pub(crate) fn present_count() -> usize {
+    COUNTED_PRESENTS.get().map_or(0, |(_, count)| count)
+}
 
 pub(crate) fn paint_done(hwnd: HWND) {
     paint_finished(hwnd);
@@ -137,6 +162,11 @@ fn state() -> &'static parking_lot::Mutex<Trace> {
     })
 }
 pub(crate) fn present(hwnd: HWND, direct_composition: bool, status: i32) {
+    if let Some((target, count)) = COUNTED_PRESENTS.get()
+        && target == hwnd
+    {
+        COUNTED_PRESENTS.set(Some((target, count + 1)));
+    }
     if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -314,8 +344,8 @@ fn interactive_frame_lifecycle() {
             std::env::remove_var("GPUI_DISABLE_DIRECT_COMPOSITION");
         }
     }
-    gpui_d3d11::fast::set_present_hook(present);
-    gpui_d3d11::fast::set_device_removed_hook(device_removed);
+    gpui_renderer_d3d11::fast::set_present_hook(present);
+    gpui_renderer_d3d11::fast::set_device_removed_hook(device_removed);
     ACTIVE.store(true, Ordering::SeqCst);
     mark(&format!(
         "pid={} case={} DirectComposition={}",

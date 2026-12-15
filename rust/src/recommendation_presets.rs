@@ -168,6 +168,17 @@ pub fn execute_with_options(
                 "本机可用的补丁版本与分享中的燕云套件不兼容"
             );
         }
+        if runtimes.has_opti_accel() {
+            use crate::runtime_files::opti_accel;
+            ensure!(
+                cfg!(windows)
+                    && version == opti_accel::VERSION
+                    && crate::win::gpu_names().is_ok_and(|names| names
+                        .iter()
+                        .any(|(name, _)| opti_accel::supports_model(name))),
+                "此扩展仅支持 Windows 的 RTX 20 / 30，其他显卡请取消勾选运行库"
+            );
+        }
         runtimes.preflight(&targets, recipe)?;
         if !action.installs() {
             // Patch-private components cannot be replaced independently. Reject

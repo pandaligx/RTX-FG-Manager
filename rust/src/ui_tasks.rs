@@ -246,7 +246,9 @@ impl Manager {
             .c
             .tasks
             .current()
-            .filter(|(_, task)| task.is_downloading())
+            .filter(|(update, task)| {
+                task.is_downloading() && !(*update && self.c.background_update)
+            })
             .collect();
         if transfers.is_empty() {
             return div().into_any_element();

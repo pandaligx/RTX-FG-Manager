@@ -9,8 +9,8 @@
 //! of the previous generation stays as it is. A tile the cache has missed a
 //! generation of could have changed in it, so it is rasterized again.
 
-use gpui_util::collections::{FxHashMap, FxHashSet};
 use gpui::{LayerKey, SceneLayers, TileCoord};
+use gpui_util::collections::{FxHashMap, FxHashSet};
 
 use crate::fast::frame::FrameTarget;
 
@@ -313,6 +313,7 @@ fn create_tile_texture(
     size: u32,
 ) -> TileTexture {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: Some("scroll_layer_tile"),
         size: wgpu::Extent3d {
             width: size,

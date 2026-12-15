@@ -249,7 +249,7 @@ fn load_underline(instance_id: u32) -> Underline {
     var cursor = instance_cursor(instance_id * 16u);
     return Underline(
         read_word(&cursor),
-        read_word(&cursor),
+        read_f32(&cursor),
         read_bounds(&cursor),
         read_bounds(&cursor),
         read_hsla(&cursor),

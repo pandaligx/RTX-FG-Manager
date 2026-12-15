@@ -6,7 +6,7 @@ import {ranking,selectRecipes} from './store.mjs';
 // recipes, bylines, personalized responses, private lists or admin pages.
 // In-process writes change total_changes(), other connections change
 // data_version. Check both even when the wall clock has not ticked yet.
-export function publicIndex(db) {
+export function publicIndex(db,maxEntrySize=65536) {
   const local=db.prepare('SELECT total_changes() AS n');
   const remote=db.prepare('PRAGMA data_version');
   const entries=new Map();
@@ -23,7 +23,7 @@ export function publicIndex(db) {
     }
     const value=load();
     const size=2*(key.length+JSON.stringify(value).length);
-    if(size<=65536){
+    if(size<=maxEntrySize && size<=2*1024*1024){
       while(entries.size>=256 || bytes+size>2*1024*1024){
         const oldest=entries.keys().next().value;
         bytes-=entries.get(oldest).size;

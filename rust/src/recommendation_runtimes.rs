@@ -1,6 +1,6 @@
 //! Public runtime inventory: versions and provenance, never local paths or URLs.
-use crate::runtime_files::opti_streamline;
 use crate::runtime_files::yanyun;
+use crate::runtime_files::{opti_accel, opti_streamline};
 use crate::{cloud, core, neural_runtime, runtime_files, win};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,9 @@ impl Component {
     }
 
     fn needs_install(&self, target: &core::DeploymentTarget) -> bool {
+        if self.kind == opti_accel::KIND {
+            return !opti_accel::installed(target).unwrap_or(false);
+        }
         if self.kind == opti_streamline::KIND {
             return !opti_streamline::installed(target).unwrap_or(false);
         }
@@ -80,6 +83,10 @@ impl Component {
             && crate::encore::supports_200(Some(&recipe.patch_version));
         if self.kind == opti_streamline::KIND {
             opti_streamline::installed(target)?;
+            return Ok(None);
+        }
+        if self.kind == opti_accel::KIND {
+            opti_accel::preflight(target, &recipe.patch_version)?;
             return Ok(None);
         }
         if self.kind == "nr" && recipe.scheme == crate::optiscaler_nr::SCHEME {
@@ -225,6 +232,7 @@ pub fn grouped(components: &[Component]) -> Vec<(&str, Vec<&Component>)> {
         "encorefg",
         "streamline",
         opti_streamline::KIND,
+        opti_accel::KIND,
     ]
     .into_iter()
     .filter_map(|kind| {
@@ -314,6 +322,13 @@ pub fn preview_changes(
                 } else {
                     RuntimeStep::Install
                 }
+            } else if c.kind == opti_accel::KIND {
+                if opti_accel::installed(target).unwrap_or(false) {
+                    installed.insert(opti_accel::VERSION.into());
+                    RuntimeStep::Keep
+                } else {
+                    RuntimeStep::Install
+                }
             } else if c.kind == yanyun::KIND {
                 match yanyun::shared_installation(target) {
                     Ok(true) => {
@@ -399,6 +414,7 @@ pub fn label(kind: &str) -> &'static str {
         "encorefg" => "新增 DLSS 帧生成组件",
         "streamline" => "Streamline 原生插件",
         opti_streamline::KIND => "OptiScaler 专用 Streamline",
+        opti_accel::KIND => "OptiScaler SR/RR 加速（RTX 20 / 30）",
         _ => "运行库",
     }
 }
@@ -461,6 +477,8 @@ impl Snapshot {
             }
             if c.kind == opti_streamline::KIND {
                 files.push(opti_streamline::download_file()?);
+            } else if c.kind == opti_accel::KIND {
+                files.push(opti_accel::download_file()?);
             } else if c.kind == yanyun::KIND {
                 files.push(yanyun::download_file()?);
             } else if c.source == "managed" {
@@ -500,7 +518,8 @@ impl Snapshot {
                     "xell",
                     "encorefg",
                     "streamline",
-                    opti_streamline::KIND
+                    opti_streamline::KIND,
+                    opti_accel::KIND
                 ]
                 .contains(&c.kind.as_str())
                     && ["game", "patch", "managed"].contains(&c.source.as_str())
@@ -518,7 +537,8 @@ impl Snapshot {
                                 "encorefg",
                                 "streamline",
                                 yanyun::KIND,
-                                opti_streamline::KIND
+                                opti_streamline::KIND,
+                                opti_accel::KIND
                             ]
                             .contains(&c.kind.as_str())
                             && valid_version(v)
@@ -533,7 +553,8 @@ impl Snapshot {
                         "encorefg",
                         "streamline",
                         yanyun::KIND,
-                        opti_streamline::KIND
+                        opti_streamline::KIND,
+                        opti_accel::KIND
                     ]
                     .contains(&c.kind.as_str()),
                 "运行库来源无效"
@@ -553,6 +574,14 @@ impl Snapshot {
                         && c.package_version.as_deref() == Some(opti_streamline::VERSION)
                         && c.versions == [opti_streamline::VERSION],
                     "OptiScaler Streamline 版本不匹配"
+                );
+            }
+            if c.kind == opti_accel::KIND {
+                ensure!(
+                    c.source == "managed"
+                        && c.package_version.as_deref() == Some(opti_accel::VERSION)
+                        && c.versions == [opti_accel::VERSION],
+                    "OptiScaler 扩展版本不匹配"
                 );
             }
             ensure!(
@@ -591,7 +620,7 @@ impl Snapshot {
             if c.source == "managed" {
                 if matches!(
                     c.kind.as_str(),
-                    "streamline" | yanyun::KIND | opti_streamline::KIND
+                    "streamline" | yanyun::KIND | opti_streamline::KIND | opti_accel::KIND
                 ) {
                     continue;
                 }
@@ -699,6 +728,10 @@ impl Snapshot {
     pub fn compatible_with(&self, scheme: &str, entries: &[String]) -> Result<()> {
         self.installable()?;
         ensure!(
+            !self.has_opti_accel() || scheme == crate::optiscaler_nr::SCHEME,
+            "此方案不支持 SR/RR 扩展"
+        );
+        ensure!(
             !self
                 .components
                 .iter()
@@ -727,6 +760,9 @@ impl Snapshot {
             "此方案不支持新增 DLSS 帧生成组件"
         );
         Ok(())
+    }
+    pub(crate) fn has_opti_accel(&self) -> bool {
+        self.components.iter().any(|c| c.kind == opti_accel::KIND)
     }
     pub fn verify_installed(&self, targets: &[core::DeploymentTarget]) -> Result<()> {
         let mut native_matched = false;
@@ -835,6 +871,15 @@ impl Snapshot {
                         "操作已取消"
                     );
                     sl.install(target)?;
+                }
+            } else if c.kind == opti_accel::KIND {
+                let ext = opti_accel::Component::prepare(github, cancel, &mut report)?;
+                for target in &needed {
+                    ensure!(
+                        !cancel.load(std::sync::atomic::Ordering::Relaxed),
+                        "操作已取消"
+                    );
+                    ext.install(target)?;
                 }
             } else if c.kind == yanyun::KIND {
                 let kit = yanyun.context("燕云套件尚未准备完成")?;
@@ -988,6 +1033,14 @@ pub fn capture(target: &core::DeploymentTarget) -> Result<Snapshot> {
             source: "managed".into(),
             versions: vec![yanyun::RUNTIME_VERSION.into()],
             package_version: Some(yanyun::KIT_VERSION.into()),
+        });
+    }
+    if opti_accel::installed(target)? {
+        components.push(Component {
+            kind: opti_accel::KIND.into(),
+            source: "managed".into(),
+            versions: vec![opti_accel::VERSION.into()],
+            package_version: Some(opti_accel::VERSION.into()),
         });
     }
     if opti_streamline::installed(target)? {

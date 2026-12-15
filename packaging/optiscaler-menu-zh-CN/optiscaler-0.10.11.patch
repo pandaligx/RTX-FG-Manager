@@ -1,0 +1,555 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index a42b1a9..6f680e2 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -1085,7 +1085,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+ 
+         // Dx11 with Dx12
+         {
+-            Dx11DelayedInit.set_from_config(readInt("Dx11withDx12", "UseDelayedInit"));
++            Dx11DelayedInit.set_from_config(readBool("Dx11withDx12", "UseDelayedInit"));
+             DontUseNTShared.set_from_config(readBool("Dx11withDx12", "DontUseNTShared"));
+         }
+ 
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+index 2272c92..5651a3e 100644
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1,4 +1,5 @@
+ ﻿#include "pch.h"
++#include <hooks/Amdxc64_Hooks.h>
+ #include "dllmain.h"
+ 
+ #include "Util.h"
+@@ -40,9 +41,6 @@
+ #include <hooks/Ntdll_Hooks.h>
+ #include <hooks/Kernel_Hooks.h>
+ #include <hooks/Gdi32_Hooks.h>
+-#include <hooks/Wintrust_Hooks.h>
+-#include <hooks/Crypt32_Hooks.h>
+-#include <hooks/Advapi32_Hooks.h>
+ #include <hooks/Streamline_Hooks.h>
+ 
+ #include <nvapi/NvApiHooks.h>
+@@ -967,18 +965,7 @@ static void CheckWorkingMode()
+     // GDI32
+     hookGdi32();
+ 
+-    // Wintrust
+-    hookWintrust();
+-
+-    // Crypt32
+-    hookCrypt32();
+-
+-    // Advapi32
+-    if (Config::Instance()->DxgiSpoofing.value_or_default() ||
+-        Config::Instance()->StreamlineSpoofing.value_or_default())
+-    {
+-        hookAdvapi32();
+-    }
++    // Leave Windows signature validation, certificate lookup and driver trust policy intact.
+ 
+     // User32
+     if (Config::Instance()->SpoofUser32.value_or_default())
+@@ -2513,9 +2500,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
+         // UnhookApis();
+         // unhookStreamline();
+         // unhookGdi32();
+-        // unhookWintrust();
+-        // unhookCrypt32();
+-        // unhookAdvapi32();
+         // DetachHooks();
+ 
+         if (skModule != nullptr)
+diff --git a/OptiScaler/dlssnr/DlssNr_Calibrate.cpp b/OptiScaler/dlssnr/DlssNr_Calibrate.cpp
+index 3841d69..be960ea 100644
+--- a/OptiScaler/dlssnr/DlssNr_Calibrate.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Calibrate.cpp
+@@ -169,15 +169,15 @@ void End(Config& config, capture::FrameCapture& frames, const std::string& text,
+ 
+ void Begin(Config& config, const Request& request)
+ {
+-    const auto refuse = [&](const std::string& why) { Publish(false, "Calibration did not start: " + why); };
++    const auto refuse = [&](const std::string& why) { Publish(false, "无法开始校准。" + why); };
+     if (!OwnNrEnabled())
+-        return refuse("OptiScaler's Neural Rendering is switched off, or the game runs its own NR.");
++        return refuse("OptiScaler 神经渲染未启用，或游戏正在使用原生神经渲染。");
+     const unsigned passes = std::max(config.DlssNrPasses.value_or_default(), 1u);
+     if (request.pass >= passes || request.pass > std::size(config.DlssNrPassOverrides))
+         return refuse(
+-            std::format("pass {} is not active. Choose an active pass under \"Edit pass\".", request.pass + 1));
++            std::format("第 {} 轮尚未启用，请在“编辑轮次”中选择已启用的轮次。", request.pass + 1));
+     if (Profiles::PassReapplies(config, request.pass))
+-        return refuse(std::format("pass {} re-applies the previous change and runs no model.", request.pass + 1));
++        return refuse(std::format("第 {} 轮仅重复应用上一轮的变化，没有运行模型。", request.pass + 1));
+     Presets::Values goal;
+     if (const auto problem = Presets::Read(request.goal, goal); !problem.empty())
+         return refuse(problem);
+@@ -214,7 +214,7 @@ void Begin(Config& config, const Request& request)
+     Presets::Apply(config, goal);
+     run.phase = Run::Phase::Goal;
+     Measure(2, true);
+-    Publish(true, std::format("Calibrating: rendering the preset to match \"{}\" on the held frame...", run.goalName));
++    Publish(true, std::format("正在用定格画面渲染目标预设“{}”…", run.goalName));
+ }
+ 
+ std::string Likeness(double difference) { return std::format("{:.2f} dB", NrCalibrate::Decibels(difference)); }
+@@ -229,14 +229,14 @@ std::string Progress()
+     const double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - run.began).count();
+     const double left = done ? spent / done * (budget > done ? budget - done : 0) : 0;
+     const std::string time =
+-        left < 60 ? std::string("under a minute") : std::format("~{} min", unsigned((left + 59) / 60));
+-    auto text = std::format("Calibrating pass {}: measurement {} of at most {} (at most {} left), likeness {} "
+-                            "(started at {}).",
++        left < 60 ? std::string("不到 1 分钟") : std::format("约 {} 分钟", unsigned((left + 59) / 60));
++    auto text = std::format("正在校准第 {} 轮，已测 {} 次，最多 {} 次，预计还需 {}。相似度 {} "
++                            "（初始 {}）。",
+                             run.pass + 1, done, budget, time, Likeness(run.solver.BestLoss()),
+                             Likeness(run.solver.FirstLoss()));
+     if (const unsigned since = run.solver.SinceGain(); since >= kStallWarn)
+-        text += std::format(" No gain of 0.1 dB in the last {} measurements: \"Stop and keep best\" keeps the best "
+-                            "values found so far (the search can still improve after a long plateau).",
++        text += std::format(" 最近 {} 次测量的提升不足 0.1 dB。"
++                            "可停止并保留最佳结果，也可以继续尝试。",
+                             since);
+     return text;
+ }
+@@ -261,14 +261,14 @@ void Measured(Config& config, capture::FrameCapture& frames)
+         run.applied = run.solver.Trial();
+         Measure(1, true);
+         run.began = std::chrono::steady_clock::now();
+-        Publish(true, "Calibrating: measuring the current slider values...");
++        Publish(true, "正在评估当前参数…");
+         return;
+     }
+     const double loss = NrCalibrate::Difference(run.goalPicture, run.sum);
+     if (loss < 0)
+         return End(config, frames,
+-                   "Calibration stopped: NR's picture has another size with the preset to match than with the current "
+-                   "settings (do both run NR at the same place and size?). The settings are as they were.",
++                   "校准已停止。目标预设与当前设置的渲染尺寸不同，"
++                   "请检查渲染阶段和分辨率。已恢复原设置。",
+                    nullptr);
+     run.solver.Report(loss);
+     if (run.solver.Trials() == 1)
+@@ -297,7 +297,7 @@ void Measured(Config& config, capture::FrameCapture& frames)
+     }
+     if (run.solver.Matched() && run.solver.Trials() == 1)
+         return End(config, frames,
+-                   std::format("Pass {} already matches \"{}\" (likeness {}): nothing was changed.", run.pass + 1,
++                   std::format("第 {} 轮已匹配“{}”，相似度 {}。设置保持不变。", run.pass + 1,
+                                run.goalName, Likeness(run.solver.FirstLoss())),
+                    nullptr);
+     Finished(config, frames, false);
+@@ -307,22 +307,22 @@ void Measured(Config& config, capture::FrameCapture& frames)
+ void Finished(Config& config, capture::FrameCapture& frames, bool byUser)
+ {
+     const auto& best = run.solver.Best();
+-    auto text = std::format("Calibrated pass {} to \"{}\" with {} measurements: likeness {} before, {} after",
++    auto text = std::format("第 {} 轮已按“{}”校准。共测量 {} 次，相似度从 {} 提升至 {}",
+                             run.pass + 1, run.goalName, run.solver.Trials(), Likeness(run.solver.FirstLoss()),
+                             Likeness(run.solver.BestLoss()));
+     if (run.floor >= 0)
+-        text += std::format(" (two frames of the preset to match: {})", Likeness(run.floor));
++        text += std::format("（目标预设两帧之间的相似度为 {}）", Likeness(run.floor));
+     text += ".";
+     if (byUser)
+-        text += " Stopped by the user: the best values found so far were kept.";
++        text += " 已手动停止并保留最佳参数。";
+     else if (run.solver.Matched())
+-        text += " Stopped early: NR's picture is as close to the preset's as can be measured.";
++        text += " 已达到可测量的最高相似度，提前结束。";
+     const unsigned count = run.solver.Sliders();
+     for (unsigned i = 0; i < count; ++i)
+-        text += std::format(" {} {:.2f} -> {:.2f}{}", NrCalibrate::Names[i], run.start[i], best[i],
++        text += std::format(" {} {:.2f} -> {:.2f}{}", std::array{"强度","局部结构","局部色调","细节强度","色彩强度","皮肤细节","皮肤色彩","环境细节","环境色彩","高光保护"}[i], run.start[i], best[i],
+                             i + 1 < count ? "," : ".");
+     if (run.skin && !run.separate)
+-        text += " \"Separate skin / environment controls\" was switched on.";
++        text += " 已启用皮肤与环境分开设置。";
+     End(config, frames, text, &best);
+ }
+ } // namespace
+@@ -333,7 +333,7 @@ void Start(const std::string& goalPreset, unsigned pass, bool skin)
+     wanted = Request { goalPreset, pass, skin };
+     cancelWanted = false;
+     finishWanted = false;
+-    published = { true, "Calibrating: waiting for the next NR frame..." };
++    published = { true, "正在等待下一帧神经渲染画面…" };
+ }
+ 
+ void Cancel()
+@@ -378,9 +378,9 @@ void Tick(Config& config, capture::FrameCapture& frames)
+     if (cancel)
+     {
+         if (idle)
+-            Publish(false, "Calibration cancelled: nothing was changed.");
++            Publish(false, "已取消校准，设置保持不变。");
+         else
+-            End(config, frames, "Calibration cancelled: the settings are as they were.", nullptr);
++            End(config, frames, "已取消校准并恢复原设置。", nullptr);
+         return;
+     }
+     if (finish && !idle)
+@@ -388,7 +388,7 @@ void Tick(Config& config, capture::FrameCapture& frames)
+         if (run.phase == Run::Phase::Working && run.solver.Trials() > 0)
+             Finished(config, frames, true);
+         else
+-            End(config, frames, "Calibration stopped before the first measurement: the settings are as they were.",
++            End(config, frames, "首次测量前已停止校准并恢复原设置。",
+                 nullptr);
+         return;
+     }
+@@ -397,11 +397,11 @@ void Tick(Config& config, capture::FrameCapture& frames)
+     if (run.phase == Run::Phase::Idle)
+         return;
+     const auto stop = [&](const std::string& why)
+-    { End(config, frames, "Calibration stopped: " + why + " The settings are as they were.", nullptr); };
++    { End(config, frames, "校准已停止。" + why + " 已恢复原设置。", nullptr); };
+     if (!OwnNrEnabled())
+-        return stop("OptiScaler's Neural Rendering was switched off, or the game started its own NR.");
++        return stop("OptiScaler 神经渲染已关闭，或游戏已启动原生神经渲染。");
+     if (++run.quiet > kPatience)
+-        return stop("NR's picture could not be read (NR is not running, or this placement has no readable picture).");
++        return stop("无法读取画面。请检查神经渲染是否启用，或切换渲染阶段。");
+     if (run.waiting)
+     {
+         if (!run.hasArrived)
+@@ -409,11 +409,11 @@ void Tick(Config& config, capture::FrameCapture& frames)
+         run.waiting = run.hasArrived = false;
+         run.quiet = 0;
+         if (run.unreadable)
+-            return stop("NR's picture has a format the calibrator cannot read.");
++            return stop("当前画面格式不支持校准。");
+         if (run.phase == Run::Phase::Goal && run.measured == 1)
+             run.floor = NrCalibrate::Difference(run.sum, run.arrived);
+         if (!run.sum.Add(run.arrived))
+-            return stop("NR's picture changed size.");
++            return stop("渲染分辨率已改变。");
+         ++run.measured;
+         if (--run.measure == 0)
+             return Measured(config, frames);
+diff --git a/OptiScaler/dlssnr/DlssNr_MenuControls.cpp b/OptiScaler/dlssnr/DlssNr_MenuControls.cpp
+index 39970d7..f1c4673 100644
+--- a/OptiScaler/dlssnr/DlssNr_MenuControls.cpp
++++ b/OptiScaler/dlssnr/DlssNr_MenuControls.cpp
+@@ -322,12 +322,12 @@ void RenderModel(Config* config)
+     }
+ 
+     unsigned& selectedPass = EditPass();
+-    const auto selectedLabel = std::format("Pass {}", selectedPass + 1);
++    const auto selectedLabel = std::format("第 {} 轮", selectedPass + 1);
+     if (ImGui::BeginCombo("Edit pass", selectedLabel.c_str()))
+     {
+         for (unsigned pass = 0; pass <= std::size(config->DlssNrPassOverrides); ++pass)
+         {
+-            const auto label = std::format("Pass {}", pass + 1);
++            const auto label = std::format("第 {} 轮", pass + 1);
+             if (ImGui::Selectable(label.c_str(), selectedPass == pass))
+                 selectedPass = pass;
+             if (selectedPass == pass)
+diff --git a/OptiScaler/dlssnr/DlssNr_MenuOverlay.cpp b/OptiScaler/dlssnr/DlssNr_MenuOverlay.cpp
+index f7b5c7a..a9705f2 100644
+--- a/OptiScaler/dlssnr/DlssNr_MenuOverlay.cpp
++++ b/OptiScaler/dlssnr/DlssNr_MenuOverlay.cpp
+@@ -64,8 +64,8 @@ void RenderNrCompareTags()
+ 
+     // The left side is the untouched frame unless swapped -- matching the shader's
+     // showOriginal = (uv.x < split) != swap.
+-    const char* leftText = swap ? "DLSS NR : ON" : "DLSS NR : OFF";
+-    const char* rightText = swap ? "DLSS NR : OFF" : "DLSS NR : ON";
++    const char* leftText = swap ? "神经渲染：开启" : "神经渲染：关闭";
++    const char* rightText = swap ? "神经渲染：关闭" : "神经渲染：开启";
+ 
+     ImDrawList* dl = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+     ImFont* font = ImGui::GetFont();
+diff --git a/OptiScaler/dlssnr/DlssNr_MenuPresets.cpp b/OptiScaler/dlssnr/DlssNr_MenuPresets.cpp
+index ed7e574..d107cad 100644
+--- a/OptiScaler/dlssnr/DlssNr_MenuPresets.cpp
++++ b/OptiScaler/dlssnr/DlssNr_MenuPresets.cpp
+@@ -75,10 +75,10 @@ void RenderPresets(Config* config)
+         "Hold frame, Compare and the debug views. Files: the nr-presets folder beside OptiScaler.");
+     ImGui::BeginDisabled(selected.empty() || calibrating);
+     if (ImGui::Button("Load"))
+-        done(Presets::Load(selected, *config), std::format("Loaded preset \"{}\".", selected));
++        done(Presets::Load(selected, *config), std::format("已加载预设“{}”。", selected));
+     ImGui::SameLine();
+     if (ImGui::Button("Overwrite"))
+-        done(Presets::Save(selected, *config), std::format("Preset \"{}\" now holds the current settings.", selected));
++        done(Presets::Save(selected, *config), std::format("已用当前设置覆盖预设“{}”。", selected));
+     ImGui::SameLine();
+     if (ImGui::Button("Delete"))
+         ImGui::OpenPopup("Delete NR preset");
+@@ -89,7 +89,7 @@ void RenderPresets(Config* config)
+         if (ImGui::Button("Delete it"))
+         {
+             const auto gone = selected;
+-            if (done(Presets::Delete(gone), std::format("Deleted preset \"{}\".", gone)))
++            if (done(Presets::Delete(gone), std::format("已删除预设“{}”。", gone)))
+                 relist({});
+             ImGui::CloseCurrentPopup();
+         }
+@@ -105,8 +105,8 @@ void RenderPresets(Config* config)
+     {
+         const std::string name = Presets::Cleaned(typed);
+         if (Presets::Exists(name))
+-            message = "A preset with that name exists already. Select it and use Overwrite, or type another name.";
+-        else if (done(Presets::Save(name, *config), std::format("Saved the current settings as preset \"{}\".", name)))
++            message = "已存在同名预设。请换个名字，或选中后点“覆盖”。";
++        else if (done(Presets::Save(name, *config), std::format("已保存预设“{}”。", name)))
+         {
+             relist(name);
+             typed[0] = '\0';
+@@ -117,7 +117,7 @@ void RenderPresets(Config* config)
+     if (ImGui::Button("Rename selected"))
+     {
+         const std::string name = Presets::Cleaned(typed), old = selected;
+-        if (done(Presets::Rename(old, name), std::format("Renamed preset \"{}\" to \"{}\".", old, name)))
++        if (done(Presets::Rename(old, name), std::format("预设“{}”已改名为“{}”。", old, name)))
+         {
+             relist(name);
+             if (goal == old)
+diff --git a/OptiScaler/dlssnr/DlssNr_PipelineUi.h b/OptiScaler/dlssnr/DlssNr_PipelineUi.h
+index 45e063e..80c1d16 100644
+--- a/OptiScaler/dlssnr/DlssNr_PipelineUi.h
++++ b/OptiScaler/dlssnr/DlssNr_PipelineUi.h
+@@ -1,6 +1,7 @@
+-#pragma once
++﻿#pragma once
+ 
+ #include <imgui/imgui.h>
++#include <menu/MenuZh.h>
+ #include <algorithm>
+ #include <string>
+ #include <vector>
+@@ -118,10 +119,10 @@ inline void Draw(const View& view, Section& selected)
+         { view.rayReconstruction ? "RR + Super Resolution" : "Super Resolution",
+           split ? "Clean game image" : "Game upscaler" },
+         { "Game effects + HUD", "Game rendering" },
+-        { "Prepare NR input", "HDR / paper white / " + std::to_string(view.scalePercent) + "%", (int) Section::Input },
+-        { "NR model", std::to_string(view.passes) + (view.passes == 1 ? " pass" : " passes"), (int) Section::Model },
++        { "Prepare NR input", "HDR / 纸白亮度 / " + std::to_string(view.scalePercent) + "%", (int) Section::Input },
++        { "NR model", std::to_string(view.passes) + " 轮", (int) Section::Model },
+         { "Apply NR edit", view.applyModel ? "Strength / skin" : "Edit hidden; model runs", (int) Section::Blend },
+-        { "Upscale NR edit", std::string("Separate ") + view.privateUpscaler + " pass (no RR)" },
++        { "Upscale NR edit", std::string("独立 ") + view.privateUpscaler + " 超分（无光线重建）" },
+         { "Game output", "FG / presentation" }
+     };
+     // Parents encode the two branches directly; ordinary routes are simple ordered stages.
+@@ -228,9 +229,9 @@ inline void Draw(const View& view, Section& selected)
+         const auto detailSize = ImGui::CalcTextSize(label.detail.c_str(), nullptr, false, wrapWidth);
+         const float y = at.y + (height - titleSize.y - detailSize.y) * 0.5f;
+         draw->AddText(nullptr, 0.0f, ImVec2(at.x + (nodeWidth - titleSize.x) * 0.5f, y),
+-                      ImGui::GetColorU32(ImGuiCol_Text), label.title, nullptr, wrapWidth);
++                      ImGui::GetColorU32(ImGuiCol_Text), MenuZh::Format(label.title), nullptr, wrapWidth);
+         draw->AddText(nullptr, 0.0f, ImVec2(at.x + (nodeWidth - detailSize.x) * 0.5f, y + titleSize.y),
+-                      ImGui::GetColorU32(editable ? ImGuiCol_Text : ImGuiCol_TextDisabled), label.detail.c_str(),
++                      ImGui::GetColorU32(editable ? ImGuiCol_Text : ImGuiCol_TextDisabled), MenuZh::Format(label.detail.c_str()),
+                       nullptr, wrapWidth);
+         ImGui::PopID();
+     }
+diff --git a/OptiScaler/dlssnr/DlssNr_Presets.cpp b/OptiScaler/dlssnr/DlssNr_Presets.cpp
+index 9bdf0d9..a0e756c 100644
+--- a/OptiScaler/dlssnr/DlssNr_Presets.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Presets.cpp
+@@ -215,17 +215,17 @@ std::string NameError(const std::string& raw)
+ {
+     const auto name = Trimmed(raw);
+     if (name.empty())
+-        return "Type a name for the preset.";
++        return "请输入预设名称。";
+     if (name.size() > 64)
+-        return "A preset name can have 64 characters at most.";
++        return "名称最多 64 个字节，中文约 21 字。";
+     for (const unsigned char c : name)
+         if (c < 32 || std::strchr("\\/:*?\"<>|", c))
+-            return "A preset name cannot contain \\ / : * ? \" < > |";
++            return "名称不能包含 \\ / : * ? \" < > |";
+     for (const char* reserved :
+          { "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+            "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" })
+         if (!_stricmp(name.c_str(), reserved))
+-            return "Windows reserves that name; choose another.";
++            return "这是 Windows 保留名称，请换一个。";
+     return {};
+ }
+ 
+@@ -250,7 +250,7 @@ std::string Save(const std::string& name, Config& config)
+     // (A preset with every option unset still needs its section, so that the file is a preset.)
+     file.SetValue(kSection, "PresetVersion", "1");
+     if (file.SaveFile(File(name).c_str()) < 0)
+-        return "The preset could not be written to " + ToUtf8(File(name)) + ".";
++        return "无法保存预设到 " + ToUtf8(File(name)) + ".";
+     return {};
+ }
+ 
+@@ -259,11 +259,11 @@ std::string Read(const std::string& name, Values& values)
+     if (const auto problem = NameError(name); !problem.empty())
+         return problem;
+     if (!Exists(name))
+-        return "There is no preset named \"" + Trimmed(name) + "\".";
++        return "找不到预设“" + Trimmed(name) + "”。";
+     CSimpleIniA file;
+     file.SetUnicode();
+     if (file.LoadFile(File(name).c_str()) < 0)
+-        return "The preset \"" + Trimmed(name) + "\" could not be read.";
++        return "预设“" + Trimmed(name) + "”读取失败。";
+     CSimpleIniA::TNamesDepend keys;
+     file.GetAllKeys(kSection, keys);
+     values.clear();
+@@ -271,7 +271,7 @@ std::string Read(const std::string& name, Values& values)
+         if (const char* value = file.GetValue(kSection, key.pItem, nullptr))
+             values[key.pItem] = value;
+     if (values.empty())
+-        return "The file of preset \"" + Trimmed(name) + "\" holds no settings.";
++        return "预设“" + Trimmed(name) + "”中没有设置项。";
+     return {};
+ }
+ 
+@@ -289,13 +289,13 @@ std::string Rename(const std::string& from, const std::string& to)
+     if (const auto problem = NameError(to); !problem.empty())
+         return problem;
+     if (!Exists(from))
+-        return "There is no preset named \"" + Trimmed(from) + "\".";
++        return "找不到预设“" + Trimmed(from) + "”。";
+     // A change of letter case only is the same file to Windows: that rename is allowed.
+     if (Exists(to) && _stricmp(Trimmed(from).c_str(), Trimmed(to).c_str()))
+-        return "A preset named \"" + Trimmed(to) + "\" exists already.";
++        return "预设“" + Trimmed(to) + "”已存在。";
+     std::error_code error;
+     std::filesystem::rename(File(from), File(to), error);
+-    return error ? "The preset could not be renamed: " + error.message() : std::string {};
++    return error ? "重命名失败，" + error.message() : std::string {};
+ }
+ 
+ std::string Delete(const std::string& name)
+@@ -304,7 +304,7 @@ std::string Delete(const std::string& name)
+         return problem;
+     std::error_code error;
+     if (!std::filesystem::remove(File(name), error) || error)
+-        return "The preset \"" + Trimmed(name) + "\" could not be deleted.";
++        return "预设“" + Trimmed(name) + "”删除失败。";
+     return {};
+ }
+ } // namespace DlssNr::Presets
+diff --git a/OptiScaler/include/imgui/imgui.cpp b/OptiScaler/include/imgui/imgui.cpp
+index eae1724..f462bfc 100644
+--- a/OptiScaler/include/imgui/imgui.cpp
++++ b/OptiScaler/include/imgui/imgui.cpp
+@@ -1,4 +1,4 @@
+-// dear imgui, v1.92.0 WIP
++﻿// dear imgui, v1.92.0 WIP
+ // (main code and documentation)
+ 
+ // Help:
+@@ -1116,6 +1116,7 @@ CODE
+ #endif
+ 
+ #include "imgui.h"
++#include "../../menu/MenuZh.h"
+ #ifndef IMGUI_DISABLE
+ #include "imgui_internal.h"
+ 
+@@ -2246,6 +2247,7 @@ void ImFormatStringToTempBuffer(const char** out_buf, const char** out_buf_end,
+ //  ImFormatStringToTempBuffer(token, ...);
+ void ImFormatStringToTempBufferV(const char** out_buf, const char** out_buf_end, const char* fmt, va_list args)
+ {
++    fmt = MenuZh::Format(fmt);
+     ImGuiContext& g = *GImGui;
+     if (fmt[0] == '%' && fmt[1] == 's' && fmt[2] == 0)
+     {
+@@ -3698,6 +3700,7 @@ const char* ImGui::FindRenderedTextEnd(const char* text, const char* text_end)
+ // RenderText***() functions calls ImDrawList::AddText() calls ImBitmapFont::RenderText()
+ void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool hide_text_after_hash)
+ {
++    MenuZh::Visible(text, text_end, hide_text_after_hash);
+     ImGuiContext& g = *GImGui;
+     ImGuiWindow* window = g.CurrentWindow;
+ 
+@@ -3724,6 +3727,7 @@ void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool
+ 
+ void ImGui::RenderTextWrapped(ImVec2 pos, const char* text, const char* text_end, float wrap_width)
+ {
++    MenuZh::Visible(text, text_end);
+     ImGuiContext& g = *GImGui;
+     ImGuiWindow* window = g.CurrentWindow;
+ 
+@@ -3745,6 +3749,7 @@ void ImGui::RenderTextWrapped(ImVec2 pos, const char* text, const char* text_end
+ // better advantage of the render function taking size into account for coarse clipping.
+ void ImGui::RenderTextClippedEx(ImDrawList* draw_list, const ImVec2& pos_min, const ImVec2& pos_max, const char* text, const char* text_display_end, const ImVec2* text_size_if_known, const ImVec2& align, const ImRect* clip_rect)
+ {
++    MenuZh::Visible(text, text_display_end);
+     // Perform CPU side clipping for single clipped element to avoid using scissor state
+     ImVec2 pos = pos_min;
+     const ImVec2 text_size = text_size_if_known ? *text_size_if_known : CalcTextSize(text, text_display_end, false, 0.0f);
+@@ -3773,6 +3778,7 @@ void ImGui::RenderTextClippedEx(ImDrawList* draw_list, const ImVec2& pos_min, co
+ 
+ void ImGui::RenderTextClipped(const ImVec2& pos_min, const ImVec2& pos_max, const char* text, const char* text_end, const ImVec2* text_size_if_known, const ImVec2& align, const ImRect* clip_rect)
+ {
++    MenuZh::Visible(text, text_end, true);
+     // Hide anything after a '##' string
+     const char* text_display_end = FindRenderedTextEnd(text, text_end);
+     const int text_len = (int)(text_display_end - text);
+@@ -3791,6 +3797,7 @@ void ImGui::RenderTextClipped(const ImVec2& pos_min, const ImVec2& pos_max, cons
+ // This is because in the context of tabs we selectively hide part of the text when the Close Button appears, but we don't want the ellipsis to move.
+ void ImGui::RenderTextEllipsis(ImDrawList* draw_list, const ImVec2& pos_min, const ImVec2& pos_max, float ellipsis_max_x, const char* text, const char* text_end_full, const ImVec2* text_size_if_known)
+ {
++    MenuZh::Visible(text, text_end_full, true);
+     ImGuiContext& g = *GImGui;
+     if (text_end_full == NULL)
+         text_end_full = FindRenderedTextEnd(text);
+@@ -6150,6 +6157,7 @@ void ImGui::Render()
+ // CalcTextSize("") should return ImVec2(0.0f, g.FontSize)
+ ImVec2 ImGui::CalcTextSize(const char* text, const char* text_end, bool hide_text_after_double_hash, float wrap_width)
+ {
++    MenuZh::Visible(text, text_end, hide_text_after_double_hash);
+     ImGuiContext& g = *GImGui;
+ 
+     const char* text_display_end;
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 942375c..38d503d 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -25,6 +25,7 @@
+ #include "input/input_system.h"
+ 
+ #include "font/Hack_Compressed.h"
++#include "MenuZhFont.h"
+ 
+ #include <proxies/XeSS_Proxy.h>
+ #include <proxies/XeFG_Proxy.h>
+@@ -9768,7 +9769,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
+         }
+     }
+ 
+-    if (io.Fonts->Fonts.empty() && Config::Instance()->UseHQFont.value_or_default())
++    if (io.Fonts->Fonts.empty())
+     {
+         ImFontAtlas* atlas = io.Fonts;
+         atlas->Clear();
+@@ -9785,11 +9786,22 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
+                 atlas->AddFontFromFileTTF(wstring_to_string(Config::Instance()->TTFFontPath.value()).c_str(), fontSize,
+                                           &fontConfig, io.Fonts->GetGlyphRangesDefault());
+         }
+-        else
++        if (!io.FontDefault)
+         {
+-            io.FontDefault = atlas->AddFontFromMemoryCompressedBase85TTF(hack_compressed_compressed_data_base85,
+-                                                                         fontSize, &fontConfig);
++            if (Config::Instance()->UseHQFont.value_or_default())
++                io.FontDefault = atlas->AddFontFromMemoryCompressedBase85TTF(hack_compressed_compressed_data_base85,
++                                                                             fontSize, &fontConfig);
++            else
++            {
++                fontConfig.SizePixels = fontSize;
++                io.FontDefault = atlas->AddFontDefault(&fontConfig);
++            }
+         }
++
++        ImFontConfig cjk;
++        cjk.MergeMode = true;
++        cjk.FontDataOwnedByAtlas = false;
++        atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kMenuFont), sizeof(kMenuFont), fontSize, &cjk, kMenuGlyphs);
+     }
+ 
+     if (!Config::Instance()->OverlayMenu.value_or_default())

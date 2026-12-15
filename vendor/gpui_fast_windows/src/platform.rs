@@ -66,7 +66,6 @@ pub struct WindowsPlatform {
     /// Created with `headless()`: never windowed, and without a real text system.
     headless: bool,
     icon: HICON,
-    background_executor: BackgroundExecutor,
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
     drop_target_helper: Option<crate::fast::drop_target_helper::LazyDropTargetHelper>,
@@ -87,6 +86,7 @@ pub(crate) struct WindowsPlatformInner {
     pub(crate) validation_number: usize,
     main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) dispatcher: Arc<WindowsDispatcher>,
+    foreground_executor: ForegroundExecutor,
 }
 
 pub(crate) struct WindowsPlatformState {
@@ -202,6 +202,7 @@ impl WindowsPlatform {
             headless || cfg!(feature = "d3d11"),
             WINDOWING_REQUIRES_D3D11
         );
+        crate::fast::winrt_factory::keep_factories_loaded();
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
@@ -228,7 +229,6 @@ impl WindowsPlatform {
             validation_number,
             main_sender: Some(main_sender),
             main_receiver: Some(main_receiver),
-            dispatcher: None,
         };
         // A hidden top-level window rather than a message-only one, since only
         // top-level windows receive system broadcasts such as `WM_DISPLAYCHANGE`
@@ -261,17 +261,13 @@ impl WindowsPlatform {
                 .set(power_status.SystemStatusFlag == 1),
             Err(error) => log::warn!("Failed to query Windows battery saver status: {error}"),
         }
-        let dispatcher = context
-            .dispatcher
-            .take()
-            .context("CreateWindowExW did not run correctly")?;
         let handle = result?;
 
         let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
             .is_ok_and(|value| value == "true" || value == "1");
-        let background_executor = BackgroundExecutor::new(dispatcher.clone());
-        let foreground_executor = ForegroundExecutor::new(dispatcher);
-        let system_notifications = SystemNotificationState::new(&foreground_executor);
+        let foreground_executor = inner.foreground_executor.clone();
+        let system_notifications =
+            SystemNotificationState::new(foreground_executor.background_executor());
 
         let drop_target_helper =
             (!headless).then(crate::fast::drop_target_helper::LazyDropTargetHelper::new);
@@ -289,7 +285,6 @@ impl WindowsPlatform {
             vsync_stop: RefCell::new(None),
             headless,
             icon,
-            background_executor,
             foreground_executor,
             text_system,
             suspend_resume_notification: RefCell::new(None),
@@ -359,7 +354,8 @@ impl WindowsPlatform {
             .map(|menu| (menu.name.clone(), menu.description.clone()))
             .collect::<Vec<_>>();
         let recent_workspaces = borrow.recent_workspaces.clone();
-        self.background_executor
+        self.foreground_executor
+            .background_executor()
             .spawn(async move {
                 update_jump_list(&recent_workspaces, &dock_menus).log_err();
             })
@@ -386,11 +382,13 @@ impl WindowsPlatform {
             .map(|menu| (menu.name.clone(), menu.description.clone()))
             .collect::<Vec<_>>();
         let recent_workspaces = jump_list.recent_workspaces.clone();
-        self.background_executor.spawn(async move {
-            update_jump_list(&recent_workspaces, &dock_menus)
-                .log_err()
-                .unwrap_or_default()
-        })
+        self.foreground_executor
+            .background_executor()
+            .spawn(async move {
+                update_jump_list(&recent_workspaces, &dock_menus)
+                    .log_err()
+                    .unwrap_or_default()
+            })
     }
 
     fn find_current_active_window(&self) -> Option<HWND> {
@@ -478,7 +476,7 @@ impl WindowsPlatform {
         }
         self.inner.state.graphics.borrow_mut().take();
         #[cfg(feature = "d3d11")]
-        gpui_d3d11::fast::release_dynamic_texture_device();
+        gpui_renderer_d3d11::fast::release_dynamic_texture_device();
     }
 
     fn begin_vsync_thread(
@@ -493,9 +491,11 @@ impl WindowsPlatform {
         let fast_frame_wake =
             crate::fast::frame_schedule::frame_wake(&self.inner.state.draw_coordinator);
 
-        std::thread::Builder::new()
-            .name("VSyncProvider".to_owned())
-            .spawn(move || {
+        self.foreground_executor
+            .background_executor()
+            .dedicated()
+            .name("VSyncProvider")
+            .spawn(move |_| async move {
                 let vsync_provider = VSyncProvider::new();
                 let mut fast_worker = crate::fast::frame_schedule::Worker::new(
                     fast_frame_wake,
@@ -503,7 +503,7 @@ impl WindowsPlatform {
                 );
                 while crate::fast::frame_schedule::Worker::wait(&fast_worker, &stop) {
                     let signal_source = crate::fast::frame_schedule::next(&vsync_provider);
-                    let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
+                    let signal_at = PlatformFrameSignal::capture(gpui_scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
@@ -518,6 +518,15 @@ impl WindowsPlatform {
                         break;
                     };
                     for hwnd in all_windows.read().iter() {
+                        // Pair each wake with its window request even if the HWND
+                        // is still hidden. A pending bit without a worker wake
+                        // prevents every subsequent request from scheduling.
+                        // Take it before testing visibility so a concurrent show
+                        // or restore can always queue the next frame.
+                        let requested = crate::fast::frame_schedule::take_request(
+                            hwnd.as_raw(),
+                            &hwnd.fast_frame_request,
+                        );
                         let presentable = is_window_presentable(hwnd.as_raw());
                         if hwnd.presentable.swap(presentable, Ordering::Relaxed) != presentable {
                             unsafe {
@@ -530,20 +539,19 @@ impl WindowsPlatform {
                             }
                             .log_err();
                         }
-                        if !crate::fast::frame_schedule::take_request(
-                            hwnd.as_raw(),
-                            &hwnd.fast_frame_request,
-                        ) {
+                        if !presentable {
+                            // A hidden, minimized or cloaked window gets no
+                            // frames until it can be seen, as `WindowVisibility::Hidden`
+                            // promises, so don't latch a signal or invalidate it.
+                            // The first vsync that finds it presentable does both.
+                            hwnd.frame_signal.take();
+                            continue;
+                        }
+                        if !requested {
                             continue;
                         }
                         if let Some(signal_at) = signal_at {
-                            if presentable {
-                                hwnd.frame_signal.record(signal_at, signal_source);
-                            } else {
-                                // Hidden, minimized or cloaked windows may not
-                                // paint until shown, so don't latch a signal.
-                                hwnd.frame_signal.take();
-                            }
+                            hwnd.frame_signal.record(signal_at, signal_source);
                         }
                         unsafe {
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
@@ -555,7 +563,7 @@ impl WindowsPlatform {
                     }
                 }
             })
-            .unwrap();
+            .detach();
     }
 }
 
@@ -598,10 +606,6 @@ impl Platform for WindowsPlatform {
             os: gpui::OperatingSystem::Windows,
             target: gpui::PlatformTarget::Native,
         }
-    }
-
-    fn background_executor(&self) -> BackgroundExecutor {
-        self.background_executor.clone()
     }
 
     fn foreground_executor(&self) -> ForegroundExecutor {
@@ -669,6 +673,7 @@ impl Platform for WindowsPlatform {
                 callback();
             },
         );
+        crate::fast::popup_host::platform_stopped();
     }
 
     fn quit(&self) {
@@ -711,13 +716,13 @@ impl Platform for WindowsPlatform {
             return;
         };
         let script = r#"
-            $pidToWaitFor = $env:ZED_RESTART_PID
-            $exePath = $env:ZED_RESTART_EXECUTABLE
-            $argumentList = $env:ZED_RESTART_ARGUMENTS
+            $pidToWaitFor = $env:GPUI_RESTART_PID
+            $exePath = $env:GPUI_RESTART_EXECUTABLE
+            $argumentList = $env:GPUI_RESTART_ARGUMENTS
 
-            [Environment]::SetEnvironmentVariable("ZED_RESTART_PID", $null)
-            [Environment]::SetEnvironmentVariable("ZED_RESTART_EXECUTABLE", $null)
-            [Environment]::SetEnvironmentVariable("ZED_RESTART_ARGUMENTS", $null)
+            [Environment]::SetEnvironmentVariable("GPUI_RESTART_PID", $null)
+            [Environment]::SetEnvironmentVariable("GPUI_RESTART_EXECUTABLE", $null)
+            [Environment]::SetEnvironmentVariable("GPUI_RESTART_ARGUMENTS", $null)
 
             while ($true) {
                 $process = Get-Process -Id $pidToWaitFor -ErrorAction SilentlyContinue
@@ -749,9 +754,9 @@ impl Platform for WindowsPlatform {
                 command
                     .arg("-command")
                     .arg(script)
-                    .env("ZED_RESTART_PID", pid.to_string())
-                    .env("ZED_RESTART_EXECUTABLE", app_path)
-                    .env("ZED_RESTART_ARGUMENTS", arguments);
+                    .env("GPUI_RESTART_PID", pid.to_string())
+                    .env("GPUI_RESTART_EXECUTABLE", app_path)
+                    .env("GPUI_RESTART_ARGUMENTS", arguments);
                 #[allow(
                     clippy::disallowed_methods,
                     reason = "We are restarting ourselves, using std command thus is fine"
@@ -796,18 +801,6 @@ impl Platform for WindowsPlatform {
             .set(Some(callback));
     }
 
-    #[cfg(feature = "screen-capture")]
-    fn is_screen_capture_supported(&self) -> bool {
-        true
-    }
-
-    #[cfg(feature = "screen-capture")]
-    fn screen_capture_sources(
-        &self,
-    ) -> futures::channel::oneshot::Receiver<Result<Vec<Rc<dyn ScreenCaptureSource>>>> {
-        gpui::scap_screen_capture::scap_screen_sources(&self.foreground_executor)
-    }
-
     fn active_window(&self) -> Option<AnyWindowHandle> {
         let active_window_hwnd = unsafe { GetActiveWindow() };
         self.window_from_hwnd(active_window_hwnd)
@@ -841,7 +834,8 @@ impl Platform for WindowsPlatform {
             return;
         }
         let url_string = url.to_string();
-        self.background_executor()
+        self.foreground_executor
+            .background_executor()
             .spawn(async move {
                 open_target(&url_string)
                     .with_context(|| format!("Opening url: {}", url_string))
@@ -893,7 +887,8 @@ impl Platform for WindowsPlatform {
             return;
         }
         let path = path.to_path_buf();
-        self.background_executor()
+        self.foreground_executor
+            .background_executor()
             .spawn(async move {
                 open_target_in_explorer(&path)
                     .with_context(|| format!("Revealing path {} in explorer", path.display()))
@@ -907,7 +902,8 @@ impl Platform for WindowsPlatform {
             return;
         }
         let path = path.to_path_buf();
-        self.background_executor()
+        self.foreground_executor
+            .background_executor()
             .spawn(async move {
                 open_target(&path)
                     .with_context(|| format!("Opening {} with system", path.display()))
@@ -990,7 +986,7 @@ impl Platform for WindowsPlatform {
 
     fn show_system_notification(&self, notification: gpui::SystemNotification) {
         let app_identity = self.app_identity.borrow().clone();
-        self.system_notifications.borrow().show(
+        self.system_notifications.borrow_mut().show(
             self.has_package_identity,
             app_identity,
             notification,
@@ -999,7 +995,7 @@ impl Platform for WindowsPlatform {
 
     fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
         self.system_notifications
-            .borrow()
+            .borrow_mut()
             .dismiss(&self.foreground_executor, tag)
     }
 
@@ -1122,7 +1118,8 @@ impl Platform for WindowsPlatform {
             .encode_utf16()
             .chain(Some(0))
             .collect_vec();
-        self.background_executor().spawn(async move {
+        let executor = self.foreground_executor.background_executor();
+        executor.spawn(async move {
             let credentials = CREDENTIALW {
                 LastWritten: unsafe { GetSystemTimeAsFileTime() },
                 Flags: CRED_FLAGS(0),
@@ -1151,7 +1148,8 @@ impl Platform for WindowsPlatform {
             .encode_utf16()
             .chain(Some(0))
             .collect_vec();
-        self.background_executor().spawn(async move {
+        let executor = self.foreground_executor.background_executor();
+        executor.spawn(async move {
             let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
             let result = unsafe {
                 CredReadW(
@@ -1187,7 +1185,8 @@ impl Platform for WindowsPlatform {
             .encode_utf16()
             .chain(Some(0))
             .collect_vec();
-        self.background_executor().spawn(async move {
+        let executor = self.foreground_executor.background_executor();
+        executor.spawn(async move {
             unsafe {
                 CredDeleteW(
                     PCWSTR::from_raw(target_name.as_ptr()),
@@ -1225,16 +1224,16 @@ impl Platform for WindowsPlatform {
 }
 
 impl WindowsPlatformInner {
-    fn new(context: &mut PlatformWindowCreateContext) -> Result<Rc<Self>> {
+    fn new(
+        context: &mut PlatformWindowCreateContext,
+        dispatcher: Arc<WindowsDispatcher>,
+    ) -> Result<Rc<Self>> {
         let state = WindowsPlatformState::new();
         Ok(Rc::new(Self {
             state,
             raw_window_handles: context.raw_window_handles.clone(),
-            dispatcher: context
-                .dispatcher
-                .as_ref()
-                .context("missing dispatcher")?
-                .clone(),
+            foreground_executor: ForegroundExecutor::new(dispatcher.clone()),
+            dispatcher,
             validation_number: context.validation_number,
             main_receiver: context
                 .main_receiver
@@ -1284,8 +1283,7 @@ impl WindowsPlatformInner {
         let handled = match msg {
             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
             | WM_GPUI_DOCK_MENU_ACTION
-            | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
-            | WM_GPUI_DISPLAYS_CHANGED => {
+            | WM_GPUI_KEYBOARD_LAYOUT_CHANGED => {
                 crate::fast::app_borrow::handle_event(self, msg, wparam, lparam)
             }
             #[cfg(feature = "d3d11")]
@@ -1300,7 +1298,7 @@ impl WindowsPlatformInner {
             }
             WM_TIMER => crate::fast::app_borrow::handle_timer(self, wparam),
             WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
-            WM_DISPLAYCHANGE => self.handle_display_change(handle),
+            WM_DISPLAYCHANGE => self.handle_display_change(),
             WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
             _ => None,
@@ -1322,33 +1320,24 @@ impl WindowsPlatformInner {
             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD => self.run_foreground_task(),
             WM_GPUI_DOCK_MENU_ACTION => self.handle_dock_action_event(lparam.0 as _),
             WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
-            WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
             _ => unreachable!(),
         }
     }
 
-    fn handle_display_change(&self, handle: HWND) -> Option<isize> {
+    fn handle_display_change(self: &Rc<Self>) -> Option<isize> {
         // Broadcasts can be delivered while the app is mid-update, e.g. inside a
-        // COM call, so report the change from the message loop instead.
-        unsafe {
-            PostMessageW(
-                Some(handle),
-                WM_GPUI_DISPLAYS_CHANGED,
-                WPARAM(self.validation_number),
-                LPARAM(0),
-            )
-            .log_err();
-        }
-        Some(0)
-    }
-
-    fn handle_displays_changed(&self) -> Option<isize> {
-        self.with_callback(
-            |callbacks| &callbacks.displays_changed,
-            |callback| callback(),
-        );
+        // COM call, so run the callback from a foreground task instead.
+        let this = self.clone();
+        self.foreground_executor
+            .spawn(async move {
+                this.with_callback(
+                    |callbacks| &callbacks.displays_changed,
+                    |callback| callback(),
+                )
+            })
+            .detach();
         Some(0)
     }
 
@@ -1470,26 +1459,28 @@ impl WindowsPlatformInner {
         Some(0)
     }
 
-    fn handle_power_broadcast(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
-        match wparam.0 as u32 {
-            PBT_APMSUSPEND => {
-                self.with_callback(|callbacks| &callbacks.system_sleep, |callback| callback());
-            }
-            PBT_APMRESUMEAUTOMATIC => {
-                self.with_callback(|callbacks| &callbacks.system_wake, |callback| callback());
-            }
-            PBT_POWERSETTINGCHANGE => {
-                if let Some(enabled) = unsafe { power_saving_status(lparam) } {
-                    if self.state.low_power_mode_enabled.replace(enabled) != enabled {
-                        self.with_callback(
-                            |callbacks| &callbacks.low_power_mode_change,
-                            |callback| callback(),
-                        );
-                    }
+    fn handle_power_broadcast(self: &Rc<Self>, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        let event = wparam.0 as u32;
+        let project: fn(&PlatformCallbacks) -> &Cell<Option<Box<dyn FnMut()>>> = match event {
+            PBT_APMSUSPEND => |callbacks| &callbacks.system_sleep,
+            PBT_APMRESUMEAUTOMATIC => |callbacks| &callbacks.system_wake,
+            // The setting behind `lparam` is only valid during this broadcast,
+            // so it is read now and only the callback runs later.
+            PBT_POWERSETTINGCHANGE => match unsafe { power_saving_status(lparam) } {
+                Some(enabled) if self.state.low_power_mode_enabled.replace(enabled) != enabled => {
+                    |callbacks| &callbacks.low_power_mode_change
                 }
-            }
-            _ => {}
-        }
+                _ => return Some(1),
+            },
+            _ => return Some(1),
+        };
+        // Broadcasts can be delivered while the app is mid-update, e.g. inside a
+        // COM call, so run the callback from a foreground task instead. As on
+        // macOS, this means the system no longer waits for the sleep callback.
+        let this = self.clone();
+        self.foreground_executor
+            .spawn(async move { this.with_callback(project, |callback| callback()) })
+            .detach();
         Some(1)
     }
 
@@ -1601,7 +1592,6 @@ struct PlatformWindowCreateContext {
     validation_number: usize,
     main_sender: Option<PriorityQueueSender<RunnableVariant>>,
     main_receiver: Option<PriorityQueueReceiver<RunnableVariant>>,
-    dispatcher: Option<Arc<WindowsDispatcher>>,
 }
 
 fn has_package_identity() -> bool {
@@ -1879,13 +1869,13 @@ unsafe extern "system" fn window_procedure(
             creation_context.inner = Some(Err(anyhow!("missing main sender")));
             return LRESULT(0);
         };
-        creation_context.dispatcher = Some(Arc::new(WindowsDispatcher::new(
+        let dispatcher = Arc::new(WindowsDispatcher::new(
             main_sender,
             hwnd,
             creation_context.validation_number,
-        )));
+        ));
 
-        return match WindowsPlatformInner::new(creation_context) {
+        return match WindowsPlatformInner::new(creation_context, dispatcher) {
             Ok(inner) => {
                 let weak = Box::new(Rc::downgrade(&inner));
                 unsafe { set_window_long(hwnd, GWLP_USERDATA, Box::into_raw(weak) as isize) };
@@ -1899,7 +1889,7 @@ unsafe extern "system" fn window_procedure(
         };
     }
 
-    let ptr = unsafe { get_window_long(hwnd, GWLP_USERDATA) } as *mut Weak<WindowsPlatformInner>;
+    let ptr = get_window_long(hwnd, GWLP_USERDATA) as *mut Weak<WindowsPlatformInner>;
     if ptr.is_null() {
         return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     }
@@ -2076,6 +2066,101 @@ mod tests {
         unsafe { CredFree(credentials as *const _ as _) };
         unsafe { CredDeleteW(target_name, CRED_TYPE_GENERIC, None) }.unwrap();
         result.unwrap()
+    }
+
+    #[test]
+    fn test_broadcasts_run_callbacks_from_message_loop() {
+        use super::WindowsPlatform;
+        use gpui::{Platform as _, PowerMode};
+        use std::{cell::RefCell, rc::Rc};
+        use windows::{
+            Win32::{
+                Foundation::{LPARAM, WPARAM},
+                System::SystemServices::GUID_POWER_SAVING_STATUS,
+                UI::WindowsAndMessaging::{
+                    DispatchMessageW, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+                    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, SendMessageW,
+                    WM_DISPLAYCHANGE, WM_POWERBROADCAST,
+                },
+            },
+            core::GUID,
+        };
+
+        // `POWERBROADCAST_SETTING` with room for the 4-byte power saving status.
+        #[repr(C)]
+        struct PowerSavingStatus {
+            power_setting: GUID,
+            data_length: u32,
+            data: u32,
+        }
+        let power_saving_status = |enabled: bool| PowerSavingStatus {
+            power_setting: GUID_POWER_SAVING_STATUS,
+            data_length: 4,
+            data: enabled as u32,
+        };
+
+        let platform = WindowsPlatform::new(true).unwrap();
+        let events = Rc::new(RefCell::new(Vec::new()));
+        // Set directly rather than through `Platform`, so no real power
+        // notifications are registered while the test runs.
+        let callbacks = &platform.inner.state.callbacks;
+        for (callback, name) in [
+            (&callbacks.system_sleep, "sleep"),
+            (&callbacks.system_wake, "wake"),
+            (&callbacks.low_power_mode_change, "power mode"),
+            (&callbacks.displays_changed, "displays"),
+        ] {
+            let events = events.clone();
+            callback.set(Some(Box::new(move || events.borrow_mut().push(name))));
+        }
+
+        let send = |message: u32, wparam: usize, lparam: isize| unsafe {
+            SendMessageW(
+                platform.handle,
+                message,
+                Some(WPARAM(wparam)),
+                Some(LPARAM(lparam)),
+            )
+            .0
+        };
+        let broadcast = |event: u32, lparam: isize| send(WM_POWERBROADCAST, event as usize, lparam);
+        let initially_low_power = platform.power_mode() == PowerMode::LowPower;
+        assert_eq!(broadcast(PBT_APMSUSPEND, 0), 1);
+        assert_eq!(broadcast(PBT_APMRESUMEAUTOMATIC, 0), 1);
+        let mut status = power_saving_status(!initially_low_power);
+        assert_eq!(
+            broadcast(PBT_POWERSETTINGCHANGE, &raw const status as isize),
+            1
+        );
+        // The setting is only valid during the broadcast, so a later read
+        // would see this instead.
+        std::hint::black_box(&mut status).data = u32::MAX;
+        let unchanged = power_saving_status(!initially_low_power);
+        assert_eq!(
+            broadcast(PBT_POWERSETTINGCHANGE, &raw const unchanged as isize),
+            1
+        );
+
+        assert_eq!(send(WM_DISPLAYCHANGE, 32, 0), 0);
+
+        assert!(events.borrow().is_empty());
+        assert_eq!(
+            platform.power_mode() == PowerMode::LowPower,
+            !initially_low_power
+        );
+
+        let mut message = MSG::default();
+        while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+            unsafe { DispatchMessageW(&message) };
+        }
+        assert_eq!(
+            *events.borrow(),
+            ["sleep", "wake", "power mode", "displays"]
+        );
+        assert_eq!(
+            platform.power_mode() == PowerMode::LowPower,
+            !initially_low_power
+        );
     }
 
     #[test]

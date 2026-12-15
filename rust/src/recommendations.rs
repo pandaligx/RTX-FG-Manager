@@ -16,7 +16,9 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
+pub mod discover;
 mod feeds;
+pub mod game_icons;
 mod installs;
 mod page_cache;
 mod player;
@@ -806,6 +808,8 @@ pub struct Card {
     /// Owner-only byline under the account nickname. Never persist in the public feed.
     #[serde(default, skip_serializing)]
     pub own_signature: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub own_game_icon: bool,
     pub revision: u64,
     pub updated_at: u64,
     #[serde(default)]
@@ -862,6 +866,7 @@ impl Card {
 
     pub fn clear_viewer_flags(&mut self) {
         self.own_signature = None;
+        self.own_game_icon = false;
         self.mine = false;
         self.liked = false;
         self.disliked = false;
@@ -1413,7 +1418,8 @@ impl Client {
                 concat!(
                     "application/json, application/vnd.rtxfg.cards-v2+json, ",
                     "application/vnd.rtxfg.profile-v1+json, application/vnd.rtxfg.links-v1+json, ",
-                    "application/vnd.rtxfg.pascal-v1+json"
+                    "application/vnd.rtxfg.pascal-v1+json, application/vnd.rtxfg.opti-accel-v1+json, ",
+                    "application/vnd.rtxfg.game-icons-v1+json"
                 ),
             )
             .header("Cache-Control", "no-cache");
@@ -1650,16 +1656,31 @@ impl Client {
         self.request(Method::GET, "/v1/capabilities", None, false)
     }
 
+    #[cfg(test)]
     fn check_share_service<'a>(&self, recipe: &'a Recipe) -> Result<std::borrow::Cow<'a, Recipe>> {
+        Ok(self.prepare_share(recipe, false)?.0)
+    }
+    fn prepare_share<'a>(
+        &self,
+        recipe: &'a Recipe,
+        with_icon: bool,
+    ) -> Result<(std::borrow::Cow<'a, Recipe>, bool)> {
         let mut payload = recipe.for_service();
+        let mut supports_icon = false;
         let kit = recipe.runtimes.as_ref().is_some_and(|r| r.has_yanyun());
+        let accel = recipe.runtimes.as_ref().is_some_and(|r| r.has_opti_accel());
         let authored_fields = !recipe.subtitle.is_empty()
             || !matches!(
                 recipe.gpu_alias.as_str(),
                 "unknown" | "unchanged" | "rtx4060" | "rtx5090"
             );
-        if kit || authored_fields || !recipe.cpu_model.is_empty() {
+        if kit || accel || authored_fields || !recipe.cpu_model.is_empty() || with_icon {
             let capabilities = self.player_card_capabilities()?;
+            supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
+            ensure!(
+                !accel || capabilities["optiAccel"].as_u64() == Some(1),
+                "推荐服务暂不支持分享 SR/RR 扩展，请稍后再试"
+            );
             ensure!(
                 !kit || capabilities["yanyunNr"].as_u64() == Some(1),
                 "推荐服务尚未支持燕云套件分享，请稍后再试"
@@ -1673,7 +1694,7 @@ impl Client {
                 }
             }
         }
-        Ok(payload)
+        Ok((payload, supports_icon))
     }
 
     pub fn share(
@@ -1682,12 +1703,23 @@ impl Client {
         recipe: &Recipe,
         catalog: &cloud::Catalog,
     ) -> Result<Card> {
+        self.share_with_icon(submission, recipe, catalog, &game_icons::Change::Preserve)
+    }
+    pub fn share_with_icon(
+        &self,
+        submission: &str,
+        recipe: &Recipe,
+        catalog: &cloud::Catalog,
+        change: &game_icons::Change,
+    ) -> Result<Card> {
         recipe.validate(catalog)?;
-        let payload = self.check_share_service(recipe)?;
+        let (payload, supported) =
+            self.prepare_share(recipe, !matches!(change, game_icons::Change::Preserve))?;
+        let body = json!({"submission":submission,"content":payload});
         let card: Card = self.request(
             Method::POST,
             "/v1/recipes",
-            Some(json!({"submission":submission,"content":payload})),
+            Some(if supported { change.apply(body)? } else { body }),
             true,
         )?;
         card.validate(&recipe.game.id, catalog)?;
@@ -1716,6 +1748,15 @@ impl Client {
         recipe: &Recipe,
         catalog: &cloud::Catalog,
     ) -> Result<Card> {
+        self.update_share_with_icon(card, recipe, catalog, &game_icons::Change::Preserve)
+    }
+    pub fn update_share_with_icon(
+        &self,
+        card: &Card,
+        recipe: &Recipe,
+        catalog: &cloud::Catalog,
+        change: &game_icons::Change,
+    ) -> Result<Card> {
         card.validate(&card.content.game.id, catalog)?;
         recipe.validate(catalog)?;
         ensure!(card.mine, "只能修改自己的分享");
@@ -1723,11 +1764,13 @@ impl Client {
             recipe.game.id == card.content.game.id,
             "不能更换已分享方案的游戏"
         );
-        let payload = self.check_share_service(recipe)?;
+        let (payload, supported) =
+            self.prepare_share(recipe, !matches!(change, game_icons::Change::Preserve))?;
+        let body = json!({"revision":card.revision,"content":payload});
         let updated: Card = self.request(
             Method::PUT,
             &recipe_route(card, "")?,
-            Some(json!({"revision":card.revision,"content":payload})),
+            Some(if supported { change.apply(body)? } else { body }),
             true,
         )?;
         updated.validate(&recipe.game.id, catalog)?;
@@ -1836,6 +1879,7 @@ fn error_message(code: &str) -> &'static str {
         "login_required" | "session_expired" => "登录已过期，请重新获取邮箱验证码",
         "invalid_or_expired_code" | "invalid_code" => "验证码不正确或已过期，请重新获取",
         "invalid_email" => "请输入有效邮箱地址",
+        "invalid_game_icon" => "游戏图标无效，请取消附带图标后重试",
         "mail_unavailable" | "mail_busy" => "验证码暂时无法发送，请稍后再试",
         "links_changed" => "主页已在其他设备更新，请重新打开关联平台",
         "account_changed" => "登录账号已更换，请重新打开关联平台",
@@ -2835,6 +2879,55 @@ mod tests {
     pub(super) fn card(gpu: &str, driver: &str, likes: u64) -> Card {
         serde_json::from_value(json!({"id":uuid::Uuid::new_v4().to_string(),"author":uuid::Uuid::new_v4().to_string(),"revision":1,"updatedAt":100,"likes":likes,"liked":false,"mine":false,"status":"visible",
           "content":{"schema":1,"game":{"id":"steam:292030","name":"The Witcher 3"},"title":"Working setup","notes":"DX12","scheme":crate::encore::SCHEME,"patchVersion":"1.1.4","entries":["dxgi.dll"],"renderer":"dx12","gpuModel":gpu,"driver":driver,"gpuAlias":"unchanged","neuralRuntime":"none"}})).unwrap()
+    }
+    #[test]
+    #[cfg(windows)]
+    fn shared_icons_use_opt_in_payloads_but_public_downloads_have_no_login_or_path() -> Result<()> {
+        use game_icons::{Change, Thumbnail};
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"v".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let mut example = card("RTX 3060", "581.80", 2);
+        example.mine = true;
+        let mut published = json!(example);
+        published["ownGameIcon"] = true.into();
+        let mut cleared = json!(example);
+        cleared["revision"] = 2.into();
+        let bgra = [3u8, 20, 219, 255].repeat(4096);
+        let change = Change::Attach(Thumbnail::from_bgra(64, 64, &bgra).unwrap());
+        let bytes = change.apply(json!({}))?["icon"].clone();
+        let key = format!("{:x}", Sha256::digest([219u8, 20, 3, 255].repeat(4096)));
+        let (origin, server) = mock_service(vec![
+            (200, json!({"gameIcons":1})),
+            (200, published),
+            (200, json!({"icons":{(key.clone()):bytes}})),
+            (200, json!({"gameIcons":1})),
+            (200, cleared),
+            (200, json!({})),
+            (200, json!(example)),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let catalog = cloud::bundled();
+        let draft = &example.content;
+        let post =
+            || client.share_with_icon(&uuid::Uuid::new_v4().to_string(), draft, &catalog, &change);
+        let card = post()?;
+        assert!(card.own_game_icon && json!(card).get("ownGameIcon").is_none());
+        let mut got = client.discover_icons(std::slice::from_ref(&key))?;
+        assert_eq!(got.pop().unwrap().1.into_bgra().as_raw(), &bgra);
+        let cleared = client.update_share_with_icon(&card, draft, &catalog, &Change::Clear)?;
+        assert!(!cleared.own_game_icon);
+        assert!(!post()?.own_game_icon);
+        let sent = server.join().unwrap();
+        assert!(sent[1].contains(bytes.as_str().unwrap()) && !sent[1].contains("C:\\"));
+        assert!(sent[2].starts_with(&format!("GET /v1/discover/icons?ids={key} ")));
+        assert!(!sent[2].to_ascii_lowercase().contains("authorization:"));
+        assert!(sent[4].contains("\"icon\":null"));
+        assert!(!sent[6].contains("\"icon\""));
+        Ok(())
     }
     #[test]
     #[cfg(windows)]

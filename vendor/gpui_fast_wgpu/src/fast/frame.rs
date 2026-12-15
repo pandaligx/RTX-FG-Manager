@@ -236,7 +236,7 @@ pub(crate) fn record_frame(
     size: gpui::Size<gpui::DevicePixels>,
     clear_color: wgpu::Color,
 ) -> Result<Option<wgpu::SubmissionIndex>> {
-    record_into(renderer, scene, frame_view, size, clear_color).map(Some)
+    record_into(renderer, scene, frame_view, size, clear_color)
 }
 
 /// Records `scene` into `frame_view`, of `size`, cleared to `clear` first, and
@@ -247,7 +247,7 @@ pub(crate) fn record_into(
     frame_view: &wgpu::TextureView,
     size: gpui::Size<gpui::DevicePixels>,
     clear: wgpu::Color,
-) -> Result<wgpu::SubmissionIndex> {
+) -> Result<Option<wgpu::SubmissionIndex>> {
     // The state is taken for the frame so that it can change while the host
     // lends out the GPU objects.
     let mut state = std::mem::take(host.frame_state());
@@ -263,7 +263,7 @@ fn record_with(
     frame_view: &wgpu::TextureView,
     size: gpui::Size<gpui::DevicePixels>,
     clear: wgpu::Color,
-) -> Result<wgpu::SubmissionIndex> {
+) -> Result<Option<wgpu::SubmissionIndex>> {
     state.bind_groups.begin_frame();
     state.depth.begin_frame();
 
@@ -590,7 +590,7 @@ fn record(
     rasters: &[raster::TileRaster],
     raster_indices: &[usize],
     graph: &DrawGraph,
-) -> wgpu::SubmissionIndex {
+) -> Option<wgpu::SubmissionIndex> {
     let mut encoder = target
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {

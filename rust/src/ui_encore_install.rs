@@ -91,20 +91,34 @@ impl Manager {
             for (index, option) in dlssg_options.iter().enumerate() {
                 body = body.child(dlssg_components(option, index, selected_native.clone(), &tr, cx));
             }
-            for (index, (exe, game)) in opti_options.iter().enumerate() {
+            for (index, (exe, game, accel_supported)) in opti_options.iter().enumerate() {
                 let mut row = div().v_flex().gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(game.clone()))
                     .child(div().text_xs().text_color(cx.theme().muted_foreground).child(exe.clone()));
                 let state = selected_native.clone();
-                let exe = exe.clone();
-                let checked = state.borrow().opti_nr.contains(&exe);
+                let checked = state.borrow().opti_nr.contains(exe);
+                let nr_exe = exe.clone();
                 row = row.child(Checkbox::new(("opti-nr", index))
                     .checked(checked).label(format!("{}  310.9.16", tr.t("DLSS 神经渲染")))
                     .on_click(move |on, window, _| {
                         let mut selected = state.borrow_mut();
-                        if *on { selected.opti_nr.insert(exe.clone()); } else { selected.opti_nr.remove(&exe); }
+                        if *on { selected.opti_nr.insert(nr_exe.clone()); } else { selected.opti_nr.remove(&nr_exe); }
                         window.refresh();
                     }));
+                if *accel_supported {
+                    let state = selected_native.clone();
+                    let checked = state.borrow().opti_accel.contains(exe);
+                    let exe = exe.clone();
+                    row = row.child(Checkbox::new(("opti-sr-rr", index))
+                        .checked(checked).label(tr.t("DLSS 超分辨率与光线重建加速"))
+                        .on_click(move |on, window, _| {
+                            let mut selected = state.borrow_mut();
+                            if *on {selected.opti_accel.insert(exe.clone());} else {selected.opti_accel.remove(&exe);}
+                            window.refresh();
+                        }))
+                        .child(div().pl_6().text_xs().text_color(cx.theme().muted_foreground)
+                            .child(tr.t("RTX 20 / 30 专用。光线重建需要 580 或更高版本驱动。安装后按 Insert 选择模式，保存并重启游戏。")));
+                }
                 body = body.child(row);
             }
             let footer_hint = if !opti_options.is_empty() && dlssg_options.is_empty() && choices.borrow().is_empty() {

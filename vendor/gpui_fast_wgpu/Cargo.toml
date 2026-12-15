@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-fast-wgpu"
-version = "0.1.22"
+version = "0.1.23"
 authors = ["Longbridge"]
 build = false
 include = [
@@ -24,14 +24,14 @@ include = [
     "/LICENSE",
     "/NOTICE",
 ]
-publish = ["crates-io"]
+publish = false
 autolib = false
 autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "gpui_wgpu: GPUI with gpui-fast rendering and layout optimizations"
-documentation = "https://docs.rs/gpui-fast-wgpu/0.1.22/gpui_wgpu/"
+description = "gpui_renderer_wgpu: GPUI with gpui-fast rendering and layout optimizations"
+documentation = "https://docs.rs/gpui-fast-wgpu/0.1.23/gpui_renderer_wgpu/"
 readme = "README.md"
 license = "Apache-2.0"
 repository = "https://github.com/longbridge/gpui-fast"
@@ -40,18 +40,22 @@ resolver = "2"
 [features]
 bench-support = [
     "gpui/bench-support",
-    "dep:image",
+    "headless-renderer",
 ]
 default = []
 font-kit = ["dep:font-kit"]
+headless-renderer = [
+    "gpui/headless-renderer",
+    "dep:image",
+]
 test-support = [
     "gpui/test-support",
-    "dep:image",
+    "headless-renderer",
 ]
 
 [lib]
-name = "gpui_wgpu"
-path = "src/gpui_wgpu.rs"
+name = "gpui_renderer_wgpu"
+path = "src/gpui_renderer_wgpu.rs"
 doctest = false
 
 [dependencies.anyhow]
@@ -64,7 +68,7 @@ version = "1"
 version = "0.19.0"
 
 [dependencies.etagere]
-version = "0.2"
+version = "0.3"
 
 [dependencies.font-kit]
 version = "0.14.1-zed"
@@ -73,13 +77,13 @@ default-features = false
 package = "zed-font-kit"
 
 [dependencies.gpui]
-version = "^0.1.22"
+version = "=0.1.23"
 default-features = false
 package = "gpui-fast"
 
 [dependencies.gpui_util]
-version = "=0.3.16"
-package = "gpui-pre-util"
+version = "=0.3.0"
+package = "gpui_util"
 
 [dependencies.image]
 version = "0.25.1"
@@ -136,9 +140,6 @@ version = "0.2.6"
 [dependencies.tiny-skia]
 version = "0.12"
 
-[dependencies.ttf-parser]
-version = "0.25"
-
 [dependencies.unicode-bidi]
 version = "0.3.18"
 features = ["hardcoded-data"]
@@ -148,7 +149,7 @@ default-features = false
 version = "1.10"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wgpu]
-version = "30.0.1"
+version = "31.0.1"
 features = [
     "std",
     "metal",
@@ -160,7 +161,7 @@ features = [
 default-features = false
 
 [target.'cfg(not(any(target_os = "linux", target_os = "freebsd")))'.dependencies.wgpu]
-version = "30.0.1"
+version = "31.0.1"
 default-features = true
 
 [target.'cfg(target_family = "wasm")'.dependencies.js-sys]
@@ -171,7 +172,7 @@ version = "0.3"
 features = ["HtmlCanvasElement"]
 
 [target.'cfg(target_family = "wasm")'.dependencies.wgpu]
-version = "30.0.1"
+version = "31.0.1"
 features = ["webgl"]
 default-features = false
 

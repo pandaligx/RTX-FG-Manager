@@ -182,7 +182,7 @@ fn region(rects: &[RECT]) -> HRGN {
 
 /// The GPUI window popup window `hwnd` hands its input to.
 fn window_of(hwnd: HWND) -> HWND {
-    HWND(unsafe { get_window_long(hwnd, GWLP_USERDATA) } as *mut c_void)
+    HWND(get_window_long(hwnd, GWLP_USERDATA) as *mut c_void)
 }
 
 fn register() {
@@ -256,6 +256,10 @@ unsafe extern "system" fn input_procedure(
 
 /// What both of a popup's windows answer alike.
 fn handle_common(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+    #[cfg(all(test, feature = "d3d11"))]
+    if super::tests::destroy_owner_on_popup_message(hwnd, msg, wparam) {
+        return Some(LRESULT(0));
+    }
     match msg {
         WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
         WM_ERASEBKGND => Some(LRESULT(1)),

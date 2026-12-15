@@ -2,18 +2,16 @@
 use std::sync::OnceLock;
 use windows::{
     Win32::{
-        Foundation::HWND,
-        Graphics::Gdi::{
-            GetDC, GetDeviceCaps, LOGPIXELSX, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
-            ReleaseDC,
-        },
+        Foundation::{HWND, RECT},
+        Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow},
         System::LibraryLoader::{GetModuleHandleW, GetProcAddress},
         UI::{
+            Controls::{HTHEME, OpenThemeData},
             HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-            WindowsAndMessaging::{GetSystemMetrics, SYSTEM_METRICS_INDEX},
+            WindowsAndMessaging::{AdjustWindowRectEx, WINDOW_EX_STYLE, WINDOW_STYLE},
         },
     },
-    core::{s, w},
+    core::{BOOL, PCWSTR, s, w},
 };
 
 pub(crate) unsafe fn get_dpi_for_window(hwnd: HWND) -> u32 {
@@ -40,26 +38,39 @@ pub(crate) unsafe fn get_dpi_for_window(hwnd: HWND) -> u32 {
     }
 }
 
-pub(crate) unsafe fn get_system_metrics_for_dpi(index: SYSTEM_METRICS_INDEX, dpi: u32) -> i32 {
-    type GetMetrics = unsafe extern "system" fn(SYSTEM_METRICS_INDEX, u32) -> i32;
-    static API: OnceLock<Option<GetMetrics>> = OnceLock::new();
+pub(crate) unsafe fn adjust_window_rect_for_dpi(
+    frame: &mut RECT,
+    style: WINDOW_STYLE,
+    menu: bool,
+    ex_style: WINDOW_EX_STYLE,
+    dpi: u32,
+) -> windows::core::Result<()> {
+    type Adjust =
+        unsafe extern "system" fn(*mut RECT, WINDOW_STYLE, BOOL, WINDOW_EX_STYLE, u32) -> BOOL;
+    static API: OnceLock<Option<Adjust>> = OnceLock::new();
     let api = API.get_or_init(|| unsafe {
         let module = GetModuleHandleW(w!("user32.dll")).ok()?;
-        GetProcAddress(module, s!("GetSystemMetricsForDpi")).map(|proc| {
-            std::mem::transmute::<unsafe extern "system" fn() -> isize, GetMetrics>(proc)
-        })
+        GetProcAddress(module, s!("AdjustWindowRectExForDpi"))
+            .map(|proc| std::mem::transmute::<unsafe extern "system" fn() -> isize, Adjust>(proc))
     });
-    if let Some(api) = api {
-        return unsafe { api(index, dpi) };
-    }
-    let dc = unsafe { GetDC(None) };
-    let system_dpi = if dc.is_invalid() {
-        96
+    if let Some(adjust) = api {
+        unsafe { adjust(frame, style, menu.into(), ex_style, dpi) }.ok()
     } else {
-        let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
-        unsafe { ReleaseDC(None, dc) };
-        if dpi > 0 { dpi } else { 96 }
-    };
-    let value = unsafe { GetSystemMetrics(index) };
-    ((value as i64 * dpi as i64 + system_dpi as i64 / 2) / system_dpi as i64) as i32
+        unsafe { AdjustWindowRectEx(frame, style, menu, ex_style) }
+    }
+}
+
+pub(crate) unsafe fn open_theme_for_dpi(hwnd: Option<HWND>, name: PCWSTR, dpi: u32) -> HTHEME {
+    type Open = unsafe extern "system" fn(HWND, PCWSTR, u32) -> HTHEME;
+    static API: OnceLock<Option<Open>> = OnceLock::new();
+    let api = API.get_or_init(|| unsafe {
+        let module = GetModuleHandleW(w!("uxtheme.dll")).ok()?;
+        GetProcAddress(module, s!("OpenThemeDataForDpi"))
+            .map(|proc| std::mem::transmute::<unsafe extern "system" fn() -> isize, Open>(proc))
+    });
+    if let Some(open) = api {
+        unsafe { open(hwnd.unwrap_or_default(), name, dpi) }
+    } else {
+        unsafe { OpenThemeData(hwnd, name) }
+    }
 }

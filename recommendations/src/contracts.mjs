@@ -124,6 +124,8 @@ export function recipe(input) {
   }
   if(runtimes?.components.some(c=>c.kind==='encorefg')) need(input.scheme==='dlssg-transfusion-1.4.5.3' && Number(input.patchVersion.split('.')[0])>=2,'unsupported_runtime_for_scheme');
   if(runtimes?.components.some(c=>c.kind==='optiscaler-sl')) need(input.scheme==='optiscaler-nr-presr-mfg','unsupported_runtime_for_scheme');
+  if(runtimes?.components.some(c=>c.kind==='optiscaler-srrr')) need(input.scheme==='optiscaler-nr-presr-mfg' &&
+    input.patchVersion==='0.10.11','unsupported_runtime_for_scheme');
   if(input.scheme==='mfg-unlocker-1.6.1-compat'){
     need(input.patchVersion==='1.6.1','invalid_patch_version');
     need(input.neuralRuntime==='none' && (!runtimes || runtimes.components.every(c=>c.kind!=='nr' && (c.source!=='managed' || c.kind==='streamline'))),'unsupported_runtime_for_scheme');

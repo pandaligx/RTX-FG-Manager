@@ -125,6 +125,7 @@ impl DepthTargets {
             return;
         }
         let texture = device.create_texture(&wgpu::TextureDescriptor {
+            texture_binding_view_dimension: None,
             label: Some("fast_depth_texture"),
             size: wgpu::Extent3d {
                 width,

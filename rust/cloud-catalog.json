@@ -3179,18 +3179,18 @@
       "version": "2.7.0"
     },
     {
-      "archive": "optiscaler-nr-0.10.10-base-4127c43edb1f.zip",
+      "archive": "optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip",
       "archive_prefix": "",
       "backends": [
         "optiscaler_nr"
       ],
-      "bytes": 178766224,
+      "bytes": 181258188,
       "component": false,
       "files": [
         {
-          "bytes": 27955672,
+          "bytes": 30966912,
           "name": "dxgi.dll",
-          "sha256": "8456ec3079a358f8b6b1546c3f2ec603ceb413a047f137453c9267ed4c1f5073"
+          "sha256": "2baee8c99637e5d3440ca9dd516d2985901004b2e0bca7b5bd150dc4a23a3802"
         },
         {
           "bytes": 86623,
@@ -3225,7 +3225,7 @@
         {
           "bytes": 897824,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86.dll",
-          "sha256": "c9d4fa4f87b4cdd5cc823b6f6e28aeceba8d16d24259c8425fcf375b3891ca23"
+          "sha256": "703e21b54bfa40e9f360232b65facd1bf4e0878cddea3cf10ad7a2c06a6d13f3"
         },
         {
           "bytes": 2497,
@@ -3235,12 +3235,12 @@
         {
           "bytes": 2827464,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "f19b47b23937108d894392ece7a9df72a38434387c620757f05c9a8d833c1443"
+          "sha256": "695e05ee94c2d2b91a0191d4143c50dc8e5e0757b380135ee01593097976610a"
         },
         {
           "bytes": 20179728,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "50c7c7b3a0921789f86601547d3dcdfa1eb611f28725082db1785797ee29c205"
+          "sha256": "78f5152074f16419a36411d41e5d69f381c0e6e04ff35e54297f2b08d179832c"
         },
         {
           "bytes": 7506544,
@@ -3275,7 +3275,7 @@
         {
           "bytes": 71896,
           "name": "OptiScaler/nvfp4/hybrid/candidate/split-half/params_builder.dll",
-          "sha256": "920cb0bd9639447726d833a70a76b3ecba9a5acc65cf2317783a353583c9c71a"
+          "sha256": "ecfcf581319a339599a0c004f86b0126cf48ef3e52d6d6085133833a2154d11c"
         },
         {
           "bytes": 591,
@@ -3320,7 +3320,7 @@
         {
           "bytes": 71384,
           "name": "OptiScaler/nvfp4/hybrid/expansion/params_builder.dll",
-          "sha256": "2c0bdd4b00048e6f51b62f85aadc62564e0a6abc2ce3c66fb6d006cb2327e815"
+          "sha256": "7c3378cf45bbef50790847344a11b2aa80cd9f99f448e3f11b47161e8c3914ba"
         },
         {
           "bytes": 82712,
@@ -3345,7 +3345,7 @@
         {
           "bytes": 111608,
           "name": "OptiScaler/nvsmooth30.dll",
-          "sha256": "aa03451f27d6f1fac8ad9164e3f0f835129c2582538b5f3e72a035224878b34a"
+          "sha256": "c28d08eaa12bd0c8a0256db50e71012774e4b51e0b8dbeef6d22ef8d3f768306"
         },
         {
           "bytes": 237547,
@@ -3353,27 +3353,27 @@
           "sha256": "6c7fd2932d773f7bd663f15b039855a37813b1dda7f94c11fb1293aad85e5fb8"
         }
       ],
-      "id": "optiscaler-nr-0.10.10-4127c43edb1f",
-      "label": "OptiScaler-NR-PreSR-MFG · 0.10.10",
+      "id": "optiscaler-nr-0.10.11-f132bbcaf1e7",
+      "label": "OptiScaler-NR-PreSR-MFG · 0.10.11",
       "labels": {
-        "en": "OptiScaler-NR-PreSR-MFG · 0.10.10",
-        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.10",
-        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.10",
-        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.10",
-        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.10"
+        "en": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.11"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "optiscaler-nr-presr-mfg",
-      "sha256": "4127c43edb1f43409b53d6c933d649ec25104c9f5b53e8351b08c8bdba7665f7",
-      "upstream_version": "0.10.10",
+      "sha256": "f132bbcaf1e714dcb98f034d73b4f63be0c4c9786cdda4e93fd1bbeb25f909c4",
+      "upstream_version": "0.10.11",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.10-base-4127c43edb1f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.10-base-4127c43edb1f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip"
       },
-      "version": "0.10.10"
+      "version": "0.10.11"
     }
   ],
-  "revision": "bundles-f149f96804a5f52a6e63",
+  "revision": "bundles-66da1a091c99af835c7e",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {

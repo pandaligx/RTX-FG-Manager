@@ -133,13 +133,13 @@ pub(crate) struct WatchedDevice(Arc<parking_lot::Mutex<(ID3D11Device, Option<ID3
 
 impl WatchedDevice {
     pub(crate) fn new(graphics: &crate::graphics::GraphicsSession) -> Self {
-        let device = gpui_d3d11::fast::device(graphics);
+        let device = gpui_renderer_d3d11::fast::device(graphics);
         Self(Arc::new(parking_lot::Mutex::new((device, None))))
     }
 
     /// Called from the device monitor's recovery callback with the new session snapshot.
     pub(crate) fn recovered(&self, graphics: &crate::graphics::GraphicsSession) {
-        let device = gpui_d3d11::fast::device(graphics);
+        let device = gpui_renderer_d3d11::fast::device(graphics);
         let mut watched = self.0.lock();
         watched.0 = device.clone();
         watched.1 = Some(device);
@@ -203,6 +203,9 @@ pub(crate) fn frame_waker(window: &WindowsWindow) -> Option<Rc<dyn Fn()>> {
 }
 
 pub(crate) fn schedule_frame(window: &WindowsWindow) {
+    if window.state.fast_teardown.destroyed() {
+        return;
+    }
     window.state.fast_frame_request.request();
 }
 

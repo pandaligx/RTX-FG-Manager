@@ -214,6 +214,7 @@ pub struct NativeSelections {
     pub runtimes: BTreeMap<String, BTreeSet<runtime_files::NativeComponent>>,
     pub yanyun: BTreeSet<String>,
     pub opti_nr: BTreeSet<String>,
+    pub opti_accel: BTreeSet<String>,
 }
 impl NativeSelections {
     fn clear(&mut self) {
@@ -237,7 +238,7 @@ pub struct PatchInstallPlan {
     pub fingerprint: String,
     pub paths: BTreeSet<String>,
     pub choices: Vec<rtx_fg_manager::encore_install::Choice>,
-    pub opti_options: Vec<(String, String)>,
+    pub opti_options: Vec<(String, String, bool)>,
     pub dlssg_options: Vec<DlssgInstallOption>,
 }
 struct PatchRequest {
@@ -408,6 +409,7 @@ fn display_stamp(target: &core::DeploymentTarget) -> Result<Vec<(u64, u64)>> {
             ".rtx-fg-runtimes/rr/ownership.json",
             ".rtx-fg-runtimes/fg/ownership.json",
             ".rtx-fg-runtimes/optiscaler-sl/ownership.json",
+            ".rtx-fg-runtimes/optiscaler-srrr/ownership.json",
             ".rtx-fg-runtimes/xemfg/ownership.json",
             core::INI,
             rtx_fg_manager::rtxmfg::CONFIG,
@@ -548,8 +550,8 @@ pub struct Controller {
     pub update_cancel: Arc<AtomicBool>,
     pub update: Option<updater::Manifest>,
     pub update_offer: bool,
-    pub install_pending: bool,
-    install_requested: bool,
+    /// Only background checks/downloads are cancelled when the switch is turned off.
+    pub background_update: bool,
     pub download: Option<PathBuf>,
     pub download_progress: updater::DownloadProgress,
     pub last_check: Instant,
@@ -673,8 +675,7 @@ impl Controller {
             update_cancel: Arc::new(AtomicBool::new(false)),
             update: None,
             update_offer: false,
-            install_pending: false,
-            install_requested: false,
+            background_update: false,
             download: None,
             download_progress: Default::default(),
             last_check: Instant::now(),
@@ -777,6 +778,9 @@ impl Controller {
                 Ok(())
             });
         }
+        // Unit tests inject hardware events. A real GPU probe can otherwise
+        // race the in-memory preferences under test. UI smoke builds still probe.
+        #[cfg(not(test))]
         app.channel.job(|c| {
             if let Ok(g) = win::gpu_names() {
                 c.send(Event::Gpu(g));
@@ -787,7 +791,7 @@ impl Controller {
             }
             Ok(())
         });
-        if app.smoke.is_none() && app.boolean("auto_update", true) {
+        if app.smoke.is_none() && !app.read_only && app.automatic_updates() {
             app.check_update(true)
         }
         if app.smoke.is_some() && app.boolean("smoke_scan", false) {
@@ -804,6 +808,11 @@ impl Controller {
             {
                 app.update = Some(m);
                 app.update_offer = app.boolean("smoke_update_offer", false);
+                // Presentation fixture only. install_update rejects every smoke session.
+                if app.boolean("smoke_update_ready", false) {
+                    app.download = Some(app.data.join("ui-smoke-never-install"));
+                    app.update_status = "更新已就绪".into();
+                }
                 if app.update_offer {
                     app.page = 0;
                 }
@@ -2203,7 +2212,6 @@ impl Controller {
             && !self.update_offer
             && !self.update_busy
             && !self.update_installing
-            && !self.install_pending
             && self.confirm.is_none()
     }
 
@@ -2493,6 +2501,13 @@ impl Controller {
             })
             .collect::<Vec<_>>();
         let fingerprint = self.patch_options_fingerprint(&paths);
+        let accel_supported = cfg!(windows)
+            && (self.devices.iter().any(|device| {
+                runtime_files::opti_accel::supports_model(
+                    device.original_name.as_deref().unwrap_or(&device.name),
+                )
+            }) || self.devices.is_empty()
+                && runtime_files::opti_accel::supports_model(&self.gpu));
         let nis_available = self.catalog.packages.iter().any(|p| {
             p.scheme_id == rtx_fg_manager::encore::SCHEME
                 && rtx_fg_manager::encore::supports_220(
@@ -2529,7 +2544,11 @@ impl Controller {
                         }
                         anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
                         if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
-                            opti_options.push((exe, name.clone()));
+                            opti_options.push((
+                                exe,
+                                name.clone(),
+                                accel_supported && version == runtime_files::opti_accel::VERSION,
+                            ));
                             continue;
                         }
                         if dlssg_native_options(&scheme) {
@@ -2636,7 +2655,11 @@ impl Controller {
             selected_native
                 .opti_nr
                 .iter()
-                .all(|exe| plan.opti_options.iter().any(|(path, _)| path == exe)),
+                .all(|exe| plan.opti_options.iter().any(|(path, _, _)| path == exe))
+                && selected_native.opti_accel.iter().all(|exe| plan
+                    .opti_options
+                    .iter()
+                    .any(|(path, _, supported)| path == exe && *supported)),
             "安装计划已变化"
         );
         anyhow::ensure!(
@@ -3418,6 +3441,9 @@ impl Controller {
                             needs_nr |= rtx_fg_manager::neural_runtime::OptiScalerCompanion::needs_file(&game.deployment_target(std::path::Path::new(exe))).unwrap_or(true);
                         }
                         if needs_nr { queue.push(rtx_fg_manager::neural_runtime::OptiScalerCompanion::download()?); }
+                        if targets.iter().any(|exe| selected_native.opti_accel.contains(exe)) {
+                            queue.push(runtime_files::opti_accel::download_file()?);
+                        }
                     }
                     if dlssg_native_options(scheme) {
                         if targets.iter().any(|exe| selected_native.yanyun.contains(exe)) {
@@ -3457,6 +3483,7 @@ impl Controller {
                 }));
                 let mut yanyun = None;
                 let mut opti_nr = None;
+                let mut opti_accel = None;
                 let prepared = if clean {
                     Ok(None)
                 } else {
@@ -3486,6 +3513,12 @@ impl Controller {
                             for target in &destinations {
                                 let existing = core::record(&target.directory)?;
                                 rtx_fg_manager::optiscaler_nr::preflight(target, existing.as_ref().is_some_and(|r|r.backend==rtx_fg_manager::optiscaler_nr::BACKEND))?;
+                                if selected_native.opti_accel.contains(&target.game_exe.display().to_string()) {
+                                    runtime_files::opti_accel::preflight(target, &catalog.selected(&scheme).version)?;
+                                    if opti_accel.is_none() {
+                                        opti_accel = Some(runtime_files::opti_accel::Component::prepare(catalog.prefer_github, &cancel, &mut runtime_progress)?);
+                                    }
+                                }
                             }
                             let nr_targets = destinations.into_iter().filter(|t| selected_native.opti_nr.contains(&t.game_exe.display().to_string())).collect::<Vec<_>>();
                             if !nr_targets.is_empty() {
@@ -3636,6 +3669,11 @@ impl Controller {
                                 payload.upstream_version.as_deref(),
                             ) };
                             let message = deployed?;
+                            if selected_native.opti_accel.contains(&exe) {
+                                opti_accel.as_ref().context("SR/RR 扩展文件不完整")?
+                                    .install(&game.deployment_target(&p))
+                                    .context("补丁已安装，SR/RR 扩展未完成，请重试")?;
+                            }
                             if selected_native.opti_nr.contains(&exe) && let Some(nr) = &opti_nr {
                                 nr.install(&game.deployment_target(&p), &cancel).context("补丁已安装，NR 运行库尚未装好，可重试安装")?;
                             }
@@ -3978,26 +4016,44 @@ impl Controller {
             selected
         }
     }
+    pub fn automatic_updates(&self) -> bool {
+        // Preserve explicit opt-outs written by clients with two separate switches.
+        self.boolean("auto_update", true) && self.boolean("auto_download", true)
+    }
+    pub fn set_automatic_updates(&mut self, enabled: bool) {
+        if self.read_only || self.closing {
+            return;
+        }
+        self.state["auto_update"] = json!(enabled);
+        self.state["auto_download"] = json!(enabled);
+        self.save();
+        if !enabled && self.background_update {
+            self.cancel_update();
+        } else if enabled && self.smoke.is_none() {
+            self.check_update(true);
+        }
+    }
     pub fn cancel_update(&mut self) {
         if self.update_installing {
             return;
         }
         self.update_cancel.store(true, Ordering::Relaxed);
-        self.install_requested = false;
-        self.install_pending = false;
+        self.update_offer = false;
         self.download_progress.bytes_per_second = 0;
         self.update_status = "已取消".into();
         if self.checking {
             self.checking = false;
             self.update_busy = false;
+            self.background_update = false;
         }
     }
     pub fn check_update(&mut self, automatic: bool) {
-        if self.update_busy || self.closing {
+        if self.update_busy || self.closing || self.read_only {
             return;
         }
         self.update_busy = true;
         self.checking = true;
+        self.background_update = automatic;
         self.update_cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.update_cancel.clone();
         self.update_status = "正在检查更新…".into();
@@ -4030,27 +4086,25 @@ impl Controller {
         });
     }
     pub fn download_update(&mut self) {
-        self.page = 2;
-        self.update_offer = false;
-        if self.closing || self.checking || self.update_installing {
+        if self.closing || self.read_only || self.update_busy || self.update.is_none() {
             return;
         }
-        // A click also accepts an in-flight automatic prefetch or a verified cache.
-        self.install_requested = true;
         if self.download.is_some() {
-            self.install_pending = self.smoke.is_none();
+            // Re-open the verified release notes after the user chose Later.
+            self.update_offer = true;
             return;
         }
-        self.start_download(true);
+        self.start_download(false);
     }
-    fn start_download(&mut self, install_requested: bool) {
+    fn start_download(&mut self, background: bool) {
         if self.update_busy || self.closing {
             return;
         }
         let Some(m) = self.update.clone() else { return };
         let preference = self.choice("download_source", "domestic");
         self.tasks.start(true, self.text("更新管理器"));
-        self.install_requested = install_requested;
+        self.update_offer = false;
+        self.background_update = background;
         self.update_status = "正在连接下载服务器…".into();
         self.download_progress = updater::DownloadProgress {
             total: m.bytes,
@@ -4082,14 +4136,25 @@ impl Controller {
         });
     }
     pub fn install_update(&mut self) {
-        if self.busy || self.critical || self.update_busy || self.closing {
+        if self.busy
+            || self.critical
+            || self.hags_writing
+            || self.update_busy
+            || self.closing
+            || self.read_only
+            || self.smoke.is_some()
+        {
+            return;
+        }
+        if self.first_pending_preset().is_some() {
+            self.warning = Some(self.text("请先应用或放弃待修改参数，再重启更新。"));
             return;
         }
         let (Some(path), Some(m)) = (self.download.clone(), self.update.clone()) else {
             return;
         };
-        self.install_pending = false;
-        self.install_requested = false;
+        self.update_offer = false;
+        self.background_update = false;
         self.update_busy = true;
         self.update_installing = true;
         self.tasks.start(true, self.text("更新管理器"));
@@ -4746,6 +4811,7 @@ impl Controller {
                     }
                     self.checking = false;
                     self.update_busy = false;
+                    self.background_update = false;
                     match result {
                         Ok(m) => {
                             self.update_status = if m.is_some() {
@@ -4768,16 +4834,14 @@ impl Controller {
                             if !same {
                                 self.download = None;
                                 self.download_progress = Default::default();
-                                self.install_pending = false;
-                                self.install_requested = false;
                             }
                             if self.update.is_some()
                                 && self.download.is_none()
-                                && self.boolean("auto_download", false)
+                                && self.automatic_updates()
                             {
-                                // Prefetch preserves the saved option without silently
-                                // restarting users who have not accepted this update.
-                                self.start_download(false);
+                                self.start_download(automatic);
+                            } else if self.download.is_some() {
+                                self.update_status = "更新已就绪".into();
                             }
                         }
                         Err(e) => {
@@ -4801,7 +4865,9 @@ impl Controller {
                     };
                     self.update_status = verified.into();
                     self.log(verified);
-                    self.install_pending = self.install_requested && self.smoke.is_none();
+                    // The transfer has verified the candidate. A download never
+                    // authorizes a restart, even if started from a manual check.
+                    self.update_offer = self.update.is_some();
                 }
                 Event::DownloadProgress(p) => {
                     if let Some(t) = &mut self.tasks.update {
@@ -4827,15 +4893,15 @@ impl Controller {
                 Event::UpdateDone => {
                     if let Some(t) = &mut self.tasks.update {
                         t.finish(self.update_cancel.load(Ordering::Relaxed));
-                        if t.error.is_none() && !self.update_installing && !self.install_pending {
-                            if self.update_cancel.load(Ordering::Relaxed) {
-                                self.information = Some("更新下载已取消".into());
-                            } else {
-                                self.notice = Some(self.update_status.clone());
-                            }
+                        if t.error.is_none()
+                            && !self.update_installing
+                            && self.update_cancel.load(Ordering::Relaxed)
+                        {
+                            self.information = Some("更新下载已取消".into());
                         }
                     }
                     let failed_install = self.update_installing;
+                    self.background_update = false;
                     self.update_busy = false;
                     self.update_installing = false;
                     if (failed_install || self.download.is_none())
@@ -4939,7 +5005,7 @@ impl Controller {
     pub fn close(&mut self) {
         self.closing = true;
         self.pending_catalog = None;
-        self.install_pending = false;
+        self.update_offer = false;
         self.cancel.store(true, Ordering::Relaxed);
         self.update_cancel.store(true, Ordering::Relaxed);
         self.hags_cancel.store(true, Ordering::Relaxed);
@@ -5113,6 +5179,19 @@ mod tests {
         assert!(cancelled.load(Ordering::Relaxed));
         assert!(!c.runtime_catalog_cancel.load(Ordering::Relaxed));
     }
+    #[test]
+    fn initial_gpu_probe_seeds_preferences_only_once() {
+        let (_dir, mut c) = controller();
+        c.channel.send(Event::Gpu(vec![("RTX 3060".into(), 86)]));
+        c.events();
+        assert_eq!(c.state["backend"], "native30");
+        assert_eq!(c.state["cloud_series"], 1);
+        let initialized = c.state.clone();
+        c.channel.send(Event::Gpu(vec![("RTX 2060".into(), 75)]));
+        c.events();
+        assert_eq!(c.state, initialized);
+    }
+
     #[test]
     fn hags_results_are_independent_of_game_preferences_and_failures_are_visible() {
         let (_dir, mut c) = controller();
@@ -5844,9 +5923,6 @@ mod tests {
         c.update_busy = true;
         assert!(!c.initial_scan_ready());
         c.update_busy = false;
-        c.install_pending = true;
-        assert!(!c.initial_scan_ready());
-        c.install_pending = false;
         c.update_installing = true;
         assert!(!c.initial_scan_ready());
         c.update_installing = false;
@@ -6397,6 +6473,123 @@ mod tests {
         }
     }
     #[test]
+    fn postponed_update_survives_refresh_but_never_crosses_release_hashes() {
+        let (_dir, mut c) = controller();
+        c.set_automatic_updates(true);
+        let m = update_manifest();
+        c.update = Some(m.clone());
+        c.download = Some(PathBuf::from("postponed.exe"));
+        let mut other_mirror = m.clone();
+        other_mirror.source = "gitcode".into();
+        other_mirror
+            .notes
+            .insert("zh-CN".into(), "updated notes".into());
+        c.channel.send(Event::Checked(
+            Ok(Some(other_mirror)),
+            true,
+            c.update_cancel.clone(),
+        ));
+        c.events();
+        assert!(c.download.is_some() && !c.update_busy && !c.update_offer);
+        c.download_update();
+        assert!(c.update_offer && !c.update_installing);
+        c.set_automatic_updates(false);
+        let mut replacement = m;
+        replacement.sha256 = "b".repeat(64);
+        c.channel.send(Event::Checked(
+            Ok(Some(replacement)),
+            false,
+            c.update_cancel.clone(),
+        ));
+        c.events();
+        assert!(c.download.is_none() && c.update_offer && !c.update_installing);
+        c.channel
+            .send(Event::Checked(Ok(None), false, c.update_cancel.clone()));
+        c.events();
+        assert!(c.update.is_none() && !c.update_offer);
+        c.close();
+        c.tick_close();
+    }
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Uses a signed update in a disposable profile. Never launches or installs it."]
+    fn background_download_verifies_signed_payload_before_restart_prompt() -> anyhow::Result<()> {
+        let (dir, mut c) = controller();
+        let mut m: updater::Manifest =
+            serde_json::from_slice(&std::fs::read(std::env::var("RTXFG_TEST_UPDATE_JSON")?)?)?;
+        m.validate(&m.version)?;
+        let signed = PathBuf::from(std::env::var("RTXFG_TEST_UPDATE_EXE")?);
+        updater::verify(&signed, &m)?;
+        let path = dir
+            .path()
+            .join("updates")
+            .join(&m.sha256[..32])
+            .join(&m.file);
+        if let Ok(source) = std::env::var("RTXFG_TEST_UPDATE_SOURCE") {
+            let published = if source == "domestic" {
+                updater::release("gitcode").or_else(|_| updater::release("github"))?
+            } else {
+                updater::release(&source)?
+            };
+            println!(
+                "Remote manifest {}, download preference {source}",
+                published.source
+            );
+            assert!(published.same_file(&m));
+            m = published;
+            c.state["download_source"] = json!(if source == "github" {
+                "github"
+            } else {
+                "domestic"
+            });
+        } else {
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            std::fs::copy(signed, &path)?;
+            m.source = "github".into();
+            m.url = format!(
+                "https://github.com/{}/releases/download/v{}/{}",
+                updater::REPO,
+                m.version,
+                m.file
+            );
+        }
+        assert!(!m.notes.is_empty());
+        c.set_automatic_updates(true);
+        c.channel.send(Event::Checked(
+            Ok(Some(m.clone())),
+            true,
+            c.update_cancel.clone(),
+        ));
+        c.events();
+        let started = Instant::now();
+        while c.update_busy && started.elapsed() < std::time::Duration::from_secs(180) {
+            assert!(!c.update_installing && !c.closing);
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            c.events();
+        }
+        assert_eq!(
+            c.download.as_ref(),
+            Some(&path),
+            "{} {:?}",
+            c.update_status,
+            c.warning
+        );
+        assert!(c.update_offer && !c.update_busy && !c.update_installing && !c.closing);
+        updater::verify(&path, &m)?;
+        println!(
+            "{} bytes, source {}, completed after {} ms",
+            m.bytes,
+            c.download_progress.source,
+            started.elapsed().as_millis()
+        );
+        c.update_offer = false;
+        c.download_update();
+        assert!(c.update_offer && !c.update_busy && !c.closing);
+        c.close();
+        c.tick_close();
+        Ok(())
+    }
+    #[test]
     fn startup_offers_update_once_and_manual_check_can_reopen_it() {
         let (_dir, mut c) = controller();
         for (automatic, expected_offer) in [(true, true), (true, false), (false, true)] {
@@ -6414,7 +6607,7 @@ mod tests {
         c.tick_close();
     }
     #[test]
-    fn accepted_download_installs_after_completion_but_not_after_cancel_or_close() {
+    fn manual_download_waits_for_restart_and_respects_cancel_and_close() {
         let (_dir, mut c) = controller();
         // Disable only the fixture suppression; no install worker is started here.
         c.smoke = None;
@@ -6425,13 +6618,13 @@ mod tests {
             .send(Event::Download(PathBuf::from("verified-cache.exe")));
         c.channel.send(Event::UpdateDone);
         c.events();
-        assert!(c.install_pending);
+        assert!(c.update_offer && !c.update_installing);
         assert!(!c.update_busy);
         c.busy = true;
         c.install_update();
-        assert!(c.install_pending && !c.update_installing);
+        assert!(c.update_offer && !c.update_installing);
         c.cancel_update();
-        assert!(!c.install_pending);
+        assert!(!c.update_offer);
         c.channel
             .send(Event::Download(PathBuf::from("stale-cache.exe")));
         c.events();
@@ -6447,11 +6640,36 @@ mod tests {
         c.channel
             .send(Event::Download(PathBuf::from("verified-cache.exe")));
         c.events();
-        assert!(!c.install_pending);
+        assert!(c.update_offer && !c.update_installing);
+        c.update_offer = false;
         c.download_update();
-        assert!(c.install_pending);
+        assert!(c.update_offer && !c.update_installing);
         c.close();
-        assert!(!c.install_pending);
+        assert!(!c.update_offer);
+        c.tick_close();
+    }
+    #[test]
+    fn background_update_defaults_on_preserves_opt_out_and_only_cancels_background() {
+        let (_dir, mut c) = controller();
+        c.state.as_object_mut().unwrap().remove("auto_update");
+        assert!(c.automatic_updates());
+        c.state["auto_download"] = json!(false);
+        assert!(!c.automatic_updates());
+        c.set_automatic_updates(true);
+        assert!(c.automatic_updates());
+        c.update_busy = true;
+        c.background_update = true;
+        c.set_automatic_updates(false);
+        assert!(c.update_cancel.load(Ordering::Relaxed));
+        c.channel.send(Event::Download("cancelled.exe".into()));
+        c.channel.send(Event::UpdateDone);
+        c.events();
+        assert!(c.download.is_none() && !c.update_offer && !c.background_update);
+        c.update_cancel = Arc::new(AtomicBool::new(false));
+        c.update_busy = true;
+        c.set_automatic_updates(false);
+        assert!(!c.update_cancel.load(Ordering::Relaxed));
+        c.close();
         c.tick_close();
     }
     #[test]

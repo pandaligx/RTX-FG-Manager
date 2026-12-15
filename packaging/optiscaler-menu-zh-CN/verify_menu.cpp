@@ -62,6 +62,16 @@ int main()
         slider.x += 155;
         slider.y += 8;
         ImGui::Text("Denoise first: %s", "TEST");
+        if (!MenuZh::Find("NR presets and calibration").empty())
+        {
+            ImGui::Text("Edit pass: pass %u", 2u);
+            ImGui::Text("Delete the preset \"%s\"?", "夜色");
+            if (MenuZh::Find("Stop and keep best") != "停止并保留最佳结果"
+                || MenuZh::Find("Cancel calibration") != "取消并还原"
+                || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "当前为第 2 轮")
+                || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "删除预设“夜色”？"))
+                return 7;
+        }
         if (ImGui::CalcTextSize(label, nullptr, true).x != ImGui::CalcTextSize("启用神经渲染").x)
             return 4;
         rendered = ImGui::GetCurrentContext()->LogBuffer.c_str();

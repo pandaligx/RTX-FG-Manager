@@ -1837,6 +1837,11 @@ mod tests {
         assert_eq!(current.selected(fallback).version, "0.4.2");
         assert_eq!(
             current.selected(crate::optiscaler_nr::SCHEME).version,
+            "0.10.11"
+        );
+        let stable = parse()?.expand_for_manager_version(&index, "4.3.55")?;
+        assert_eq!(
+            stable.selected(crate::optiscaler_nr::SCHEME).version,
             "0.10.10"
         );
         let released = parse()?.expand_for_manager_version(&index, "4.3.50")?;

@@ -1,10 +1,11 @@
 //! System notifications as Windows toast notifications.
 //!
-//! Toast calls are cross-process COM calls, and COM dispatches window
-//! messages while the UI thread waits on them. They therefore run on a
-//! foreground task of their own rather than inline: made from inside an app
-//! update, they would run GPUI's window procedure while the app is borrowed,
-//! and those messages' handling would fail.
+//! Toast calls are cross-process COM calls that can wait on the notification
+//! platform. A single task on a dedicated thread in the multithreaded
+//! apartment owns the notifier so those waits never block the UI thread, and so COM doesn't
+//! dispatch GPUI's window messages while the app is being updated. The task
+//! handles commands in order, so a dismissal never overtakes the toast it
+//! dismisses.
 
 use gpui_util::collections::FxHashMap;
 use std::cell::RefCell;
@@ -15,7 +16,8 @@ use std::rc::Rc;
 use futures::StreamExt as _;
 use futures::channel::{mpsc, oneshot};
 use gpui::{
-    ForegroundExecutor, SharedString, SystemNotification, SystemNotificationResponse, Task,
+    BackgroundExecutor, ForegroundExecutor, SharedString, SystemNotification,
+    SystemNotificationResponse, Task,
 };
 use gpui_util::ResultExt as _;
 use windows::Data::Xml::Dom::XmlDocument;
@@ -23,13 +25,19 @@ use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{
     ToastActivatedEventArgs, ToastNotification, ToastNotificationManager, ToastNotifier,
 };
+use windows::Win32::System::Com::COINIT_MULTITHREADED;
 use windows::core::{IInspectable, Interface as _, h};
+
+use crate::ComApartment;
 
 type ResponseCallback = Rc<RefCell<Option<Box<dyn FnMut(SystemNotificationResponse)>>>>;
 
 pub(crate) struct SystemNotificationState {
-    toast_commands: mpsc::UnboundedSender<ToastCommand>,
-    _toast_task: Task<()>,
+    background_executor: BackgroundExecutor,
+    /// Started on the first command, so apps that never post a notification
+    /// don't get a thread for it.
+    toast_commands: Option<mpsc::UnboundedSender<ToastCommand>>,
+    response_sender: mpsc::UnboundedSender<SystemNotificationResponse>,
     response_receiver: Option<mpsc::UnboundedReceiver<SystemNotificationResponse>>,
     callback: ResponseCallback,
     _response_task: Option<Task<()>>,
@@ -54,17 +62,12 @@ struct Toasts {
 }
 
 impl SystemNotificationState {
-    pub(crate) fn new(executor: &ForegroundExecutor) -> Self {
+    pub(crate) fn new(background_executor: BackgroundExecutor) -> Self {
         let (response_sender, response_receiver) = mpsc::unbounded();
-        let (toast_commands, commands) = mpsc::unbounded();
-        let toasts = Toasts {
-            notifier: None,
-            active_toasts: FxHashMap::default(),
-            response_sender,
-        };
         Self {
-            toast_commands,
-            _toast_task: executor.spawn(toasts.run(commands)),
+            background_executor,
+            toast_commands: None,
+            response_sender,
             response_receiver: Some(response_receiver),
             callback: Rc::new(RefCell::new(None)),
             _response_task: None,
@@ -72,31 +75,48 @@ impl SystemNotificationState {
     }
 
     pub(crate) fn show(
-        &self,
+        &mut self,
         has_package_identity: bool,
         app_identity: Option<(String, String)>,
         notification: SystemNotification,
     ) {
-        self.toast_commands
-            .unbounded_send(ToastCommand::Show {
-                has_package_identity,
-                app_identity,
-                notification,
-            })
-            .log_err();
+        self.send(ToastCommand::Show {
+            has_package_identity,
+            app_identity,
+            notification,
+        });
     }
 
-    pub(crate) fn dismiss(&self, executor: &ForegroundExecutor, tag: &str) -> Task<()> {
+    pub(crate) fn dismiss(&mut self, executor: &ForegroundExecutor, tag: &str) -> Task<()> {
         let (dismissed_sender, dismissed) = oneshot::channel();
-        self.toast_commands
-            .unbounded_send(ToastCommand::Dismiss {
-                tag: SharedString::from(tag.to_owned()),
-                dismissed: dismissed_sender,
-            })
-            .log_err();
+        self.send(ToastCommand::Dismiss {
+            tag: SharedString::from(tag.to_owned()),
+            dismissed: dismissed_sender,
+        });
         executor.spawn(async move {
             dismissed.await.ok();
         })
+    }
+
+    fn send(&mut self, command: ToastCommand) {
+        let commands = self.toast_commands.get_or_insert_with(|| {
+            let (commands, pending_commands) = mpsc::unbounded();
+            let toasts = Toasts {
+                notifier: None,
+                active_toasts: FxHashMap::default(),
+                response_sender: self.response_sender.clone(),
+            };
+            // The task ends once this state drops its command sender.
+            self.background_executor
+                .dedicated()
+                .name("system-notifications")
+                .spawn(move |_| toasts.run(pending_commands))
+                .detach();
+            commands
+        });
+        if let Err(error) = commands.unbounded_send(command) {
+            log::error!("system notification task stopped: {error}");
+        }
     }
 
     pub(crate) fn on_response(
@@ -126,6 +146,13 @@ impl SystemNotificationState {
 
 impl Toasts {
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<ToastCommand>) {
+        let _apartment = match ComApartment::new(COINIT_MULTITHREADED) {
+            Ok(apartment) => apartment,
+            Err(error) => {
+                log::error!("failed to initialize COM for system notifications: {error}");
+                return;
+            }
+        };
         while let Some(command) = commands.next().await {
             match command {
                 ToastCommand::Show {
@@ -145,6 +172,8 @@ impl Toasts {
                 }
             }
         }
+        // Release the toasts before COM is uninitialized.
+        drop(self);
     }
 
     fn show(

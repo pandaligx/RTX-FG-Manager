@@ -39,6 +39,8 @@ mod account;
 mod account_links;
 #[path = "ui_avatar.rs"]
 mod avatars;
+#[path = "ui_discover.rs"]
+mod discover;
 #[path = "ui_encore.rs"]
 mod encore_editor;
 #[path = "ui_encore_install.rs"]
@@ -237,6 +239,7 @@ fn game_directories(game: &rtx_fg_manager::scanner::Game) -> Vec<String> {
 }
 pub struct Manager {
     account: Entity<account::Account>,
+    discovery: discover::Discovery,
     account_menu: bool,
     drag_gap: Option<(String, bool)>,
     folder_feedback: Option<(String, Instant)>,
@@ -265,6 +268,7 @@ pub struct Manager {
     frames: u64,
     first_render_ms: Option<f64>,
     smoke_step: u8,
+    smoke_board_rendered: bool,
     update_ready_sent: bool,
     dialog_active: bool,
     utility_opening: bool,
@@ -423,6 +427,7 @@ impl Manager {
         .detach();
         let mut view = Self {
             account,
+            discovery: discover::Discovery::new(c.text("搜索游戏"), window, cx),
             account_menu: false,
             folder_feedback: None,
             choices: RefCell::new(HashMap::new()),
@@ -450,6 +455,7 @@ impl Manager {
             frames: 0,
             first_render_ms: None,
             smoke_step: 0,
+            smoke_board_rendered: false,
             update_ready_sent: false,
             dialog_active: false,
             utility_opening: false,
@@ -470,6 +476,9 @@ impl Manager {
         };
         view.filter();
         view.theme(cx);
+        if view.c.smoke.is_some() && view.c.state["smoke_discover"].is_object() {
+            view.open_discovery(cx);
+        }
         let owner = cx.entity().downgrade();
         cx.on_window_closed(move |cx, closed| {
             let owner = owner.clone();
@@ -698,6 +707,7 @@ impl Manager {
                     json!(!self.c.boolean("sidebar_collapsed", true));
                 self.c.save();
             }
+            Command::Page(1) => self.open_discovery(cx),
             Command::Page(2) => self.open_settings(window, cx),
             Command::Page(p) => self.c.page = p,
             Command::GpuEditor => self.gpu_editor(window, cx),
@@ -920,6 +930,9 @@ impl Manager {
                 self.search.update(cx, |state, cx| {
                     state.set_placeholder(self.c.text("搜索游戏"), window, cx)
                 });
+                self.discovery.search.update(cx, |state, cx| {
+                    state.set_placeholder(self.c.text("搜索游戏"), window, cx)
+                });
                 self.theme(cx)
             }
             Command::Themes => self.open_themes(window, cx),
@@ -1032,7 +1045,6 @@ impl Manager {
                 self.c.forget(&paths);
                 self.filter();
             }
-            "update" => self.c.install_update(),
             "rename_manager" => self.c.rename_manager(),
             "alias" | "restore" => {
                 if self.c.busy {
@@ -1261,6 +1273,7 @@ impl Manager {
         let mut navigation = div().v_flex().w_full().gap_1();
         for (page, icon, label) in [
             (0, GAME_ICON, "游戏库"),
+            (1, gpui::assets::IconName::ChartColumnIncreasing, "云端方案"),
             (2, IconName::Settings.into(), "设置"),
         ] {
             let label = self.t(label);
@@ -4032,7 +4045,7 @@ impl Manager {
                 .child(
                     self.button("check-update", "检查更新", Command::CheckUpdate, cx)
                         .with_size(gpui_component::Size::Medium)
-                        .disabled(self.c.update_busy),
+                        .disabled(self.c.update_busy || self.c.read_only),
                 )
                 .child(
                     self.button("release-notes", "更新日志", Command::ReleaseNotes, cx)
@@ -4044,7 +4057,7 @@ impl Manager {
         }
         if let Some(m) = &self.c.update {
             panel = panel.child(format!(
-                "{} · {} · {:.1} MB",
+                "v{}   {}   {:.1} MB",
                 m.version,
                 m.source,
                 m.bytes as f64 / 1_000_000.
@@ -4057,14 +4070,9 @@ impl Manager {
                 .flex_wrap()
                 .gap_2()
                 .child(if self.c.download.is_some() {
-                    self.button(
-                        "install-update",
-                        "安装更新",
-                        Command::Commit("update".into()),
-                        cx,
-                    )
-                    .primary()
-                    .disabled(self.c.busy || self.c.update_busy)
+                    self.button("install-update", "查看更新并重启", Command::Download, cx)
+                        .primary()
+                        .disabled(self.c.busy || self.c.update_busy)
                 } else {
                     self.button("download-update", "下载更新", Command::Download, cx)
                         .primary()
@@ -4078,13 +4086,23 @@ impl Manager {
                         .disabled(self.c.update_installing),
                 );
             }
+            if self.c.update_busy && !self.c.checking && !self.c.update_installing {
+                let value = self.c.download_progress.percent();
+                panel = panel.child(
+                    div()
+                        .h_flex()
+                        .gap_3()
+                        .items_center()
+                        .child(
+                            div().flex_1().child(
+                                gpui_component::progress::Progress::new("settings-update-progress")
+                                    .value(value),
+                            ),
+                        )
+                        .child(div().text_sm().child(format!("{value:.0}%"))),
+                );
+            }
             panel = panel.child(actions);
-            panel = panel.child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(self.t("点击更新后，下载校验完成将自动替换并重启。")),
-            );
         }
         if self.c.update_busy && self.c.checking {
             panel = panel.child(
@@ -4302,6 +4320,9 @@ impl Manager {
                 self.t("使用说明"),
                 self.t(rtx_fg_manager::optiscaler_nr::HELP),
             )];
+            if self.c.catalog.selected(&self.c.cloud_scheme()).version == "0.10.11" {
+                sections.push((self.t("神经渲染预设"),self.t("按 Insert，在「神经渲染预设与校准」中保存或载入画面设置。DX12 下可校准当前效果。卸载时保留你创建的预设。")));
+            }
         } else if profile == rtx_fg_manager::anr::PROFILE {
             sections = vec![
                 (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
@@ -4436,14 +4457,31 @@ impl Manager {
             return;
         };
         self.dialog_active = true;
-        let title = self.t("更新提醒");
-        let details = format!("v{VERSION} → v{}", m.version);
+        let ready = self.c.download.is_some();
+        let title = self.t(if ready {
+            "更新已就绪"
+        } else {
+            "更新提醒"
+        });
+        let details = if self.c.smoke.is_some() && m.version == VERSION {
+            format!("v{VERSION}")
+        } else {
+            format!("v{VERSION} → v{}", m.version)
+        };
         let notes = rtx_fg_manager::release_notes::select(&m.notes, &self.language)
             .map(str::to_owned)
             .unwrap_or_else(|| self.c.text("此版本未附更新日志，可在项目发布页查看。"));
         let notes = rtx_fg_manager::release_notes::display_markdown(&notes);
-        let accept = self.t("立即更新");
-        let later = self.t("下次再说");
+        let accept = self.t(if ready {
+            "立即重启"
+        } else {
+            "下载更新"
+        });
+        let later = self.t(if ready {
+            "稍后重启"
+        } else {
+            "下次再说"
+        });
         let width =
             (window.viewport_size().width - window.rem_size() * 4.).min(window.rem_size() * 34.);
         let height = (window.viewport_size().height - window.rem_size() * 15.)
@@ -4458,6 +4496,7 @@ impl Manager {
         window.open_dialog(cx, move |dialog, _, cx| {
             let ok_view = view.clone();
             let close_view = view.clone();
+            let offered = m.clone();
             dialog
                 .title(crate::ui_focus::dialog_title(title.clone(), cx))
                 .close_button(false)
@@ -4537,7 +4576,31 @@ impl Manager {
                 .on_ok(move |_, _, cx| {
                     let _ = ok_view.update(cx, |this, cx| {
                         this.dialog_active = false;
-                        this.c.download_update();
+                        // A release can change during a long-lived dialog. Do not
+                        // let this consent authorize replacement by a newer file.
+                        if !this
+                            .c
+                            .update
+                            .as_ref()
+                            .is_some_and(|v| v.same_file(&offered))
+                        {
+                            this.c.update_offer = this.c.update.is_some();
+                        } else if !ready {
+                            this.c.download_update();
+                        } else if this.any_preset_pending() {
+                            this.c.warning =
+                                Some(this.c.text("请先应用或放弃待修改参数，再重启更新。"));
+                        } else if this.c.update_busy
+                            || this.c.busy
+                            || this.c.hags_writing
+                            || this.c.critical
+                        {
+                            this.c.warning = Some(this.c.text("请等待当前任务完成后再重启。"));
+                        } else if this.c.download.is_some() {
+                            this.c.install_update();
+                        } else {
+                            this.c.update_offer = true;
+                        }
                         cx.notify();
                     });
                     true
@@ -4630,7 +4693,6 @@ impl Manager {
                     "确认永久删除以下当前游戏缓存和安装临时文件？目录内列出的自定义文件也会删除，无法撤销。游戏存档、备份和其他游戏的目录不在此列表内。删除后将自动重新清理。"
                 }
                 "remove" | "remove_checked" => "仅从游戏库移除；游戏文件和已部署补丁保持不变。",
-                "update" => "更新将关闭管理器并替换程序，成功启动后删除旧版。是否继续？",
                 "rename_manager" => {
                     "将当前程序改为同目录的 RTXManager.exe，并重启。同步迁移桌面、开始菜单和任务栏中可识别的快捷方式；自定义脚本或其他位置的入口需自行调整。遇到同名文件不覆盖，操作失败恢复原文件名。"
                 }
@@ -4963,10 +5025,6 @@ impl Manager {
         if self.c.tasks.expire_results() {
             cx.notify();
         }
-        if self.c.install_pending && !self.c.busy && !self.c.update_busy && !self.c.closing {
-            self.c.install_update();
-            cx.notify();
-        }
         if self.system_poll.elapsed() > Duration::from_secs(2) {
             self.system_poll = Instant::now();
             #[cfg(windows)]
@@ -4981,7 +5039,8 @@ impl Manager {
             }
             if self.c.smoke.is_none()
                 && !self.c.closing
-                && self.c.boolean("auto_update", true)
+                && !self.c.read_only
+                && self.c.automatic_updates()
                 && self.c.last_check.elapsed() > Duration::from_secs(21600)
             {
                 self.c.check_update(true);
@@ -4999,7 +5058,9 @@ impl Manager {
         }
         if let Some(out) = self.c.smoke.clone() {
             let t = self.started.elapsed().as_secs_f64();
-            let next = if self.c.boolean("smoke_update", false) {
+            let next = if self.c.boolean("smoke_update", false)
+                || self.c.state["smoke_discover"].is_object()
+            {
                 if t > self.c.state["smoke_hold_seconds"]
                     .as_f64()
                     .unwrap_or(4.)
@@ -5042,7 +5103,7 @@ impl Manager {
                     }
                     4 => self.c.page = if self.layout(window).compact { 3 } else { 0 },
                     5 => {
-                        let report = json!({"single_config_editor":true,"community_enabled":false,"help_enabled":false,"log_panel_enabled":false,"hardware_in_inspector":true,"first_ui_ms":self.first_render_ms,"frames":self.frames,"heartbeats":self.ticks,"max_event_gap_ms":self.max_gap_ms,"language":self.c.tr.language,"dark":cx.theme().mode.is_dark(),"light_palette":cx.theme().light_theme.name,"dark_palette":cx.theme().dark_theme.name,"renderer":"GPUI Fast D3D11","python_runtime":false,"scan_exercised":self.c.boolean("smoke_scan",false),"scan_busy_at_close":self.c.busy,"width":f32::from(window.viewport_size().width),"height":f32::from(window.viewport_size().height)});
+                        let report = json!({"single_config_editor":true,"community_enabled":false,"help_enabled":false,"log_panel_enabled":false,"hardware_in_inspector":true,"first_ui_ms":self.first_render_ms,"frames":self.frames,"dashboard_rendered":self.smoke_board_rendered,"heartbeats":self.ticks,"max_event_gap_ms":self.max_gap_ms,"language":self.c.tr.language,"dark":cx.theme().mode.is_dark(),"light_palette":cx.theme().light_theme.name,"dark_palette":cx.theme().dark_theme.name,"renderer":"GPUI Fast D3D11","python_runtime":false,"scan_exercised":self.c.boolean("smoke_scan",false),"scan_busy_at_close":self.c.busy,"width":f32::from(window.viewport_size().width),"height":f32::from(window.viewport_size().height)});
                         self.c.channel.job(move |c| {
                             core::atomic_json(&out, &report)?;
                             c.send(Event::SmokeWritten);
@@ -5068,6 +5129,12 @@ impl Render for Manager {
         }
         let layout = self.layout(window);
         let content = match self.c.page {
+            1 => {
+                if self.c.smoke.is_some() && self.discovery.has_data() {
+                    self.smoke_board_rendered = true;
+                }
+                self.discover_page(window, cx)
+            }
             3 if layout.compact => self.details(window, cx),
             _ => self.home(window, cx),
         };
@@ -5121,7 +5188,7 @@ impl Render for Manager {
                                 this.act(Command::Themes, window, cx)
                             })),
                     )
-                    .when(layout.compact, |d| {
+                    .when(layout.compact && self.c.page != 1, |d| {
                         d.child(
                             Button::new("titlebar-inspector")
                                 .focus_ring(crate::ui_focus::visible(cx))

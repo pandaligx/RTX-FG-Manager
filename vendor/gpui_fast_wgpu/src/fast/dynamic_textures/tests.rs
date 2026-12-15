@@ -87,6 +87,7 @@ fn draw_other(
     let atlas = Arc::new(WgpuAtlas::from_context(context));
     let mut core = WgpuRendererCore::new(context, atlas, format, wgpu::CompositeAlphaMode::Opaque);
     let target = context.device.create_texture(&wgpu::TextureDescriptor {
+        texture_binding_view_dimension: None,
         label: None,
         size: wgpu::Extent3d {
             width: side,
@@ -136,7 +137,7 @@ fn draw_other(
     context
         .device
         .poll(wgpu::PollType::Wait {
-            submission_index: Some(submission),
+            submission_index: submission,
             timeout: Some(std::time::Duration::from_secs(10)),
         })
         .unwrap();

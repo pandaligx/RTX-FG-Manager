@@ -797,6 +797,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         #[cfg(windows)]
         crate::miles_profile::restore_locked(&target)?;
         crate::runtime_files::yanyun::remove_locked(&target)?;
+        crate::runtime_files::remove_locked(&target, crate::runtime_files::opti_accel::KIND)?;
         crate::runtime_files::remove_locked(&target, crate::runtime_files::opti_streamline::KIND)?;
         crate::neural_runtime::remove_locked(&target)?;
         crate::runtime_files::remove_locked(&target, "xemfg")?;

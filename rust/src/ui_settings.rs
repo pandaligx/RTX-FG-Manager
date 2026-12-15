@@ -594,6 +594,19 @@ impl Manager {
             }),
         ]);
         let updates = SettingGroup::new().gap_3().items([
+            self.setting_field("自动更新", cx, |this, _, cx| {
+                Switch::new("auto-update")
+                    .focus_ring(crate::ui_focus::visible(cx))
+                    .accessibility_label(this.t("自动更新"))
+                    .checked(this.c.automatic_updates())
+                    .disabled(this.c.read_only || this.c.update_installing)
+                    .on_click(cx.listener(|this, enabled, _, cx| {
+                        this.c.set_automatic_updates(*enabled);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .description(self.t("有新版本时在后台下载，完成后查看更新日志并选择何时重启。")),
             self.setting_field("当前版本", cx, |_, _, _| {
                 div()
                     .text_sm()
@@ -618,8 +631,6 @@ impl Manager {
                     .child(this.menu("source", label, choices, false, window, cx))
                     .into_any_element()
             }),
-            self.setting_toggle("auto_update", "自动检查更新", true, cx),
-            self.setting_toggle("auto_download", "自动下载更新", false, cx),
             self.setting_content(
                 &["软件更新", "检查更新", "更新日志", "下载更新"],
                 cx,

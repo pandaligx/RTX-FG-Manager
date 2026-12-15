@@ -55,7 +55,7 @@ pub(crate) fn for_request(
         return font_id;
     }
     let base = &state.loaded_fonts[font_id.0];
-    if base.has_color_glyphs {
+    if has_color_tables(&base.font) {
         return font_id;
     }
     match state.font_system.db().face(base.font.id()) {
@@ -72,6 +72,15 @@ pub(crate) fn for_request(
     state.synthetic_italic.twin_of_base.insert(font_id, twin);
     state.synthetic_italic.base_of_twin.insert(twin, font_id);
     twin
+}
+
+/// Whether the face has color glyph tables (`COLR`, `CBDT` or `sbix`): its
+/// glyphs are pictures, which are never slanted.
+fn has_color_tables(font: &cosmic_text::Font) -> bool {
+    let font = font.as_swash();
+    [b"COLR", b"CBDT", b"sbix"]
+        .iter()
+        .any(|tag| font.table(swash::tag_from_bytes(tag)).is_some())
 }
 
 /// The face for a glyph cosmic-text set in `fallback_id` within a run of

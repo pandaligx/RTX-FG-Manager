@@ -13,6 +13,7 @@ use std::{
 };
 
 const OWN: &str = ".rtx-fg-runtimes";
+pub mod opti_accel;
 pub mod opti_streamline;
 pub mod yanyun;
 const LIMIT: u64 = 512 * 1024 * 1024;
@@ -238,6 +239,7 @@ impl Package {
     fn download_file(&self) -> transfer::DownloadFile {
         let name = match self.kind.as_str() {
             yanyun::KIND => "DLSS5 NR",
+            opti_accel::KIND => "OptiScaler SR/RR",
             "sr" => "DLSS SR",
             "rr" => "DLSS RR",
             "fg" => "DLSS FG",
@@ -1308,7 +1310,10 @@ pub(crate) fn validate_encore_features(
     Ok(())
 }
 fn root(target: &core::DeploymentTarget, kind: &str) -> Result<PathBuf> {
-    if !matches!(kind, yanyun::KIND | opti_streamline::KIND) {
+    if !matches!(
+        kind,
+        yanyun::KIND | opti_streamline::KIND | opti_accel::KIND
+    ) {
         filename(kind)?;
     }
     core::no_links(&target.directory.join(OWN).join(kind))
@@ -1350,6 +1355,13 @@ fn record_path(path: &Path) -> Result<String> {
 }
 fn destination(target: &core::DeploymentTarget, kind: &str, entry: &Entry) -> Result<PathBuf> {
     let p = core::no_links(Path::new(&entry.path))?;
+    if kind == opti_accel::KIND {
+        ensure!(
+            opti_accel::valid_destination(target, &p),
+            "SR/RR 扩展路径无效"
+        );
+        return Ok(p);
+    }
     if kind == opti_streamline::KIND {
         ensure!(
             opti_streamline::valid_destination(target, &p),
@@ -1625,7 +1637,7 @@ fn plan_entries(
     let mut entries = Vec::new();
     for p in destinations {
         let p = core::no_links(p)?;
-        if !matches!(kind, "xemfg" | opti_streamline::KIND) {
+        if !matches!(kind, "xemfg" | opti_streamline::KIND | opti_accel::KIND) {
             ensure!(
                 !protected(
                     target,
@@ -1646,7 +1658,7 @@ fn plan_entries(
                 .iter()
                 .find(|e| core::key(Path::new(&e.path)) == core::key(&p))
         });
-        if matches!(kind, "encorefg" | opti_streamline::KIND) && p.exists() {
+        if matches!(kind, "encorefg" | opti_streamline::KIND | opti_accel::KIND) && p.exists() {
             // Recheck after downloading too: another mod/game update may have
             // created this file since the initial no-native-FG preflight.
             ensure!(
@@ -1750,6 +1762,9 @@ fn install_locked_with(
     let result = (|| -> Result<()> {
         if kind == yanyun::KIND && prior.is_none() {
             yanyun::snapshot_log(target, &folder)?;
+        }
+        if kind == opti_accel::KIND && prior.is_none() {
+            opti_accel::mark_created_dirs(target, &folder)?;
         }
         if kind == opti_streamline::KIND
             && prior.is_none()
@@ -1979,6 +1994,9 @@ fn remove_locked_impl(
         r.complete = complete;
     }
     if r.entries.is_empty() {
+        if kind == opti_accel::KIND {
+            opti_accel::clean_dirs(target, &folder)?;
+        }
         if kind == opti_streamline::KIND {
             let marker = core::no_links(&folder.join("created-streamline-directory"))?;
             if marker.try_exists()? {

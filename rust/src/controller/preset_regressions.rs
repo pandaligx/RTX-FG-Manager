@@ -223,6 +223,8 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
     };
     c.games = vec![game.clone()];
     c.focus = Some(game.exe.clone());
+    c.devices.clear();
+    c.gpu = "NVIDIA GeForce RTX 3060".into();
     c.set_selection(
         rtx_fg_manager::optiscaler_nr::SCHEME.into(),
         1,
@@ -237,11 +239,17 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
     assert_eq!(plan.opti_options.len(), paths.len());
     assert!(plan.choices.is_empty() && plan.dlssg_options.is_empty());
     assert!(c.selected_native_components.opti_nr.is_empty());
+    assert!(c.selected_native_components.opti_accel.is_empty());
     c.confirm = None;
     c.confirm_patch_options(
         vec![],
         NativeSelections {
             opti_nr: BTreeSet::from([paths[2].clone(), paths[3].clone()]),
+            opti_accel: if cfg!(windows) {
+                BTreeSet::from([paths[1].clone(), paths[3].clone()])
+            } else {
+                BTreeSet::new()
+            },
             ..Default::default()
         },
     )?;
@@ -251,10 +259,23 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
         assert!(t.directory.join("version.dll").is_file());
         assert!(runtime_files::opti_streamline::installed(&t)?);
         assert_eq!(t.directory.join("nvngx_dlssnr.dll").exists(), index >= 2);
+        assert_eq!(
+            runtime_files::opti_accel::installed(&t)?,
+            cfg!(windows) && index % 2 == 1
+        );
+        let saved = t.directory.join("nr-presets");
+        std::fs::create_dir_all(&saved)?;
+        std::fs::write(saved.join("雪景.ini"), b"user preset")?;
+        std::fs::write(t.directory.join("OptiScaler.log"), b"OptiScaler v0.10.11")?;
     }
     c.request_patch(true);
     finish(&mut c)?;
     for t in game.deployment_targets() {
+        assert_eq!(
+            std::fs::read(t.directory.join("nr-presets/雪景.ini"))?,
+            b"user preset"
+        );
+        assert!(!t.directory.join("OptiScaler.log").exists());
         assert!(
             !t.directory.join("OptiScaler").exists()
                 && !t.directory.join("nvngx_dlssnr.dll").exists()

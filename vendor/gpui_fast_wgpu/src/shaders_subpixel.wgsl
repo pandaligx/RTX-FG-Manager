@@ -9,7 +9,10 @@ struct SubpixelSpriteFragmentOutput {
 
 @fragment
 fn fs_subpixel_sprite(input: MonoSpriteVarying) -> SubpixelSpriteFragmentOutput {
-    var sample = textureSample(t_sprite, s_sprite, input.tile_position).rgb;
+    // A sprite drawn bigger than its tile, or rotated, samples past its outermost texel centers.
+    let tile_position = clamp(
+        input.tile_position, input.tile_texel_centers.xy, input.tile_texel_centers.zw);
+    var sample = textureSample(t_sprite, s_sprite, tile_position).rgb;
     if (gamma_params.is_bgr != 0u) {
         sample = sample.bgr;
     }

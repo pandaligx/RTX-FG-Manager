@@ -29,10 +29,33 @@ pub(super) fn portrait(
     extent: f32,
     cx: &App,
 ) -> Div {
+    draw(choice, author, id, extent, !cx.reduce_motion(), cx)
+}
+
+// A rankings table can show ten avatars at once. Keep it idle between
+// interactions rather than running ten animation timelines off screen.
+pub(super) fn still(
+    choice: u8,
+    author: &str,
+    id: impl Into<ElementId>,
+    extent: f32,
+    cx: &App,
+) -> Div {
+    draw(choice, author, id, extent, false, cx)
+}
+
+fn draw(
+    choice: u8,
+    author: &str,
+    id: impl Into<ElementId>,
+    extent: f32,
+    animate: bool,
+    cx: &App,
+) -> Div {
     let slot = avatar_slot(choice, author);
     let index = usize::from(slot - 1);
     let path = PLAYER_AVATARS[index].0;
-    let source = if !cx.reduce_motion() && ANIMATED[index] {
+    let source = if animate && ANIMATED[index] {
         ImageSource::Custom(Arc::new(move |window, cx| {
             window
                 .use_asset::<Motion>(&slot, cx)
