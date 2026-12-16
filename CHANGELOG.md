@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.58 — 2026-12-16
+
+- Stay signed in when the recommendations service has a temporary connection problem.
+- Downloads try another mirror when the first asks for a long wait. Files are still verified after download.
+- Fixed upside-down game icons and slow scans caused by malformed icons.
+- Updated network and data parsing components for better stability.
+
 ## 4.3.57 — 2026-12-15
 
 - The Cloud builds page now uses simpler icons and shows the last refresh time at the bottom right. Search for more games by their original title or executable name.

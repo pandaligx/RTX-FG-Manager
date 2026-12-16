@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,27 +32,25 @@
 
 ## Download
 
-**Version 4.3.57** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.58** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
-| Source | Download | Purpose |
-| :--- | :--- | :--- |
-| **GitCode** | [Open 4.3.57 release](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.57) | Default domestic source |
-| **GitHub** | [Open 4.3.57 release](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.57) | Primary project and fallback |
-| **Linux · GitCode** | [Download AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 domestic mirror |
-| **Linux · GitHub** | [Download AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/RTXManager-4.3.57-x86_64.AppImage) | Linux x86_64 download |
+| Source | Windows x64 | Linux x86_64 | Release notes |
+| :--- | :--- | :--- | :--- |
+| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage) | [v4.3.58](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.58) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage) | [v4.3.58](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.58) |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.57-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.58-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.57-x86_64.AppImage
-./RTXManager-4.3.57-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.58-x86_64.AppImage
+./RTXManager-4.3.58-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.57/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -92,11 +90,12 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.57 highlights
+## 4.3.58 highlights
 
-- Ranked cards now have distinct borders. Like badges appear at 11 and 21 likes. Install badges appear at 50, 1,000 and 2,000 installs.
-- See linked platforms in your account menu and import profile links from your own public setups when linking for the first time.
-- Improved sign-in queues and leaderboard loading. A retried report counts once, and a fresh install counts again.
+- Stay signed in when the recommendations service has a temporary connection problem.
+- Downloads try another mirror when the first asks for a long wait. Files are still verified after download.
+- Fixed upside-down game icons and slow scans caused by malformed icons.
+- Updated network and data parsing components for better stability.
 
 [Full changelog →](CHANGELOG.md)
 
