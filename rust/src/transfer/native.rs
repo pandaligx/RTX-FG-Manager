@@ -205,11 +205,27 @@ where
                     .downcast_ref::<RetryAfter>()
                     .map(|hint| hint.0)
                     .unwrap_or(Duration::from_millis(250 << attempt));
+                // A long cooldown belongs to this source. Leave the remaining
+                // deadline for the next mirror instead of retrying too early.
+                if delay > Duration::from_secs(10) {
+                    return Err(error);
+                }
                 tokio::time::sleep(delay).await;
             }
         }
     }
     unreachable!("the last retry always returns")
+}
+
+fn retry_delay(hint: &str, now: i64) -> Option<Duration> {
+    let hint = hint.trim();
+    let seconds = if !hint.is_empty() && hint.bytes().all(|b| b.is_ascii_digit()) {
+        hint.parse::<u64>().unwrap_or(u64::MAX)
+    } else {
+        let date = chrono::DateTime::parse_from_rfc2822(hint).ok()?;
+        u64::try_from(date.timestamp().saturating_sub(now)).unwrap_or(0)
+    };
+    Some(Duration::from_secs(seconds.max(1)))
 }
 
 async fn send(
@@ -225,13 +241,11 @@ async fn send(
     }
     let response = request.send().await.map_err(checked_response)?;
     if response.status().as_u16() == 429 || response.status().as_u16() == 503 {
-        // Keep server back-off bounded by the enclosing deadline and cancellable monitor.
         let delay = response
             .headers()
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok())
-            .map(|n| Duration::from_secs(n.clamp(1, 10)))
+            .and_then(|v| retry_delay(v, chrono::Utc::now().timestamp()))
             .unwrap_or(Duration::from_secs(1));
         return Err(anyhow::Error::new(RetryAfter(delay)).context(Failure::RateLimited));
     }

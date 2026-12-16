@@ -66,11 +66,46 @@ test('rank snapshots and private review reconcile across edits, aliases, blocks 
   assert.equal((await board()).items.find(g=>g.id===game).icon,hash);
   assert.ok(!JSON.stringify(await board()).includes('Not public'));
   writer.prepare('INSERT INTO game_keys VALUES(?,?,?,?)').run(alias,game,'Group','Original');
+  const install=(id,operation)=>api({method:'POST',url:new URL('/v1/recipes/'+id+'/installs','http://localhost'),
+    headers,body:{operation}});
+  const operation=randomUUID();
+  await install(b,operation);
+  await install(b,operation);
+  assert.equal((await call(api,'recipes/'+b)).downloads,1);
+  writer.prepare('INSERT INTO recipe_installs VALUES(?,?)').run(b,randomUUID());
+  assert.equal((await call(api,'recipes/'+b)).downloads,2);
+  await install(b,randomUUID());
+  assert.equal((await call(api,'recipes/'+b)).downloads,3);
+  await compare();
+  const vote=(id,body,route='vote')=>api({method:'PUT',headers:{...headers,authorization:'Bearer '+token},
+    url:new URL('/v1/recipes/'+id+'/'+route,'http://localhost'),body:{revision:1,...body}});
+  // Mix a prior writer's dirty keys with current feedback. Neither a duplicate
+  // vote nor a legacy /like withdrawal may erase a separate negative vote.
+  writer.prepare('INSERT INTO recipe_installs VALUES(?,?)').run(b,randomUUID());
+  writer.prepare('INSERT INTO likes VALUES(?,1,?)').run(b,viewer);
+  const up=await vote(b,{value:1});
+  assert.equal(up.likes,2);assert.equal(up.downloads,4);assert.ok(up.liked);
+  await compare();
+  const epoch=()=>db.prepare('SELECT epoch FROM rank_state').get().epoch;
+  const beforeRetry=epoch();
+  assert.deepEqual(await vote(b,{value:1}),up);
+  assert.equal(epoch(),beforeRetry);
+  const down=await vote(b,{value:-1});
+  assert.equal(down.likes,1);assert.equal(down.dislikes,1);assert.ok(down.disliked);
+  assert.deepEqual(await vote(b,{liked:false},'like'),down);
+  await compare();
+  assert.deepEqual(await vote(b,{liked:true},'like'),up);
+  const reset=await vote(b,{value:0});
+  assert.equal(reset.likes,1);assert.equal(reset.dislikes,0);
+  writer.prepare('DELETE FROM likes WHERE recipe=? AND user=?').run(b,viewer);
+  await compare();
+  writer.prepare('DELETE FROM recipe_installs WHERE recipe=?').run(b);
   await compare();
   assert.equal((await board()).totals.games,1);
   assert.equal((await board()).items[0].players,2);
   assert.equal((await call(api,'admin/recipes?filter=duplicates')).total,4);
   writer.prepare('UPDATE users SET blocked=1 WHERE id=?').run(viewer);
+  await assert.rejects(install(c,randomUUID()),e=>e.status===410);
   await compare();
   const blocked=await board();
   assert.equal(blocked.totals.likes,0);assert.equal(blocked.totals.players,1);
@@ -104,6 +139,33 @@ test('an old hidden label cannot replace the name of a public unlisted game',asy
   const api=createApi(db,options);
   assert.equal((await call(api,'games?q=Public')).items[0].name,'Public name');
   assert.equal((await call(api,'recipes?game='+game)).items[0].content.game.name,'Public name');
+});
+
+test('failed rank updates roll back receipts, their limits, and user feedback together',async t=>{
+  const db=openStore(':memory:');t.after(()=>db.close());
+  users(db);
+  const id=insert(db,author,'steam:22222','Trial','Example',now);
+  const api=createApi(db,options);
+  const send=(route,method,body)=>api({method,body,url:new URL('/v1/recipes/'+id+'/'+route,'http://localhost'),
+    headers:{...headers,authorization:'Bearer '+token}});
+  const operation=randomUUID();
+  const install=()=>send('installs','POST',{operation});
+  const vote=()=>send('vote','PUT',{value:1,revision:1});
+  const original=await call(api,'discover');
+  db.exec("CREATE TEMP TRIGGER reject_test BEFORE UPDATE ON rank_counts WHEN NEW.kind='total' BEGIN SELECT RAISE(ABORT,'test interruption'); END");
+  await assert.rejects(install(),/test interruption/);
+  await assert.rejects(vote(),/test interruption/);
+  for(const table of ['likes','rank_queue','recipe_installs'])
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM '+table).get().n,0);
+  const charged=db.prepare("SELECT COALESCE(SUM(count),0) n FROM limits WHERE key LIKE 'install:%'");
+  assert.equal(charged.get().n,0);
+  assert.deepEqual(await call(api,'discover'),original);
+  db.exec('DROP TRIGGER reject_test');
+  await install();await install();await vote();await vote();
+  assert.equal(charged.get().n,1);
+  const {totals}=await call(api,'discover');
+  assert.equal(totals.downloads,1);assert.equal(totals.likes,1);
+  assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');
 });
 
 test('paged cloud browsing keeps full totals and global ranks, unrelated authentication work does not evict the snapshot',async t=>{

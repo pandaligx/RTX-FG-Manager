@@ -205,15 +205,24 @@ def guard(previous, catalog):
             raise ValueError('Incomplete platform identity data')
 
 
+class QueryRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        dest = urllib.parse.urlsplit(newurl)
+        if dest.scheme != 'https' or dest.netloc not in ('query.wikidata.org','query.wikidata.org:443'):
+            raise RuntimeError('Unexpected game catalog redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch_rows(query, deadline):
     url = "https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"format": "json", "query": query})
     req = urllib.request.Request(url, headers={"User-Agent": "RTX-FG-Manager (https://github.com/pandaligx/RTX-FG-Manager)", "Accept": "application/sparql-results+json", "Cache-Control": "no-cache"})
+    opener = urllib.request.build_opener(QueryRedirect)
     for attempt in range(3):
         try:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Name source refresh deadline exceeded")
-            with urllib.request.urlopen(req, timeout=min(60, remaining)) as response:
+            with opener.open(req, timeout=min(60, remaining)) as response:
                 data = response.read(32 * 1024 * 1024 + 1)
             if len(data) > 32 * 1024 * 1024:
                 raise ValueError("Source too large")

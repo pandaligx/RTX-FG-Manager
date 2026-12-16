@@ -15,6 +15,7 @@ mkdirSync(dirname(path),{recursive:true,mode:0o700});
 const db=openStore(path);
 const dailyMailLimit=configuredMailLimit(env.DAILY_MAIL_LIMIT),smtp=smtpSender(env);
 const mail=mailHealth({...smtp,
+  log:event=>console.info(JSON.stringify(event)),
   read:()=>JSON.parse(db.prepare("SELECT value FROM service_state WHERE key='mail'").get()?.value || 'null'),
   write:state=>db.prepare("INSERT INTO service_state VALUES('mail',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(state)),
   quota:()=>dailyMailLimit===0 || mailUsage(db,dailyMailLimit,Math.floor(Date.now()/1000)).used<dailyMailLimit,
@@ -23,8 +24,7 @@ const api=createApi(db,{secret:env.AUTH_SECRET,adminEmail:env.ADMIN_EMAIL,
   dailyMailLimit,...serviceMailPolicy(env),sendCode:mail.sendCode,mailHealth:mail.status,
   games:JSON.parse(readFileSync(resolve(root,'game-directory.json'),'utf8')).entries});
 // Browsing and existing sessions must not wait for a cold SMTP connection.
-void mail.check();
-const probeTimer=setInterval(()=>{void mail.check();},300000);probeTimer.unref();
+void mail.start();
 const assets=new Map([
   ['/admin',{type:'text/html; charset=utf-8',bytes:readFileSync(resolve(root,'../public/admin.html'))}],
   ['/admin.js',{type:'application/javascript; charset=utf-8',bytes:readFileSync(resolve(root,'../public/admin.js'))}],
@@ -37,6 +37,6 @@ for(const name of readdirSync(resolve(root,'../public/icons')).filter(n=>/^[a-z-
 const server=httpServer(api,{origin:env.PUBLIC_ORIGIN || 'https://recommend.lgxng.cn',trustProxy:env.TRUST_PROXY==='1',assets});
 server.listen(Number(env.PORT || 8080),env.HOST || '127.0.0.1',()=>console.log('recommendations_ready'));
 for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{
-  clearInterval(probeTimer);smtp.close();
+  mail.stop();smtp.close();
   server.close(()=>{db.close();process.exit(0);}); setTimeout(()=>process.exit(1),10000).unref();
 });

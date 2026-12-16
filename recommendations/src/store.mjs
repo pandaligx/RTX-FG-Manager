@@ -64,6 +64,9 @@ export function openStore(path) {
     PRAGMA busy_timeout=75;`);
   return db;
 }
+export function isStoreBusy(error) {
+  return error?.code==='ERR_SQLITE_ERROR' && [5,6].includes(error.errcode & 255);
+}
 export function transaction(db, operation) {
   db.exec('BEGIN IMMEDIATE');
   try { const value = operation(); db.exec('COMMIT'); return value; }
@@ -95,13 +98,16 @@ export const ranking = {
   downloads:'(SELECT COUNT(*) FROM recipe_installs i WHERE i.recipe=r.id)',
   updated:'r.updated',
 };
+// Use current public counters for hot cards. Hidden cards, unprocessed edits
+// and receipts from an older writer still use the authoritative tables.
 export const selectRecipes = `SELECT r.*,n.nickname,COALESCE(a.avatar,0) avatar,h.links linkedProfiles,
-  ${ranking.downloads} downloads,${ranking.likes} likes,
+  COALESCE(stats.downloads,${ranking.downloads}) downloads,COALESCE(stats.likes,${ranking.likes}) likes,
   (SELECT COUNT(*) FROM dislikes l JOIN users u ON l.user=u.id
   WHERE l.recipe=r.id AND l.revision=r.revision AND u.blocked=0) dislikes
   FROM recipes r JOIN users author ON author.id=r.author LEFT JOIN user_avatars a ON a.user=r.author
   LEFT JOIN user_nicknames n ON n.user=r.author
-  LEFT JOIN user_links h ON h.user=r.author`;
+  LEFT JOIN user_links h ON h.user=r.author
+  LEFT JOIN rank_cards stats ON stats.id=r.id AND NOT EXISTS(SELECT 1 FROM rank_queue dirty WHERE dirty.id=r.id)`;
 export function publicRecipe(db,row,user,feedback=false,reporting=false,dates=false) {
   const content=JSON.parse(row.content);
   // No profile row means legacy per-post links. Even an explicitly empty

@@ -243,12 +243,16 @@ class PublicationTests(unittest.TestCase):
     def test_release_inventory_reuses_bounded_publisher_reads_but_never_uploads_exe(self):
         publisher = Mock()
         publisher.api.return_value = {'id': 7}
-        with patch('runpy.run_path', return_value={'Publisher': lambda: publisher}):
+        with patch.dict(mirror['publication_helpers'](), {'Publisher': lambda: publisher}):
             self.assertEqual(mirror['api']('/releases/latest'), {'id': 7})
             publisher.api.assert_called_once_with('gitee', '/releases/latest')
             with self.assertRaisesRegex(RuntimeError, 'EXE upload from Actions is prohibited'):
                 mirror['api']('/releases/7/attach_files', {}, Path('signed.exe'))
             publisher.api.assert_called_once()
+
+    def test_api_writes_do_not_follow_redirects(self):
+        handler=mirror['NoApiRedirect']()
+        self.assertIsNone(handler.redirect_request(None,None,302,'',{},'https://example.org/'))
 
     def test_static_readback_only_allows_the_exact_github_repository_file(self):
         function = mirror['verify_remote']
@@ -264,7 +268,7 @@ class PublicationTests(unittest.TestCase):
             response.url = 'https://raw.githubusercontent.com/pandaligx/RTX-FG-Manager/main/update.json'
             response.status = 200
             response.headers = {}
-            with patch('urllib.request.urlopen', return_value=response):
+            with patch('urllib.request.OpenerDirector.open', return_value=response):
                 function(response.url, expected)
 
     def test_static_pointer_is_monotonic_and_rejects_same_version_replacement(self):
@@ -296,12 +300,12 @@ class PublicationTests(unittest.TestCase):
             for status in (206,200):
                 response=Response(b'b'*262144,206,'bytes 262144-524287/524288') if status==206 else Response(file.read_bytes())
                 api=Mock(side_effect=[Response(b'a'*262144,interrupt=True),response])
-                with patch('urllib.request.urlopen',api),patch('time.sleep'):
+                with patch('urllib.request.OpenerDirector.open',api),patch('time.sleep'):
                     function('https://gitee.com/file',file)
                 self.assertEqual(api.call_args.args[0].get_header('Range'),'bytes=262144-')
-            with patch('urllib.request.urlopen',return_value=Response(b'z'*524288)):
+            with patch('urllib.request.OpenerDirector.open',return_value=Response(b'z'*524288)):
                 with self.assertRaises(RuntimeError):function('https://gitee.com/file',file)
-            with patch('urllib.request.urlopen',return_value=Response(b'b'*262144,206,'bytes 1-262144/524288')):
+            with patch('urllib.request.OpenerDirector.open',return_value=Response(b'b'*262144,206,'bytes 1-262144/524288')):
                 with self.assertRaises(RuntimeError):function('https://gitee.com/file',file)
 
     def test_missing_release_null_or_404_creates_once_and_invalid_response_fails(self):
@@ -369,7 +373,7 @@ class PublicationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):mirror['validate_assets'](folder,'v3.7.0')
 
     def test_actions_cannot_upload_an_exe_even_through_api_helper(self):
-        with patch('urllib.request.urlopen') as network:
+        with patch('urllib.request.OpenerDirector.open') as network:
             with self.assertRaisesRegex(RuntimeError, 'EXE upload'):
                 mirror['api']('/releases/1/attach_files', {}, Path('RTXManager.exe'))
             network.assert_not_called()
@@ -462,7 +466,7 @@ class SourceMirrorTests(unittest.TestCase):
 
     def sync(self):
         # Git uses an isolated local bare repository. No HTTP request is permitted.
-        with patch('urllib.request.urlopen', side_effect=AssertionError('offline test made an HTTP request')):
+        with patch('urllib.request.OpenerDirector.open', side_effect=AssertionError('offline test made an HTTP request')):
             return mirror['sync_main'](self.repo, self.env, str(self.remote))
 
     def remote_head(self):

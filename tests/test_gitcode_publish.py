@@ -330,7 +330,7 @@ class PublicationTests(unittest.TestCase):
         with patch.dict(os.environ,{'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
             pub.verify_metadata_artifact(url,size,digest,'b'*64)
             verify.assert_not_called()
-        with patch.object(pub.urllib.request,'urlopen',side_effect=RuntimeError('download reached')):
+        with patch.object(pub,'open_public',side_effect=RuntimeError('download reached')):
             with self.assertRaisesRegex(RuntimeError,'download reached'):pub.verify(url,size,digest)
             with self.assertRaisesRegex(RuntimeError,'Invalid artifact'):pub.verify(url,512*1024*1024+1,digest)
             for other in [url.replace('.zip','.exe'),url.replace('.zip','.json'),url.replace('gitcode.com','example.com')]:
@@ -419,8 +419,30 @@ class PublicationTests(unittest.TestCase):
     def test_paths_and_transport_reject_credentials_and_traversal(self):
         for name in ['../data.zip','x/y.zip','data.zip?token=x']:
             with self.assertRaises(RuntimeError):pub.asset_url(pub.PAYLOAD_REPO,'v430',name)
-        for url in ['http://gitcode.com/x','https://gitcode.com:444/x','https://gitcode.com/x#fragment']:
+        for url in ['http://gitcode.com/x','https://gitcode.com:444/x','https://gitcode.com/x#fragment',
+                    'https://@gitcode.com/x','https://gitcode.com:bad/x','https://gitcode.com/x\ny']:
             with self.assertRaises(RuntimeError):pub.safe_https(url)
+
+    def test_readback_checks_every_redirect_before_connecting(self):
+        initial = pub.urllib.request.Request('https://gitcode.com/file')
+        allowed = 'https://file-cdn.gitcode.com/storage/a.zip?download=test'
+        follow = pub.PublicRedirect().redirect_request
+        self.assertEqual(follow(initial, None, 302, '', {}, allowed).full_url, allowed)
+        for unsafe in ('http://gitcode.com/file', 'https://user@example.org/file', 'https://example.org:9090/file'):
+            with self.assertRaisesRegex(RuntimeError, 'Unsafe publishing URL'):
+                follow(initial, None, 302, '', {}, unsafe)
+        initial.add_header('Authorization', 'test-only')
+        with self.assertRaisesRegex(RuntimeError, 'Unexpected authenticated'):
+            follow(initial, None, 302, '', {}, allowed)
+
+    def test_upload_ignores_personal_curl_configuration(self):
+        result = Mock(returncode=0, stdout='{"http_code":201,"uploaded_bytes":1,"bytes_per_second":2,"seconds":3,"connect_seconds":1}')
+        with patch.object(pub.subprocess,'run',return_value=result) as run:
+            pub.upload_ticket('https://upload.gitcode.com/asset?ticket=fixture',{},Path('a.zip'))
+        args=run.call_args.args[0]
+        self.assertEqual(args[:2],['curl','--disable'])
+        self.assertIn('--globoff',args)
+        self.assertNotIn('ticket=fixture',str(args))
 
     def test_metadata_cannot_be_deleted_or_immutable_index_replaced(self):
         review = Mock()

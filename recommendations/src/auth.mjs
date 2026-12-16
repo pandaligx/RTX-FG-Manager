@@ -1,11 +1,24 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { ApiError, need, email, exact, digest, uuid } from './contracts.mjs';
-import { limit, transaction } from './store.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { isStoreBusy, limit, transaction } from './store.mjs';
 import { mailQueue } from './mail-queue.mjs';
 
 const DAY = 86400;
 const mailBucket = t => Math.floor(t / DAY) * DAY;
 const validLimit = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000;
+
+// Yield to other requests between short SQLite waits. Only repeat the
+// idempotent local write, never the quota reservation or SMTP delivery.
+async function finishChallenge(write) {
+  for (let attempt=0;;attempt++) {
+    try {return write();}
+    catch (error) {
+      if (attempt>=2 || !isStoreBusy(error)) throw error;
+      await delay(attempt===0 ? 25 : 75);
+    }
+  }
+}
 
 export function configuredMailLimit(value) {
   // Only an explicit zero may disable the shared daily ceiling.
@@ -69,14 +82,14 @@ export function authService(db, { secret, sendCode, now, dailyMailLimit = 100, a
         });
         try { await sendCode(address,code); }
         catch {
-          db.prepare('DELETE FROM codes WHERE id=?').run(id);
+          await finishChallenge(()=>db.prepare('DELETE FROM codes WHERE id=?').run(id));
           throw new ApiError('mail_unavailable',503);
         }
-        transaction(db,()=>{
+        await finishChallenge(()=>transaction(db,()=>{
           const accepted=db.prepare('UPDATE codes SET attempts=0,expires=? WHERE id=?').run(now()+600,id);
           need(accepted.changes===1,'mail_unavailable',503);
           db.prepare('DELETE FROM codes WHERE email=? AND id<>?').run(address,id);
-        });
+        }));
         return {challenge:id,expiresIn:600,retryAfter:60};
       });
     },

@@ -440,6 +440,7 @@ pub fn download(
                                 | Failure::Disk
                                 | Failure::Unauthorized
                                 | Failure::NotFound
+                                | Failure::RateLimited
                         )
                     ) || Instant::now() >= deadline
                     {

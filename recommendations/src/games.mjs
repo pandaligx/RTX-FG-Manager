@@ -29,7 +29,7 @@ export function gameDirectory(db, entries = []) {
   };
   const legacy=legacyRoutes(db);
   const publicId=id=>legacy.route(resolve(id));
-  const refresh=rankingIndex(db,{resolve:publicId});
+  const {refresh,recordInstall,recordVote}=rankingIndex(db,{resolve:publicId});
   const publicIds=id=>{
     const target=publicId(id);
     return [...new Set([id,...ids(target),...legacy.aliases(target)])];
@@ -99,5 +99,5 @@ export function gameDirectory(db, entries = []) {
     db.prepare("INSERT INTO audit(actor,action,target,created) VALUES(?,'undo_game_association',?,?)").run(actor,String(last.id),now);
     return {ok:true};
   });
-  return {refresh,resolve:publicId,ids:publicIds,route:legacy.route,describe,displayName,matches,search,preview,merge,undo,label:id=>known(id)?.name || id,history:()=>({revision:revision(),history:db.prepare('SELECT id,source,target,created,undone FROM game_mapping_changes ORDER BY id DESC LIMIT 10').all()})};
+  return {refresh,recordInstall,recordVote,resolve:publicId,ids:publicIds,route:legacy.route,describe,displayName,matches,search,preview,merge,undo,label:id=>known(id)?.name || id,history:()=>({revision:revision(),history:db.prepare('SELECT id,source,target,created,undone FROM game_mapping_changes ORDER BY id DESC LIMIT 10').all()})};
 }

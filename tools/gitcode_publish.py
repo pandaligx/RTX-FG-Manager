@@ -81,10 +81,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def safe_https(url):
-    p = urllib.parse.urlsplit(url)
-    if p.scheme != 'https' or not p.hostname or p.username or p.password or p.fragment or p.port not in (None, 443):
+    try:
+        p = urllib.parse.urlsplit(url)
+        valid = (p.scheme == 'https' and p.hostname and p.username is None
+                 and p.password is None and not p.fragment and p.port in (None, 443)
+                 and not re.search(r'[\x00-\x20\x7f\\]', url))
+    except (TypeError, ValueError):
+        valid = False
+    if not valid:
         raise RuntimeError('Unsafe publishing URL')
     return url
+
+
+class PublicRedirect(urllib.request.HTTPRedirectHandler):
+    """Public attachments use signed CDN hops, never authenticated API redirects."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        safe_https(newurl)  # Check before opening each hop, not just the final response.
+        if req.get_method() != 'GET' or req.has_header('Authorization'):
+            raise RuntimeError('Unexpected authenticated or non-read redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_public(url):
+    request = urllib.request.Request(safe_https(url), headers={
+        'Accept-Encoding': 'identity', 'User-Agent': 'RTXFG-Publisher'})
+    return urllib.request.build_opener(PublicRedirect).open(request, timeout=60)
 
 
 def api(repo, path, data=None, query=None, missing=False):
@@ -111,8 +132,7 @@ def api(repo, path, data=None, query=None, missing=False):
 
 
 def public_bytes(url, limit):
-    req = urllib.request.Request(safe_https(url), headers={'Accept-Encoding': 'identity', 'User-Agent': 'RTXFG-Publisher'})
-    with urllib.request.urlopen(req, timeout=60) as response:
+    with open_public(url) as response:
         safe_https(response.url)
         data = response.read(limit + 1)
     if len(data) > limit:
@@ -127,7 +147,7 @@ def verify(url, size, digest):
     if key in VERIFIED:
         return
     h, count = hashlib.sha256(), 0
-    with urllib.request.urlopen(urllib.request.Request(safe_https(url), headers={'Accept-Encoding': 'identity'}), timeout=60) as response:
+    with open_public(url) as response:
         safe_https(response.url)
         while chunk := response.read(1024 * 1024):
             count += len(chunk)
@@ -193,7 +213,7 @@ def upload_ticket(endpoint, headers, path):
     # indefinitely or expose the delegated upload URL in command-line arguments.
     seconds = min(1800, max(180, int(os.environ.get('RTXFG_UPLOAD_TIMEOUT', '180'))))
     try:
-        result = subprocess.run(['curl','--config','-','--ipv4','--silent','--show-error',
+        result = subprocess.run(['curl','--disable','--globoff','--config','-','--ipv4','--silent','--show-error',
             '--proto','=https','--connect-timeout','15','--max-time',str(seconds),
             '--speed-limit','1024','--speed-time','90',
             '--upload-file',str(path),'--output',os.devnull,'--write-out',stats],

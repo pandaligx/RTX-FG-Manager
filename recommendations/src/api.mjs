@@ -41,7 +41,8 @@ export function createApi(db, options) {
   };
   const browsing=burst(16384,360), signIn=burst(4096,240), writes=burst(8192,180);
   let nextCleanup = 0;
-  const lookup = id => db.prepare(selectRecipes + ' WHERE r.id=?').get(id);
+  const readRecipe=db.prepare(selectRecipes + ' WHERE r.id=?');
+  const lookup=id=>readRecipe.get(id);
   const review=reviewReader(db,lookup);
   const avatarOf = db.prepare('SELECT avatar FROM user_avatars WHERE user=?');
   const nameOf = db.prepare('SELECT nickname FROM user_nicknames WHERE user=?');
@@ -99,13 +100,9 @@ export function createApi(db, options) {
       exact(body,['operation']);
       need(uuid(body.operation),'invalid_operation');
       const id = install[1];
-      need(db.prepare("SELECT 1 FROM recipes r JOIN users u ON r.author=u.id WHERE r.id=? AND r.status='visible' AND u.blocked=0").get(id),'install_target_gone',410);
       // An ACK may be lost. A retry for an existing receipt is already
       // protected by the request budget and must not consume a second install.
-      publish(()=>{
-        const receipt=db.prepare('INSERT OR IGNORE INTO recipe_installs(recipe,operation) VALUES(?,?)').run(id,body.operation);
-        if(receipt.changes)limit(db,'install:'+auth.fingerprint(ip),t,60,30);
-      });
+      games.recordInstall(id,body.operation,()=>limit(db,'install:'+auth.fingerprint(ip),t,60,30));
       return {ok:true};
     }
     const user = auth.user(headers.authorization, method!=='GET');
@@ -343,9 +340,7 @@ export function createApi(db, options) {
         need(row.status==='visible' && !db.prepare('SELECT blocked FROM users WHERE id=?').get(row.author).blocked,'not_found',404);
         need(row.author!==user.id,'own_recipe_like'); need(row.revision===body.revision,'revision_changed',409);
         const value=match[2]==='like'?(body.liked?1:0):body.value;
-        db.prepare('DELETE FROM likes WHERE recipe=? AND revision=? AND user=?').run(row.id,row.revision,user.id);
-        if(match[2]==='vote' || body.liked) db.prepare('DELETE FROM dislikes WHERE recipe=? AND revision=? AND user=?').run(row.id,row.revision,user.id);
-        if(value) db.prepare(`INSERT INTO ${value===1?'likes':'dislikes'} VALUES(?,?,?)`).run(row.id,row.revision,user.id);
+        games.recordVote(row.id,row.revision,user.id,value,match[2]==='like');
         return card(lookup(row.id));
       }
       if (match[2]==='report' && ['PUT','DELETE'].includes(method)) {

@@ -1467,19 +1467,14 @@ impl Client {
         if !json_response {
             return Err(ServiceError::Gateway.into());
         }
-        if status == reqwest::StatusCode::UNAUTHORIZED
-            && let Some(s) = &session
-        {
-            self.clear_session(&s.token, true)?;
-            return Err(ServiceError::LoginExpired.into());
-        }
         let retry_after = response
             .headers()
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|s| s.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok())
             .map(|secs| secs.clamp(1, 60));
-        let mut bytes = Vec::new();
+        // This buffer can contain a new session token, even on a parse error.
+        let mut bytes = Zeroizing::new(Vec::new());
         response
             .take(RESPONSE_LIMIT + 1)
             .read_to_end(&mut bytes)
@@ -1491,6 +1486,17 @@ impl Client {
         if !status.is_success() {
             let value: Value = serde_json::from_slice(&bytes).unwrap_or_default();
             let error = value["error"].as_str().unwrap_or("unavailable");
+            // A proxy can return its own JSON 401 or strip Authorization. Only
+            // a service rejection of this exact session is grounds for logout.
+            if status == reqwest::StatusCode::UNAUTHORIZED
+                && let Some(s) = session
+            {
+                if error != "session_expired" {
+                    return Err(ServiceError::Gateway.into());
+                }
+                self.clear_session(&s.token, true)?;
+                return Err(ServiceError::LoginExpired.into());
+            }
             if route == "/v1/auth/code" {
                 match (status.as_u16(), error) {
                     (429, "wait_before_resending") => {
@@ -1652,6 +1658,8 @@ impl Client {
         )?;
         ensure!(
             s.token.len() == 43
+                && s.expires_at > chrono::Utc::now().timestamp()
+                && uuid::Uuid::parse_str(&s.user.id).is_ok()
                 && s.token
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)),
@@ -1977,6 +1985,7 @@ fn unseal(input: &[u8], protect: bool) -> Result<Zeroizing<Vec<u8>>> {
         }
     }
     .context("Windows 无法读取登录凭据，请重新登录")?;
+    ensure!(!output.pbData.is_null(), "登录凭据无效");
     // SAFETY: successful DPAPI allocation is copied, wiped and released exactly once.
     let bytes = unsafe { std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize) };
     let result = Zeroizing::new(bytes.to_vec());
@@ -2774,6 +2783,68 @@ mod tests {
                 .iter()
                 .all(|line| line.starts_with("GET /v1/me/links?history=1 "))
         );
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn unrelated_json_unauthorized_keeps_the_session_and_does_not_replay_writes() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        save_test_session(
+            data.path(),
+            &"j".repeat(43),
+            chrono::Utc::now().timestamp() + 3600,
+        );
+        let (origin, server) = mock_service(vec![
+            (401, json!({"error":"login_required"})),
+            (401, json!({"message":"Gateway unavailable"})),
+            (401, json!({"error":"session_expired"})),
+        ]);
+        let client = online_test_client(data.path(), origin);
+        let send =
+            || client.request::<Value>(Method::POST, "/v1/auth/logout", Some(json!({})), true);
+        for _ in 0..2 {
+            let err = send().unwrap_err();
+            assert!(matches!(
+                err.downcast_ref::<ServiceError>(),
+                Some(ServiceError::Gateway)
+            ));
+            assert!(client.logged_in() && Client::new(data.path())?.logged_in());
+        }
+        let err = send().unwrap_err();
+        assert!(matches!(
+            err.downcast_ref::<ServiceError>(),
+            Some(ServiceError::LoginExpired)
+        ));
+        assert!(!client.logged_in() && !Client::new(data.path())?.logged_in());
+        assert_eq!(server.join().unwrap().len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn invalid_login_reply_does_not_replace_a_working_account() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let now = chrono::Utc::now().timestamp();
+        save_test_session(data.path(), &"i".repeat(43), now + 3600);
+        let (origin, server) = mock_service(vec![
+            (
+                200,
+                json!({"token":"x".repeat(43),"expiresAt":now-1,"user":{"id":uuid::Uuid::new_v4().to_string(),"admin":false}}),
+            ),
+            (
+                200,
+                json!({"token":"y".repeat(43),"expiresAt":now+3600,"user":{"id":"","admin":false}}),
+            ),
+        ]);
+        let mut client = online_test_client(data.path(), origin);
+        let id = client.author_id();
+        for _ in 0..2 {
+            assert!(client.verify("mock", "000000").is_err());
+            assert_eq!(client.author_id(), id);
+            assert_eq!(Client::new(data.path())?.author_id(), id);
+        }
+        assert_eq!(server.join().unwrap().len(), 2);
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { admission,networkKey } from './admission.mjs';
 import { ApiError, need } from './contracts.mjs';
+import { isStoreBusy } from './store.mjs';
 
 export function httpServer(api,{origin,trustProxy=false,assets=new Map()}={}) {
   const enter=admission();
@@ -73,7 +74,7 @@ export function httpServer(api,{origin,trustProxy=false,assets=new Map()}={}) {
     } catch(error) {
       if(req.aborted || res.destroyed) return;
       if(!req.complete) res.setHeader('Connection','close');
-      if (error.code==='ERR_SQLITE_ERROR' && [5,6].includes(error.errcode & 255)) error=new ApiError('service_busy',503);
+      if (isStoreBusy(error)) error=new ApiError('service_busy',503);
       res.statusCode=error instanceof ApiError?error.status:500;
       if(res.statusCode===429) res.setHeader('Retry-After',String(error.retryAfter || 60));
       if(res.statusCode===503) res.setHeader('Retry-After','3');

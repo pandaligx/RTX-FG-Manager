@@ -41,6 +41,7 @@ enum Mode {
     Slow,
     Redirect,
     Flaky,
+    Cooldown,
     TruncatedOnce,
     Hanging,
     BlockFails,
@@ -219,6 +220,11 @@ fn respond(
             b"HTTP/1.1 500 Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
     }
+    if matches!(mode, Mode::Cooldown) {
+        return socket.write_all(
+            b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+    }
     if matches!(mode, Mode::Missing) {
         return socket.write_all(
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
@@ -390,6 +396,44 @@ fn missing_ranges_and_invalid_ranges_fall_back_without_corrupting_output() -> Re
         )?;
         assert_eq!(fs::read(path)?, *server.body);
     }
+    Ok(())
+}
+
+#[test]
+fn retry_after_respects_both_formats_and_does_not_truncate_large_windows() {
+    let epoch = 784111777;
+    for (header, seconds) in [
+        (" 0 ", 1),
+        ("3", 3),
+        ("3600", 3600),
+        ("Sun, 06 Nov 1994 08:49:47 GMT", 10),
+        ("Sun, 06 Nov 1994 08:49:10 GMT", 1),
+        ("18446744073709551616", u64::MAX),
+    ] {
+        assert_eq!(
+            retry_delay(header, epoch),
+            Some(Duration::from_secs(seconds))
+        );
+    }
+    assert_eq!(retry_delay("invalid", epoch), None);
+}
+
+#[test]
+fn long_cooldown_switches_mirror_without_repeating_throttled_request() -> Result<()> {
+    let first = Server::new(Mode::Cooldown, BLOCK as usize * 2 + 31);
+    let mirror = Server::new(Mode::Range, first.body.len());
+    let mut request = first.request();
+    request.sources.extend(mirror.request().sources);
+    let temp = tempfile::tempdir()?;
+    let path = transfer::download(
+        &request,
+        &temp.path().join("fallback.zip"),
+        &AtomicBool::new(false),
+        |_| {},
+    )?;
+    assert_eq!(first.requests.lock().unwrap().len(), 1);
+    assert!(!mirror.requests.lock().unwrap().is_empty());
+    assert_eq!(fs::read(path)?, *mirror.body);
     Ok(())
 }
 

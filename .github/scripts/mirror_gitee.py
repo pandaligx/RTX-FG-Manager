@@ -5,6 +5,7 @@ may do that, after both resource sites have been verified. EXEs are uploaded by
 the publisher from their own machine, never by this Actions script.
 """
 import hashlib
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -291,13 +292,23 @@ def sync_main(root, env, remote_url=None, verified_update=None):
     return 'fast-forwarded' if remote else 'initialized'
 
 
+@cache
+def publication_helpers():
+    return runpy.run_path(str(Path(__file__).resolve().parents[2]/'tools/cloud_release.py'))
+
+
+class NoApiRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def api(path, fields=None, file=None):
     if file is not None and file.suffix.lower() == '.exe':
         raise RuntimeError('EXE upload from Actions is prohibited; upload the signed EXE locally')
     if fields is None and file is None:
         # The publication runner has repository credentials. Reuse its bounded,
         # rate-limit-specific authorized GET fallback; clients never receive it.
-        publisher = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'tools/cloud_release.py'))['Publisher']()
+        publisher = publication_helpers()['Publisher']()
         return publisher.api('gitee', path)
     headers={'User-Agent':'RTXFG-Publication-Mirror'}
     data=None
@@ -315,7 +326,8 @@ def api(path, fields=None, file=None):
         else:
             data=urllib.parse.urlencode(fields).encode()
             headers['Content-Type']='application/x-www-form-urlencoded'
-    with urllib.request.urlopen(urllib.request.Request(API+path,data=data,headers=headers),timeout=900 if file else 30) as r:
+    request=urllib.request.Request(API+path,data=data,headers=headers)
+    with urllib.request.build_opener(NoApiRedirect).open(request,timeout=900 if file else 30) as r:
         return json.load(r)
 
 
@@ -354,18 +366,22 @@ def validate_assets(folder,tag):
 
 def verify_remote(url,expected):
     parsed=urllib.parse.urlsplit(url)
-    if (parsed.scheme!='https' or parsed.username or parsed.password
+    if (parsed.scheme!='https' or parsed.username is not None or parsed.password is not None
+            or parsed.port not in (None,443) or parsed.fragment
             or (parsed.hostname not in ('gitee.com','gitee.cn')
                 and not (parsed.hostname or '').endswith('.gitee.com')
                 and url != f'https://raw.githubusercontent.com/{REPO}/main/update.json')):
         raise RuntimeError('Unsafe mirror asset URL')
+    # Apply the publisher's HTTPS and host checks before each CDN connection.
+    publisher=publication_helpers()
+    opener=publisher['http_opener']()
     h=hashlib.sha256();size=0;expected_size=expected.stat().st_size
     for attempt in range(4):
         headers={'User-Agent':'RTXFG-Publication-Mirror','Accept-Encoding':'identity'}
         if size:headers['Range']=f'bytes={size}-'
         try:
-            with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=60) as response:
-                if not response.url.startswith('https://'):raise RuntimeError('Insecure mirror redirect')
+            with opener.open(urllib.request.Request(url,headers=headers),timeout=60) as response:
+                publisher['official_url'](response.url)
                 if response.status==206:
                     match=re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)',response.headers.get('Content-Range',''))
                     if not match or tuple(map(int,match.groups()))!=(size,expected_size-1,expected_size):

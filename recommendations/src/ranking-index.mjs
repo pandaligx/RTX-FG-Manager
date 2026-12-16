@@ -1,6 +1,6 @@
 // Rebuildable public index. Original recipes, users, votes and installation
 // receipts are authoritative. No tokens, mail, links, comments or files here.
-import {digest} from './contracts.mjs';
+import {digest,need} from './contracts.mjs';
 import {reviewIndex} from './review.mjs';
 import {ranking,transaction} from './store.mjs';
 
@@ -141,16 +141,8 @@ export function rankingIndex(db,directory) {
     'n=n+excluded.n,classic=classic+excluded.classic RETURNING n');
   const removeName=db.prepare('DELETE FROM rank_names WHERE raw=? AND name=? AND n=0');
   const revision=db.prepare('UPDATE rank_state SET epoch=epoch+1,remap=0 WHERE slot=1');
-  function adjust(row,sign) {
-    const {author,game,raw,scheme,gpu,gameName}=row;
-    const likes=row.likes*sign,downloads=row.downloads*sign,legacy=row.classic*sign;
-    const tag=tagOf(author);
-    const add=(scope,kind,key,peers=0)=>{
-      const {n}=count.get(scope,kind,key,kind==='author'?tag:key,sign,likes,downloads,peers,legacy);
-      if(n===0)remove.run(scope,kind,key);
-      return n===(sign===1?1:0)?sign:0;
-    };
-    // Count an author once per canonical game, even across platform aliases.
+  // Membership changes, feedback and receipts touch the same nine totals.
+  function counters({author,game,raw,scheme,gpu},add) {
     const inGame=add(game,'author',author);
     const newPlayer=add('','author',author,inGame);
     add('','game',game,inGame);
@@ -160,6 +152,18 @@ export function rankingIndex(db,directory) {
       add(scope,'scheme',scheme);
       add(scope,'gpu',gpu);
     }
+  }
+  function adjust(row,sign) {
+    const {author,raw,gameName}=row;
+    const likes=row.likes*sign,downloads=row.downloads*sign,legacy=row.classic*sign;
+    const tag=tagOf(author);
+    const add=(scope,kind,key,peers=0)=>{
+      const {n}=count.get(scope,kind,key,kind==='author'?tag:key,sign,likes,downloads,peers,legacy);
+      if(n===0)remove.run(scope,kind,key);
+      return n===(sign===1?1:0)?sign:0;
+    };
+    // Count an author once per canonical game, even across platform aliases.
+    counters(row,add);
     if(names.get(raw,gameName,sign,legacy).n===0)removeName.run(raw,gameName);
   }
   function batch() {
@@ -207,6 +211,50 @@ export function rankingIndex(db,directory) {
     while(dirty.get())atomic(batch);
     return version.get().epoch;
   }
+  const allowed=db.prepare("SELECT 1 FROM recipes r JOIN users u ON r.author=u.id WHERE r.id=? AND r.status='visible' AND u.blocked=0");
+  const receipt=db.prepare('INSERT INTO recipe_installs(recipe,operation) VALUES(?,?) ON CONFLICT(recipe,operation) DO NOTHING');
+  const bumpCard=db.prepare('UPDATE rank_cards SET likes=likes+?,downloads=downloads+? WHERE id=?');
+  const bumpTotal=db.prepare('UPDATE rank_counts SET likes=likes+?,downloads=downloads+? WHERE scope=? AND kind=? AND key=?');
+  function bump(id,likes,downloads) {
+    const row=previous.get(id);
+    if(!row)return refresh();
+    need(row.likes+likes>=0,'service_busy',503);
+    bumpCard.run(likes,downloads,id);
+    counters(row,(scope,kind,key)=>{
+      need(bumpTotal.run(likes,downloads,scope,kind,key).changes===1,'service_busy',503);
+    });
+    completed.run(id);
+    revision.run();
+  }
+  function recordInstall(id,operation,onNew) {
+    // BEGIN IMMEDIATE covers the visibility check, the idempotent receipt,
+    // its quota and all aggregates. Reconcile older writers before applying
+    // the one delta. No other writer can enqueue this card in between.
+    return transaction(db,()=>{
+      need(allowed.get(id),'install_target_gone',410);
+      refresh();
+      if(!receipt.run(id,operation).changes)return;
+      onNew();
+      bump(id,0,1);
+    });
+  }
+  const active=db.prepare('SELECT 1 FROM users WHERE id=? AND blocked=0');
+  const addLike=db.prepare('INSERT INTO likes VALUES(?,?,?) ON CONFLICT(recipe,revision,user) DO NOTHING');
+  const removeLike=db.prepare('DELETE FROM likes WHERE recipe=? AND revision=? AND user=?');
+  const addDislike=db.prepare('INSERT INTO dislikes VALUES(?,?,?) ON CONFLICT(recipe,revision,user) DO NOTHING');
+  const removeDislike=db.prepare('DELETE FROM dislikes WHERE recipe=? AND revision=? AND user=?');
+  function recordVote(id,revision,user,value,legacy) {
+    // publish() holds the write lock across visibility and revision checks,
+    // authoritative changes, counters and the personalized response.
+    need(db.isTransaction,'service_busy',503);
+    need(active.get(user),'session_expired',401);
+    refresh();
+    const delta=value===1 ? addLike.run(id,revision,user).changes : -removeLike.run(id,revision,user).changes;
+    if(value===-1)addDislike.run(id,revision,user);
+    else if(!legacy || value===1)removeDislike.run(id,revision,user);
+    // Dislikes are read directly and do not change public ordering.
+    if(delta)bump(id,delta,0);
+  }
   refresh();
-  return refresh;
+  return {refresh,recordInstall,recordVote};
 }

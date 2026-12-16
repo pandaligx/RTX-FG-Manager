@@ -169,12 +169,21 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Empty source'):
                 names.fetch()
 
+    def test_game_catalog_accepts_only_same_origin_tls_redirects(self):
+        src='https://query.wikidata.org/sparql'
+        req=names.urllib.request.Request(src)
+        follow=names.QueryRedirect().redirect_request
+        self.assertEqual(follow(req,None,302,'',{},src+'/').full_url,src+'/')
+        for url in ['http://query.wikidata.org/', 'https://example.org/', 'https://query.wikidata.org:8080/']:
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected game catalog redirect'):
+                follow(req,None,302,'',{},url)
+
     def test_truncated_json_is_retried_without_relaxed_parsing(self):
         bad = mock.MagicMock()
         bad.__enter__.return_value.read.return_value = b'{"results":{"bindings":["bad\nvalue"]}}'
         good = mock.MagicMock()
         good.__enter__.return_value.read.return_value = b'{"results":{"bindings":[]}}'
-        with mock.patch.object(names.urllib.request, 'urlopen', side_effect=[bad, good]) as request, mock.patch.object(names.time, 'sleep'):
+        with mock.patch.object(names.urllib.request.OpenerDirector, 'open', side_effect=[bad, good]) as request, mock.patch.object(names.time, 'sleep'):
             self.assertEqual(names.fetch_rows(names.QUERIES[0], names.time.monotonic() + 240), [])
         self.assertEqual(request.call_count, 2)
 

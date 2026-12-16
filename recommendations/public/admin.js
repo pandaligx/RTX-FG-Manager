@@ -25,7 +25,7 @@ async function mailStatus(){
     const reason=session && response.ok && reasons[data.state];
     label.dataset.state=ok?'ok':'error';
     label.textContent=ok?'验证码服务正常':reason || '验证码服务暂不可用';
-    label.title='每 5 分钟检查邮箱连接，检查时不发信';
+    label.title='平时每 5 分钟检查邮箱连接，连接异常时提前复查。检查不会发信。';
     if (session && response.ok && data.quota) {
       const {used,limit,resetAt}=data.quota;
       const detail=limit===0?'未设全站日上限':'剩余 '+Math.max(0,limit-used)+' 次';
@@ -37,6 +37,16 @@ async function mailStatus(){
         if(ok && q.queued)label.textContent='验证码发送中，排队 '+q.queued+' 封';
       }
       if (data.state==='daily_limit') label.textContent+='，北京时间 '+reset+' 恢复';
+      if (data.lastIssue) {
+        const {source,reason,at,recoveredAt}=data.lastIssue;
+        const describe={auth:'邮箱授权失败',tls:'安全连接失败',dns:'域名解析失败',connection:'连接异常',
+          timeout:'连接超时',delivery:'邮件未被接受'};
+        const when=t=>new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',
+          hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+        label.title+='\n最近异常（北京时间）'+when(at)+'，'+(source==='send'?'发送验证码':'检查邮箱')+'时'+
+          (describe[reason] || '发生异常')+'。'+(recoveredAt?'已于 '+when(recoveredAt)+' 恢复。':'');
+      }
+      if (data.storagePending)label.title+=' 状态记录暂未保存，将自动重试。';
     }
   } catch {
     if (!current()) return;

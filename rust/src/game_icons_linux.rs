@@ -17,6 +17,9 @@ use std::io::{Read, Seek, SeekFrom};
 
 /// Hard cap on any single icon payload we are willing to load/decode.
 const MAX_ICON_BYTES: usize = 4 * 1024 * 1024;
+const MAX_ICON_SIDE: u32 = 1024;
+// Charge repeated/overlapping directory references as well as new entries.
+const ICON_ENTRY_BUDGET: usize = 262_144;
 
 /// PE resource type: icon directory group (GRPICONDIR).
 const RT_GROUP_ICON: u32 = 14;
@@ -307,13 +310,21 @@ struct ResEntry {
 
 /// Read one `IMAGE_RESOURCE_DIRECTORY` (plus its entries). `dir_off` is
 /// relative to the resource directory root, per PE semantics.
-fn read_resource_dir(data: &[u8], root_base: usize, dir_off: usize) -> Result<Vec<ResEntry>> {
+fn read_resource_dir(
+    data: &[u8],
+    root_base: usize,
+    dir_off: usize,
+    remaining: &mut usize,
+) -> Result<Vec<ResEntry>> {
     let dir = root_base
         .checked_add(dir_off)
         .ok_or_else(|| anyhow!("resource directory offset overflow"))?;
     let named = read_u16(data, dir + 12)? as usize;
     let ids = read_u16(data, dir + 14)? as usize;
     let total = named + ids;
+    *remaining = remaining
+        .checked_sub(total)
+        .context("icon directory work limit exceeded")?;
     let entries_off = dir + 16;
     let need = entries_off
         .checked_add(
@@ -344,29 +355,16 @@ fn read_resource_dir(data: &[u8], root_base: usize, dir_off: usize) -> Result<Ve
     Ok(out)
 }
 
-/// Resolve `(file_offset, size)` of the resource data for `type_id`/`res_id`.
-fn find_resource_data(
+/// Resolve the data for an already indexed resource, without rescanning siblings.
+fn resource_data(
     data: &[u8],
     sec: &RsrcSection,
-    type_id: u32,
-    res_id: u32,
+    name_entry: &ResEntry,
+    remaining: &mut usize,
 ) -> Result<Option<(usize, usize)>> {
-    let root = read_resource_dir(data, sec.root, 0)?;
-    let Some(type_entry) = root
-        .iter()
-        .find(|e| !e.named && e.id == type_id && e.is_dir)
-    else {
-        return Ok(None);
-    };
-
-    let level1 = read_resource_dir(data, sec.root, type_entry.offset as usize)?;
-    let Some(name_entry) = level1.iter().find(|e| !e.named && e.id == res_id) else {
-        return Ok(None);
-    };
-
     // Language level (usually a subdirectory; tolerate direct data entries).
     let data_entry_off = if name_entry.is_dir {
-        let level2 = read_resource_dir(data, sec.root, name_entry.offset as usize)?;
+        let level2 = read_resource_dir(data, sec.root, name_entry.offset as usize, remaining)?;
         let Some(lang_entry) = level2.iter().find(|e| !e.is_dir) else {
             return Ok(None);
         };
@@ -413,7 +411,7 @@ struct GroupEntry {
     id: u16,
 }
 
-fn parse_group_icon(bytes: &[u8]) -> Result<Vec<GroupEntry>> {
+fn parse_group_icon(bytes: &[u8], remaining: &mut usize) -> Result<Vec<GroupEntry>> {
     if bytes.len() < 6 {
         bail!("group icon resource too small ({} bytes)", bytes.len());
     }
@@ -426,6 +424,9 @@ fn parse_group_icon(bytes: &[u8]) -> Result<Vec<GroupEntry>> {
     if count == 0 {
         bail!("group icon resource lists no entries");
     }
+    *remaining = remaining
+        .checked_sub(count)
+        .context("icon group work limit exceeded")?;
     let need = 6usize
         .checked_add(
             count
@@ -510,30 +511,32 @@ fn read_pe_icon(reader: &mut (impl Read + Seek)) -> Result<RgbaImage> {
         root,
     };
 
-    let root =
-        read_resource_dir(data, sec.root, 0).context("failed to read PE resource directory")?;
-
-    // Prefer RT_GROUP_ICON: it tells us which RT_ICON is the best size.
-    let group_ids: Vec<u32> = match root
-        .iter()
-        .find(|e| !e.named && e.id == RT_GROUP_ICON && e.is_dir)
-    {
-        Some(te) => read_resource_dir(data, sec.root, te.offset as usize)?
-            .iter()
-            .filter(|e| !e.named)
-            .map(|e| e.id)
-            .collect(),
-        None => Vec::new(),
+    let mut remaining = ICON_ENTRY_BUDGET;
+    let root = read_resource_dir(data, sec.root, 0, &mut remaining)
+        .context("failed to read PE resource directory")?;
+    let mut entries = |kind| -> Result<Vec<ResEntry>> {
+        let Some(entry) = root.iter().find(|e| !e.named && e.id == kind && e.is_dir) else {
+            return Ok(Vec::new());
+        };
+        read_resource_dir(data, sec.root, entry.offset as usize, &mut remaining)
     };
+    let icons = entries(RT_ICON)?;
+    let groups = entries(RT_GROUP_ICON)?;
+    let mut by_id = std::collections::HashMap::new();
+    for entry in icons.iter().filter(|e| !e.named) {
+        by_id.entry(entry.id).or_insert(entry);
+    }
 
-    for group_id in &group_ids {
-        let Some((off, size)) = find_resource_data(data, &sec, RT_GROUP_ICON, *group_id)? else {
+    // Prefer the first usable group. Preserve the original frame and group order.
+    for group in groups.iter().filter(|e| !e.named) {
+        let group_id = group.id;
+        let Some((off, size)) = resource_data(data, &sec, group, &mut remaining)? else {
             continue;
         };
         let group_bytes = data
             .get(off..off + size)
             .ok_or_else(|| anyhow!("group icon resource lies past end of file"))?;
-        let entries = parse_group_icon(group_bytes)
+        let entries = parse_group_icon(group_bytes, &mut remaining)
             .with_context(|| format!("failed to parse RT_GROUP_ICON id {group_id}"))?;
         let dims: Vec<(u32, u32)> = entries.iter().map(|e| (e.width, e.height)).collect();
         let Some(best) = choose_best_index(&dims) else {
@@ -541,7 +544,10 @@ fn read_pe_icon(reader: &mut (impl Read + Seek)) -> Result<RgbaImage> {
         };
         let entry = &entries[best];
 
-        let Some((icon_off, icon_size)) = find_resource_data(data, &sec, RT_ICON, entry.id as u32)?
+        let Some(resource) = by_id.get(&u32::from(entry.id)) else {
+            continue;
+        };
+        let Some((icon_off, icon_size)) = resource_data(data, &sec, resource, &mut remaining)?
         else {
             continue;
         };
@@ -559,25 +565,19 @@ fn read_pe_icon(reader: &mut (impl Read + Seek)) -> Result<RgbaImage> {
     }
 
     // Fallback: no usable group directory — take the largest RT_ICON.
-    if let Some(te) = root
-        .iter()
-        .find(|e| !e.named && e.id == RT_ICON && e.is_dir)
-    {
-        let icons = read_resource_dir(data, sec.root, te.offset as usize)?;
-        let mut best: Option<(usize, usize)> = None;
-        for entry in icons.iter().filter(|e| !e.named) {
-            if let Some((off, size)) = find_resource_data(data, &sec, RT_ICON, entry.id)?
-                && best.is_none_or(|(_, best_size)| size > best_size)
-            {
-                best = Some((off, size));
-            }
+    let mut best: Option<(usize, usize)> = None;
+    for entry in icons.iter().filter(|e| !e.named) {
+        if let Some((off, size)) = resource_data(data, &sec, entry, &mut remaining)?
+            && best.is_none_or(|(_, best_size)| size > best_size)
+        {
+            best = Some((off, size));
         }
-        if let Some((off, size)) = best {
-            let icon_bytes = data
-                .get(off..off + size)
-                .ok_or_else(|| anyhow!("RT_ICON resource lies past end of file"))?;
-            return decode_icon_resource(icon_bytes).context("failed to decode RT_ICON resource");
-        }
+    }
+    if let Some((off, size)) = best {
+        let icon_bytes = data
+            .get(off..off + size)
+            .ok_or_else(|| anyhow!("RT_ICON resource lies past end of file"))?;
+        return decode_icon_resource(icon_bytes).context("failed to decode RT_ICON resource");
     }
 
     bail!("PE file contains no usable icon resources (RT_GROUP_ICON / RT_ICON)")
@@ -593,8 +593,8 @@ fn decode_icon_resource(bytes: &[u8]) -> Result<RgbaImage> {
         let mut reader =
             image::ImageReader::with_format(std::io::Cursor::new(bytes), ImageFormat::Png);
         let mut limits = image::Limits::default();
-        limits.max_image_width = Some(1024);
-        limits.max_image_height = Some(1024);
+        limits.max_image_width = Some(MAX_ICON_SIDE);
+        limits.max_image_height = Some(MAX_ICON_SIDE);
         limits.max_alloc = Some(16 * 1024 * 1024);
         reader.limits(limits);
         let image = reader
@@ -645,14 +645,14 @@ fn decode_dib(bytes: &[u8]) -> Result<RgbaImage> {
     let width = bi_width as u32;
 
     // In an icon DIB the height covers XOR + AND masks, so it is 2x the real
-    // height. The combined value is always positive here.
+    // height. A negative height denotes a top-down bitmap.
     let combined = bi_height.unsigned_abs();
     if combined < 2 {
         bail!("DIB height {bi_height} is too small");
     }
     let height = combined / 2;
-    if height == 0 {
-        bail!("DIB has zero image height");
+    if !combined.is_multiple_of(2) || width > MAX_ICON_SIDE || height > MAX_ICON_SIDE {
+        bail!("invalid or oversized DIB icon dimensions");
     }
 
     let planes = read_u16(bytes, 12)?;
@@ -726,7 +726,11 @@ fn decode_dib(bytes: &[u8]) -> Result<RgbaImage> {
 
     let mut out = RgbaImage::new(width, height);
     for file_row in 0..height as usize {
-        let y = height - 1 - file_row as u32;
+        let y = if bi_height < 0 {
+            file_row as u32
+        } else {
+            height - 1 - file_row as u32
+        };
         let xor_row = xor_off + file_row * row_stride;
         let and_row_off = and_off + file_row * and_row;
 
@@ -1264,6 +1268,44 @@ mod tests {
         put(&mut pe, section_table + 36, &0x4000_0040u32.to_le_bytes());
         put(&mut pe, raw_pointer, &rsrc);
         pe
+    }
+
+    #[test]
+    fn dib_checks_pixel_dimensions_and_preserves_top_down_rows() -> Result<()> {
+        let mut bytes = icon_16x16_dib(true);
+        let normal = decode_dib(&bytes)?;
+        put(&mut bytes, 8, &(-32_i32).to_le_bytes());
+        let top_down = decode_dib(&bytes)?;
+        assert_eq!(top_down, image::imageops::flip_vertical(&normal));
+        put(&mut bytes, 8, &33_i32.to_le_bytes());
+        assert!(decode_dib(&bytes).is_err());
+        put(&mut bytes, 4, &(MAX_ICON_SIDE + 1).to_le_bytes());
+        put(&mut bytes, 8, &2_i32.to_le_bytes());
+        bytes.resize(8192, 0);
+        assert!(decode_dib(&bytes).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn group_and_resource_entries_share_a_bounded_budget() -> Result<()> {
+        let mut bytes = [0; 32];
+        write_dir(&mut bytes, 0, &[(1, 0)]);
+        let mut budget = 2;
+        let group = group_icon_data(16, 16, 32, 64, 1);
+        assert_eq!(read_resource_dir(&bytes, 0, 0, &mut budget)?.len(), 1);
+        assert_eq!(parse_group_icon(&group, &mut budget)?.len(), 1);
+        assert!(read_resource_dir(&bytes, 0, 0, &mut budget).is_err());
+        assert!(parse_group_icon(&group, &mut budget).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn absent_group_frame_falls_back_to_original_icon() -> Result<()> {
+        let icon = icon_16x16_dib(true);
+        let group = group_icon_data(16, 16, 32, icon.len() as u32, 17);
+        let file = synthetic_pe(&group, &icon, icon.len() as u32);
+        assert_eq!(extract_pe_icon(&file)?, decode_dib(&icon)?);
+        Ok(())
     }
 
     #[test]

@@ -1,6 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {authService} from '../src/auth.mjs';
+import {mailHealth} from '../src/mail-health.mjs';
 import {mailQueue,serviceMailPolicy} from '../src/mail-queue.mjs';
 import {createApi} from '../src/api.mjs';
 import {cleanExpired,openStore} from '../src/store.mjs';
@@ -18,6 +24,36 @@ function isolated(t,sendCode,policy=serviceMailPolicy({})) {
   const verify=(challenge,code,ip)=>call('auth/verify',{challenge,code},ip);
   return {db,api,send,verify,call,step:n=>{clock+=n;},used:()=>db.prepare("SELECT count FROM limits WHERE key='mail-total'").get()?.count || 0};
 }
+
+test('mail health HTTP transitions distinguish a failing provider from the API without leaking details',async t=>{
+  const events=[],db=openStore(':memory:');
+  let available=true,clock=500,checks=0,budget=true;
+  const health=mailHealth({now:()=>clock,quota:()=>budget,log:e=>events.push(e),
+    verify:async()=>{checks++;if(!available)throw Object.assign(Error('private@example.invalid'),{code:'ETIMEDOUT'});},
+    sendCode:()=>assert.fail('polling never sends mail')});
+  const api=createApi(db,{secret:'isolated local'.repeat(4),mailHealth:health.status,sendCode:health.sendCode});
+  const server=httpServer(api);
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  t.after(async()=>{await new Promise(r=>server.close(r));db.close();});
+  const poll=async (code,path='health/mail')=>{
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/'+path);
+    assert.equal(response.status,code);
+    if(code===503){
+      assert.equal(response.headers.get('retry-after'),'3');
+      assert.deepEqual(await response.json(),{error:'mail_unavailable'});
+    } else assert.equal((await response.json()).ok,true);
+  };
+  await health.check();await poll(200);
+  available=false;await health.check();await poll(503);await poll(503);await poll(200,'health');
+  available=true;await health.check();await poll(200);
+  budget=false;await poll(503);await poll(503);
+  budget=true;clock+=601;await poll(503);
+  await health.check();await poll(200);assert.equal(checks,4);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM codes').get().n,0);
+  assert.deepEqual(events.filter(e=>e.event==='mail_health').map(e=>e.state),
+    ['smtp_unavailable','ready','daily_limit','check_pending','ready']);
+  assert.doesNotMatch(JSON.stringify(events),/private|example|@/);
+});
 
 test('a failed resend keeps the earlier challenge, expiry and remaining attempts intact',async t=>{
   let sent,fail=false;
@@ -38,6 +74,27 @@ test('a failed resend keeps the earlier challenge, expiry and remaining attempts
   assert.equal(row.expires,1800000600);
   assert.ok((await f.verify(first.challenge,sent)).token);
   await assert.rejects(f.verify(first.challenge,sent),/invalid_or_expired_code/);
+});
+
+test('a short write lock after SMTP acceptance never causes a second send or an unusable code',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'rtx-mail-lock-'));
+  const path=join(dir,'test.sqlite'),db=openStore(path),writer=new DatabaseSync(path);
+  let sent=0,otp,release;
+  t.after(()=>{
+    clearImmediate(release);
+    writer.close();db.close();rmSync(dir,{recursive:true,force:true});
+  });
+  db.exec('PRAGMA busy_timeout=1');
+  const auth=authService(db,{secret:'local only'.repeat(4),now:()=>1800000000,sendCode:async(_,code)=>{
+    ++sent;otp=code;
+    writer.exec('BEGIN IMMEDIATE');
+    release=setImmediate(()=>writer.exec('COMMIT'));
+  }});
+  const {challenge}=await auth.request({email:'local@example.com'},'office');
+  assert.equal(sent,1);
+  assert.equal(auth.mailUsage().used,1);
+  assert.ok(auth.verify({challenge,code:otp},'office').token);
+  assert.throws(()=>auth.verify({challenge,code:otp},'office'),/invalid_or_expired_code/);
 });
 
 test('a pending send cannot sign in, a successful resend replaces the old code and starts a fresh ten minutes',async t=>{

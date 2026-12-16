@@ -5,9 +5,11 @@ export function smtpSender(env) {
   const host=env.SMTP_HOST, port=Number(env.SMTP_PORT || 465);
   need(host && [465,587].includes(port) && env.SMTP_USER && env.SMTP_PASSWORD,'smtp_not_configured',503);
   const from=email(env.SMTP_FROM || env.SMTP_USER);
-  const transport=nodemailer.createTransport({ host,port,secure:port===465,requireTLS:true,
+  // This service always requires an authenticated mailbox. Do not treat an
+  // EHLO without advertised AUTH as a successful check of the credentials.
+  const transport=nodemailer.createTransport({ host,port,secure:port===465,requireTLS:true,forceAuth:true,
     auth:{user:env.SMTP_USER,pass:env.SMTP_PASSWORD},pool:true,maxConnections:2,maxRequeues:1,idleTimeout:60000,
-    connectionTimeout:5000,greetingTimeout:5000,socketTimeout:9000,
+    dnsTimeout:5000,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:9000,
     disableFileAccess:true,disableUrlAccess:true });
   return {verify:()=>transport.verify(),close:()=>transport.close(),sendCode:async (to,code) => {
     const result=await transport.sendMail({from:{name:'RTX-FG-Manager',address:from},to,

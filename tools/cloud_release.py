@@ -385,9 +385,15 @@ def build_documents(spec, archives):
 
 
 def official_url(url):
-    parsed = urllib.parse.urlsplit(url)
+    require(isinstance(url, str) and not re.search(r"[\x00-\x20\x7f\\]", url), "Unsafe URL")
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as error:
+        raise RuntimeError("Unsafe URL") from error
     host = parsed.hostname or ""
-    require(parsed.scheme == "https" and not parsed.username and not parsed.password and parsed.port in (None, 443), "Unsafe URL")
+    require(parsed.scheme == "https" and parsed.username is None and parsed.password is None
+            and not parsed.fragment and port in (None, 443), "Unsafe URL")
     require(host in {"github.com", "api.github.com", "uploads.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "gitee.com", "gitee.cn", "raw.giteeusercontent.com"} or host.endswith(".gitee.com"), "Unofficial transfer host")
     return url
 
@@ -438,6 +444,10 @@ class TransientResponse(RuntimeError):
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirect after a write has an uncertain outcome. In particular, a
+        # 302 must not turn an upload into a GET that appears to have succeeded.
+        if req.get_method() not in ("GET", "HEAD") or req.data is not None:
+            return None
         official_url(newurl)
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
         if redirected and urllib.parse.urlsplit(req.full_url).hostname != urllib.parse.urlsplit(newurl).hostname:
@@ -1251,11 +1261,29 @@ class OfflineTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): write_documents(root, documents)
 
     def test_reject_unsigned_transport_not_package_signature(self):
-        for url in ("http://gitee.com/file", "https://github.com@evil.invalid/file", "https://gitee.com.evil.invalid/file"):
+        for url in ("http://gitee.com/file", "https://github.com@evil.invalid/file", "https://gitee.com.evil.invalid/file",
+                    "https://@github.com/file", "https://github.com:notaport/file", "https://github.com/file#fragment",
+                    "https://github.com/\tfile", "https://github.com/\\file"):
             with self.assertRaises(RuntimeError): official_url(url)
         official_url("https://raw.giteeusercontent.com/pandaligx/RTX-FG-Manager/raw/main/cloud/catalog.json")
         with self.assertRaises(RuntimeError):
             official_url("https://raw.giteeusercontent.com.evil.invalid/catalog.json")
+
+    def test_api_redirects_preserve_read_boundaries_and_never_replay_writes(self):
+        handler = SafeRedirect()
+        url = "https://api.github.com/repos/pandaligx/RTX-FG-Manager/releases"
+        target = "https://release-assets.githubusercontent.com/file?signature=example"
+        for method, data in (("POST", b"{}"), ("PATCH", b"{}"), ("DELETE", None), ("GET", b"body")):
+            req = urllib.request.Request(url, method=method, data=data)
+            for code in (301, 302, 303, 307, 308):
+                self.assertIsNone(handler.redirect_request(req, None, code, "", {}, target))
+        req = urllib.request.Request(url, headers={"Authorization": "test-only"})
+        onward = handler.redirect_request(req, None, 302, "", {}, target)
+        self.assertEqual(onward.full_url, target)
+        self.assertFalse(onward.has_header("Authorization"))
+        self.assertTrue(req.has_header("Authorization"))
+        with self.assertRaises(RuntimeError):
+            handler.redirect_request(req, None, 302, "", {}, "http://github.com/file")
 
     def test_invalid_defaults_stop_publication(self):
         spec, archives = self.fixture()
