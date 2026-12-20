@@ -11,12 +11,25 @@ use std::{
 
 #[test]
 #[ignore = "requires an isolated manager cache containing the published Pipo and native SDK ZIPs"]
-fn pipo_two_entries_and_shared_sdk_restore_byte_for_byte() -> Result<()> {
+fn pipo_shared_sdk_restores_originals_with_current_and_legacy_entries() -> Result<()> {
+    check_sdk(&cloud::bundled(), &["version.dll".into()])?;
+    if let Some(path) = std::env::var_os("RTXFG_PIPO_LEGACY_CATALOG") {
+        let old: cloud::Catalog = serde_json::from_slice(&fs::read(path)?)?;
+        assert_eq!(
+            old.selected(upstream040::PIPO_SCHEME)
+                .upstream_version
+                .as_deref(),
+            Some("0.4.2-pipo")
+        );
+        check_sdk(&old, &["version.dll".into(), "dxgi.dll".into()])?;
+    }
+    Ok(())
+}
+
+fn check_sdk(catalog: &cloud::Catalog, entries: &[String]) -> Result<()> {
     let dir = tempfile::tempdir()?;
     let cancel = AtomicBool::new(false);
-    let catalog = cloud::bundled();
     let scheme = upstream040::PIPO_SCHEME;
-    let entries = vec!["version.dll".into(), "dxgi.dll".into()];
     let prepare = |folder: &Path, update_plugin: bool| -> Result<core::DeploymentTarget> {
         fs::create_dir_all(folder)?;
         let exe = folder.join("Game.exe");
@@ -41,12 +54,12 @@ fn pipo_two_entries_and_shared_sdk_restore_byte_for_byte() -> Result<()> {
             folder.join("sl.interposer.dll"),
             b"game interposer: preserve",
         )?;
-        let prepared = cloud::prepare(&catalog, scheme, 1, &entries, &cancel, |_| {})?;
+        let prepared = cloud::prepare(catalog, scheme, 1, entries, &cancel, |_| {})?;
         let ctx = presets::Context::new(scheme, &prepared.policy, &exe);
         core::deploy_prepared_context_at_with_overrides(
             &target,
             &prepared.backend,
-            &entries,
+            entries,
             None,
             prepared.files,
             Some(&prepared.version),
@@ -54,7 +67,8 @@ fn pipo_two_entries_and_shared_sdk_restore_byte_for_byte() -> Result<()> {
             None,
             prepared.upstream_version.as_deref(),
         )?;
-        assert!(folder.join("version.dll").is_file() && folder.join("dxgi.dll").is_file());
+        assert!(folder.join("version.dll").is_file());
+        assert_eq!(folder.join("dxgi.dll").is_file(), entries.len() == 2);
         assert!(runtime_files::inspect(&target, "streamline").available);
         if update_plugin {
             runtime_files::install_version(
@@ -77,7 +91,7 @@ fn pipo_two_entries_and_shared_sdk_restore_byte_for_byte() -> Result<()> {
         captured.components[0].package_version.as_deref(),
         Some("2.14.16")
     );
-    captured.compatible_with(scheme, &entries)?;
+    captured.compatible_with(scheme, entries)?;
     // A second renderer without Streamline must not acquire SDK files.
     let other_dir = dir.path().join("RendererWithoutSL");
     fs::create_dir(&other_dir)?;

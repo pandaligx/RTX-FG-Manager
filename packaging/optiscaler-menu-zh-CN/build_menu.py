@@ -70,12 +70,12 @@ def main():
     lines = [f"    {{{literal(k)}, {literal(v)}, {str(safe_format(k,v)).lower()}}}," for k,v in sorted(table.items())]
     (args.out / "MenuZhEntries.inc").write_text("\n".join(lines)+"\n", encoding="utf-8-sig")
     points = {ord(ch) for s in table.values() for ch in s if ord(ch) >= 0x100}
-    if not args.mfg_catalog and (ROOT/'optiscaler-0.10.11.patch').exists():
+    if not args.mfg_catalog:
         # Preset names come from players and cannot be enumerated in the dictionary.
         for lead in range(0xb0, 0xf8):
             for trail in range(0xa1, 0xff):
                 points.update(map(ord, bytes([lead, trail]).decode('gb2312', errors='ignore')))
-        patch = (ROOT/'optiscaler-0.10.11.patch').read_text(encoding='utf-8')
+        patch = (ROOT/'optiscaler-0.10.16.patch').read_text(encoding='utf-8')
         points.update(ord(ch) for line in patch.splitlines() if line.startswith('+')
                       for ch in line if 0x100 <= ord(ch) < 0xfeff)
     points = sorted(points)

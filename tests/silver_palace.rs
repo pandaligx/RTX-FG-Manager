@@ -4,6 +4,8 @@ use rtx_fg_manager::{cleanup, cloud, core, diagnostics, presets, upstream040 as 
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const ORIGINAL: &[u8] = b"[/Script/Engine.RendererSettings]\nr.Streamline.DLSSG.Load=1\nr.XeFG.Load=0\nr.FidelityFX.FI.Load=0\n";
+const NATIVE_XESS: &[u8] = b"[/Script/Engine.RendererSettings]\nr.XeFG.Load=1\nr.Streamline.DLSSG.Load=0\nr.FidelityFX.FI.Load=0\n";
+const NATIVE_FSR: &[u8] = b"[/Script/Engine.RendererSettings]\r\nr.XeFG.Load=0\r\nr.Streamline.DLSSG.Load=0\r\nr.FidelityFX.FI.Load=1\r\n";
 // 1.0.0.17 writes these same three switches in another order on exit when writable.
 const GAME_REWRITE: &[u8] = b"[/Script/Engine.RendererSettings]\nr.XeFG.Load=0\nr.FidelityFX.FI.Load=0\nr.Streamline.DLSSG.Load=1\n";
 const EXE: &str = "SilverPalaceClient-Win64-Shipping.exe";
@@ -96,6 +98,17 @@ impl Fixture {
     }
     fn check_xess(&self) -> Result<()> {
         let (text, _) = diagnostics::decode_ini(&fs::read(&self.engine)?)?;
+        for (key, value) in [
+            ("r.XeFG.Load", "0"),
+            ("r.Streamline.DLSSG.Load", "1"),
+            ("r.FidelityFX.FI.Load", "0"),
+        ] {
+            assert_eq!(
+                diagnostics::ini_value(&text, "/Script/Engine.RendererSettings", key)?.as_deref(),
+                Some(value),
+                "{key} in {text}"
+            );
+        }
         for key in [
             "r.NGX.DLSS.DilateMotionVectors",
             "r.Streamline.DilateMotionVectors",
@@ -126,6 +139,91 @@ impl Fixture {
 }
 
 #[test]
+fn native_xess_and_fsr_route_through_streamline_then_restore_exactly() -> Result<()> {
+    for original in [NATIVE_XESS, NATIVE_FSR, b"[User]\nGamma=2.2\n" as &[u8]] {
+        let f = Fixture::silver()?;
+        f.seed(original)?;
+        f.install(sm86::BUGFIX2, "XeSS")?;
+        f.check_xess()?;
+        let first = fs::read(&f.engine)?;
+        f.apply("XeSS")?;
+        assert_eq!(fs::read(&f.engine)?, first);
+        f.apply("DLSS")?;
+        assert_eq!(fs::read(&f.engine)?, original);
+        assert!(!fs::metadata(&f.engine)?.permissions().readonly());
+        f.apply("XeSS")?;
+        f.check_xess()?;
+        f.uninstall()?;
+        assert_eq!(fs::read(&f.engine)?, original);
+        assert!(!fs::metadata(&f.engine)?.permissions().readonly());
+    }
+    Ok(())
+}
+
+#[test]
+fn older_motion_only_receipt_can_be_repaired_or_uninstalled() -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    for repair in [false, true] {
+        let f = Fixture::silver()?;
+        f.seed(NATIVE_XESS)?;
+        f.install(sm86::BUGFIX2, "XeSS")?;
+        let marker = f
+            .target
+            .directory
+            .join(core::OWN)
+            .join("silver-palace-engine.json");
+        let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&marker)?)?;
+        let legacy = [NATIVE_XESS,b"[SystemSettings]\nr.NGX.DLSS.DilateMotionVectors=0\nr.Streamline.DilateMotionVectors=0\n"].concat();
+        old["schema"] = 2.into();
+        old["original"] = STANDARD.encode(NATIVE_XESS).into();
+        old["applied_hash"] = core::hash(&legacy).into();
+        fs::write(&marker, serde_json::to_vec(&old)?)?;
+        f.game_rewrite(&legacy)?;
+        let mut permissions = fs::metadata(&f.engine)?.permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&f.engine, permissions)?;
+        if repair {
+            f.apply("XeSS")?;
+            f.check_xess()?;
+            f.apply("XeSS")?;
+            f.check_xess()?;
+        }
+        f.uninstall()?;
+        assert_eq!(fs::read(&f.engine)?, NATIVE_XESS);
+        assert!(!fs::metadata(&f.engine)?.permissions().readonly());
+    }
+    Ok(())
+}
+
+#[test]
+fn only_owned_keys_are_undone_after_user_edits_and_reapply() -> Result<()> {
+    for original in [NATIVE_XESS, b"[User]\nQuality=2\n" as &[u8]] {
+        let f = Fixture::silver()?;
+        f.seed(original)?;
+        f.install(sm86::BUGFIX2, "XeSS")?;
+        let extra = b"[Custom]\nGamma=1.5\n";
+        f.game_rewrite(&[fs::read(&f.engine)?.as_slice(), extra].concat())?;
+        f.apply("XeSS")?;
+        f.check_xess()?;
+        f.uninstall()?;
+        assert_eq!(fs::read(&f.engine)?, [original, extra].concat());
+    }
+    Ok(())
+}
+
+#[test]
+fn duplicate_renderer_selection_is_rejected_before_deploying() -> Result<()> {
+    let f = Fixture::silver()?;
+    let ini = [NATIVE_XESS, b"R.XeFG.Load=0\n"].concat();
+    f.seed(&ini)?;
+    assert!(f.install(sm86::BUGFIX2, "XeSS").is_err());
+    assert_eq!(fs::read(&f.engine)?, ini);
+    assert!(!f.target.directory.join("version.dll").exists());
+    assert!(!f.target.directory.join(core::OWN).exists());
+    Ok(())
+}
+
+#[test]
 fn game_rewrite_after_exit_can_be_reapplied_switched_or_uninstalled() -> Result<()> {
     let f = Fixture::silver()?;
     f.seed(ORIGINAL)?;
@@ -141,7 +239,10 @@ fn game_rewrite_after_exit_can_be_reapplied_switched_or_uninstalled() -> Result<
     // The first remote preview wrote a v1 receipt in struct field order.
     let backup = fs::read_to_string(&marker)?;
     let (prefix, _) = backup.split_once(",\"original_hash\":").unwrap();
-    let legacy = prefix.replace("\"schema\":2", "\"schema\":1") + "}";
+    let legacy = prefix
+        .replace("\"schema\":2", "\"schema\":1")
+        .replace("\"schema\":3", "\"schema\":1")
+        + "}";
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&legacy)?,
         previous
@@ -447,8 +548,12 @@ fn signed_package_shared_preset_and_restore() -> Result<()> {
     let original = fs::read(std::env::var("RTXFG_SILVER_INI")?)?;
     assert_eq!(original, ORIGINAL);
     publisher.seed(&original)?;
-    let second =
-        b"[SystemSettings]\r\n; local-only\r\nQuality=3\r\nr.Streamline.DilateMotionVectors=1\r\n";
+    let second = [
+        NATIVE_FSR,
+        b"[SystemSettings]\r\n; local-only\r\nQuality=3\r\nr.Streamline.DilateMotionVectors=1\r\n",
+    ]
+    .concat();
+    let second = second.as_slice();
     recipient.seed(second)?;
     let cancel = AtomicBool::new(false);
     let on_progress =

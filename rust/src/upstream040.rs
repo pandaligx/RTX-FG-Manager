@@ -12,7 +12,15 @@ pub const SCHEME: &str = "upstream-0.3.5-310-9";
 // A post-release fix. Keep 0.4.3 as the numeric package format for older catalogs.
 pub const BUGFIX2: &str = "0.4.3+bugfix.2";
 pub const PIPO_SCHEME: &str = "pipo-sm86-10";
+pub const PIPO_045: &str = "0.4.5-pipo";
 pub const PIPO_VULKAN_SCHEME: &str = "pipotoufik-mfg-vulkan-sm86-7";
+
+/// Old Pipo installs could use several proxies. Prefer the new default only
+/// when it was already one of the player's choices. Keep the receipt intact.
+pub fn pipo_single_entry(entries: &[String]) -> &[String] {
+    let index = entries.iter().position(|p| p == "version.dll").unwrap_or(0);
+    entries.get(index..=index).unwrap_or_default()
+}
 pub const PROXIES: [&str; 6] = [
     "version.dll",
     "winmm.dll",

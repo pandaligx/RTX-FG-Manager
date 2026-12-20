@@ -1676,7 +1676,10 @@ impl Recommendations {
         );
         let fields = [
             ("补丁方案", format!("{base} {displayed_version}")),
-            ("DLL 入口", recipe.entries.join(" / ")),
+            (
+                "DLL 入口",
+                recipe.installation_entries(&self.catalog).join(" / "),
+            ),
             ("显卡改名", alias),
             ("图形 / NR", format!("{renderer} / {neural}")),
             ("游戏版本", platform),
@@ -1951,7 +1954,8 @@ impl Render for Recommendations {
                             if let Some(card)=&this.preview {
                                 let _=this.owner.update(cx,|owner,_|{
                                     owner.c.focus = Some(this.game.exe.clone());
-                                    owner.c.set_selection(card.content.scheme.clone(),owner.c.cloud_series(),card.content.entries.clone());
+                                    let entries = card.content.installation_entries(&owner.c.catalog).to_vec();
+                                    owner.c.set_selection(card.content.scheme.clone(),owner.c.cloud_series(),entries);
                                     if let Some(game)=owner.c.games.iter_mut().find(|g|g.exe==this.game.exe) {
                                         game.extra.insert("recommendation_gpu".into(),json!({"scheme":card.content.scheme,"name":card.content.required_gpu_name()}));
                                     }

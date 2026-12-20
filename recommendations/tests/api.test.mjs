@@ -36,6 +36,41 @@ test('standalone OptiScaler presets survive an older client editing the notes', 
   assert.throws(()=>recipe({...setup,entries:['dxgi.dll','version.dll']}));
 });
 
+test('0.10.16 pass settings and Pipo sm86-11 round-trip through older card editors',async t=>{
+  const f=fixture(t), user=await f.login();
+  const old={'x-rtxfg-pipo042':'1','x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-01010':'1',
+    'x-rtxfg-optiscaler-sl':'1','x-rtxfg-native-streamline':'1',
+    accept:'application/json, application/vnd.rtxfg.opti-accel-v1+json'};
+  const modern={...old,accept:old.accept+', application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json'};
+  const ext={kind:'optiscaler-srrr',source:'managed',versions:['0.10.16'],packageVersion:'0.10.16'};
+  const opti={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.16',entries:['dxgi.dll'],
+    presets:{schema:1,profile:'optiscaler_nr_ini',
+      values:{nr_passes:'3',nr_pass2_borrow_below:'true',nr_pass2_borrow_level:'16',nr_pass3_scale:'auto'},
+      defaults:{nr_passes:'auto',nr_pass2_borrow_below:'auto',nr_pass2_borrow_level:'auto',nr_pass3_scale:'auto'}},
+    runtimes:{schema:1,components:[ext]}};
+  const pipo={...content(),scheme:'pipo-sm86-10',patchVersion:'0.4.5-pipo',entries:['version.dll'],
+    presets:{schema:1,profile:'upstream043',values:{rr_mode:'Mixed',xefg_mode:'Performance'},defaults:{rr_mode:'Off',xefg_mode:'Quality'}}};
+  for(const draft of [opti,pipo]){
+    const post=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},user.token,'ip',16,modern);
+    const route='/v1/recipes/'+post.id;
+    const read=async headers=>(await f.call('GET',route,null,user.token,'ip',16,headers)).content;
+    const previous=await read(old);
+    assert.equal(previous.presets,undefined);
+    assert.equal(previous.runtimes,undefined);
+    await f.call('PUT',route,{revision:1,content:{...previous,title:'Edited on 4.3.58'}},user.token,'ip',16,old);
+    const current=await read(modern);
+    assert.deepEqual(current.presets,draft.presets);
+    assert.deepEqual(current.runtimes,draft.runtimes);
+  }
+  assert.throws(()=>recipe({...opti,patchVersion:'0.10.11',runtimes:undefined}));
+  assert.throws(()=>recipe({...opti,patchVersion:'0.10.11',presets:undefined}));
+  assert.throws(()=>recipe({...pipo,patchVersion:'0.4.2-pipo'}));
+  assert.throws(()=>recipe({...pipo,entries:['version.dll','dxgi.dll']}), /invalid_entries/);
+  for (const entry of ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll']) {
+    assert.deepEqual(recipe({...pipo,entries:[entry]}).entries,[entry]);
+  }
+  assert.throws(()=>recipe({...opti,presets:{...opti.presets,values:{...opti.presets.values,nr_pass2_borrow_level:'3'}}}));
+});
 test('private OptiScaler 0.10.11 extension is optional and old editors leave it intact',async t=>{
   const f=fixture(t), user=await f.login();
   const old={'x-rtxfg-optiscaler-sl':'1'};

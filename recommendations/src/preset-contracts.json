@@ -3734,6 +3734,194 @@
           "1": "开启"
         }
       }
+    },
+    "from_043": {
+      "profile": "upstream043",
+      "fields": {
+        "enabled": {
+          "values": [
+            "1",
+            "0"
+          ],
+          "label": "补丁开关",
+          "labels": {
+            "1": "开启",
+            "0": "关闭"
+          }
+        },
+        "optimized": {
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "label": "内核模式",
+          "labels": {
+            "0": "0 · 原厂数值",
+            "1": "1 · 逐位一致",
+            "2": "2 · 有损加速",
+            "3": "3 · 最快（有损）"
+          }
+        },
+        "max_generated_frames": {
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "label": "可用帧生成倍率",
+          "labels": {
+            "0": "运行库默认",
+            "1": "2X",
+            "2": "3X",
+            "3": "4X（推荐）",
+            "4": "5X",
+            "5": "6X"
+          }
+        },
+        "preset": {
+          "values": [
+            "A",
+            "B",
+            "C"
+          ],
+          "label": "DLSS 帧生成预设",
+          "labels": {
+            "A": "A · 关闭 UI 重组",
+            "B": "B · 开启 UI 重组",
+            "C": "C · 性能模式"
+          }
+        },
+        "logging_level": {
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "label": "日志级别",
+          "labels": {
+            "0": "0 · 关闭",
+            "1": "1 · 仅错误（推荐）",
+            "2": "2 · 诊断",
+            "3": "3 · 详细"
+          }
+        },
+        "fg_engine": {
+          "values": [
+            "DLSS",
+            "XeSS"
+          ],
+          "label": "帧生成引擎",
+          "labels": {
+            "DLSS": "DLSS · 2X–6X",
+            "XeSS": "XeSS · 2X–4X"
+          }
+        },
+        "sr_mode": {
+          "values": [
+            "Off",
+            "M-INT8",
+            "L-INT8",
+            "M-FP16",
+            "L-FP16",
+            "Auto-PERF",
+            "Auto-INT8",
+            "M-PERF",
+            "L-PERF"
+          ],
+          "label": "超分模式",
+          "labels": {
+            "Off": "关闭",
+            "M-INT8": "强制 M · INT8",
+            "L-INT8": "强制 L · INT8",
+            "M-FP16": "强制 M · FP16 对照",
+            "L-FP16": "强制 L · FP16 对照",
+            "Auto-PERF": "Auto-PERF",
+            "Auto-INT8": "Auto-INT8",
+            "M-PERF": "M-PERF",
+            "L-PERF": "L-PERF"
+          }
+        },
+        "xess_flow": {
+          "values": [
+            "Coarse",
+            "Middle",
+            "Fine",
+            "CoarseAt4K"
+          ],
+          "label": "XeSS 光流分辨率",
+          "labels": {
+            "Coarse": "粗",
+            "Middle": "中",
+            "Fine": "细",
+            "CoarseAt4K": "4K 起使用粗光流"
+          }
+        },
+        "xess_hudless": {
+          "values": [
+            "Auto",
+            "1",
+            "0"
+          ],
+          "label": "XeSS 使用无 HUD 输入",
+          "labels": {
+            "Auto": "自动（推荐）",
+            "1": "严格要求无 HUD 输入",
+            "0": "关闭"
+          }
+        },
+        "frame_timing": {
+          "values": [
+            "0",
+            "1"
+          ],
+          "label": "帧时间日志",
+          "labels": {
+            "0": "关闭",
+            "1": "开启"
+          }
+        },
+        "dlssg_mode": {
+          "values": [
+            "Quality",
+            "Performance"
+          ],
+          "label": "DLSS 帧生成质量",
+          "labels": {
+            "Quality": "质量",
+            "Performance": "性能"
+          }
+        },
+        "xefg_mode": {
+          "values": [
+            "Quality",
+            "Performance"
+          ],
+          "label": "XeSS 帧生成质量",
+          "labels": {
+            "Quality": "质量",
+            "Performance": "性能"
+          }
+        },
+        "rr_mode": {
+          "values": [
+            "Off",
+            "Mixed",
+            "Performance"
+          ],
+          "label": "光线重建模式",
+          "labels": {
+            "Off": "关闭",
+            "Mixed": "高保真混合精度",
+            "Performance": "性能"
+          }
+        }
+      }
     }
   },
   "anr-fg": {
@@ -3954,34 +4142,6 @@
           "OptiScaler": "OptiScaler"
         }
       },
-      "nr_reapply_2": {
-        "values": [
-          "auto",
-          "true",
-          "false"
-        ],
-        "since": "0.10.10",
-        "label": "第二遍重复应用上次变化",
-        "labels": {
-          "auto": "自动",
-          "true": "开启",
-          "false": "关闭"
-        }
-      },
-      "nr_reapply_3": {
-        "values": [
-          "auto",
-          "true",
-          "false"
-        ],
-        "since": "0.10.10",
-        "label": "第三遍重复应用上次变化",
-        "labels": {
-          "auto": "自动",
-          "true": "开启",
-          "false": "关闭"
-        }
-      },
       "xe_protect_ui": {
         "values": [
           "auto",
@@ -4039,6 +4199,338 @@
           "3": "4X",
           "4": "5X",
           "5": "6X"
+        }
+      },
+      "nr_reapply_2": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "第二轮重复上次变化",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass2_scale": {
+        "values": [
+          "auto",
+          "0.25",
+          "0.5",
+          "0.75",
+          "1.0",
+          "1.25",
+          "1.5",
+          "2.0"
+        ],
+        "since": "0.10.15",
+        "label": "第二轮模型分辨率",
+        "labels": {
+          "auto": "跟随首轮",
+          "0.25": "25%",
+          "0.5": "50%",
+          "0.75": "75%",
+          "1.0": "100%",
+          "1.25": "125%",
+          "1.5": "150%",
+          "2.0": "200%"
+        }
+      },
+      "nr_pass2_downscaler": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "since": "0.10.15",
+        "label": "第二轮缩小滤镜",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "FSR 1",
+          "1": "Bicubic",
+          "2": "Catmull-Rom",
+          "3": "Lanczos 2",
+          "4": "Lanczos 3",
+          "5": "Kaiser 2",
+          "6": "Kaiser 3",
+          "7": "MAGIC"
+        }
+      },
+      "nr_pass2_transfer": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "0.10.15",
+        "label": "第二轮放大方式",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "经典",
+          "1": "匹配残差",
+          "2": "匹配残差 + 独立超分",
+          "3": "光照与色彩",
+          "4": "光照与色彩 + 独立超分",
+          "5": "保留边缘"
+        }
+      },
+      "nr_pass2_upscaler": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3"
+        ],
+        "since": "0.10.15",
+        "label": "第二轮独立超分辨率",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "DLSS SR",
+          "1": "FSR 2.2",
+          "2": "FidelityFX",
+          "3": "XeSS"
+        }
+      },
+      "nr_pass2_spatial": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.15",
+        "label": "第二轮边缘压缩",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass2_borrow_transformer": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.16",
+        "label": "第二轮复用首轮 Transformer",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass2_borrow_below": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.16",
+        "label": "第二轮复用首轮小尺寸计算",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass2_borrow_level": {
+        "values": [
+          "auto",
+          "2",
+          "4",
+          "8",
+          "16",
+          "32"
+        ],
+        "since": "0.10.16",
+        "label": "第二轮复用范围",
+        "labels": {
+          "auto": "自动",
+          "2": "1/2",
+          "4": "1/4",
+          "8": "1/8",
+          "16": "1/16",
+          "32": "1/32"
+        }
+      },
+      "nr_reapply_3": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.10",
+        "label": "第三轮重复上次变化",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass3_scale": {
+        "values": [
+          "auto",
+          "0.25",
+          "0.5",
+          "0.75",
+          "1.0",
+          "1.25",
+          "1.5",
+          "2.0"
+        ],
+        "since": "0.10.15",
+        "label": "第三轮模型分辨率",
+        "labels": {
+          "auto": "跟随首轮",
+          "0.25": "25%",
+          "0.5": "50%",
+          "0.75": "75%",
+          "1.0": "100%",
+          "1.25": "125%",
+          "1.5": "150%",
+          "2.0": "200%"
+        }
+      },
+      "nr_pass3_downscaler": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "since": "0.10.15",
+        "label": "第三轮缩小滤镜",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "FSR 1",
+          "1": "Bicubic",
+          "2": "Catmull-Rom",
+          "3": "Lanczos 2",
+          "4": "Lanczos 3",
+          "5": "Kaiser 2",
+          "6": "Kaiser 3",
+          "7": "MAGIC"
+        }
+      },
+      "nr_pass3_transfer": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "0.10.15",
+        "label": "第三轮放大方式",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "经典",
+          "1": "匹配残差",
+          "2": "匹配残差 + 独立超分",
+          "3": "光照与色彩",
+          "4": "光照与色彩 + 独立超分",
+          "5": "保留边缘"
+        }
+      },
+      "nr_pass3_upscaler": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3"
+        ],
+        "since": "0.10.15",
+        "label": "第三轮独立超分辨率",
+        "labels": {
+          "auto": "跟随首轮",
+          "0": "DLSS SR",
+          "1": "FSR 2.2",
+          "2": "FidelityFX",
+          "3": "XeSS"
+        }
+      },
+      "nr_pass3_spatial": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.15",
+        "label": "第三轮边缘压缩",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass3_borrow_transformer": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.16",
+        "label": "第三轮复用首轮 Transformer",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass3_borrow_below": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.16",
+        "label": "第三轮复用首轮小尺寸计算",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "nr_pass3_borrow_level": {
+        "values": [
+          "auto",
+          "2",
+          "4",
+          "8",
+          "16",
+          "32"
+        ],
+        "since": "0.10.16",
+        "label": "第三轮复用范围",
+        "labels": {
+          "auto": "自动",
+          "2": "1/2",
+          "4": "1/4",
+          "8": "1/8",
+          "16": "1/16",
+          "32": "1/32"
         }
       }
     }

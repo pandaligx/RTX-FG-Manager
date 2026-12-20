@@ -34,6 +34,10 @@ pub const PROFILES: &[(&str, &str)] = &[
         crate::upstream040::PIPO_SCHEME,
         crate::upstream040::PROFILE_041,
     ),
+    (
+        crate::upstream040::PIPO_SCHEME,
+        crate::upstream040::PROFILE_043,
+    ),
     (crate::anr::SCHEME, crate::anr::PROFILE),
     (crate::optiscaler_nr::SCHEME, crate::optiscaler_nr::PROFILE),
 ];
@@ -139,6 +143,7 @@ pub fn execute_with_options(
     let series = options.series;
     ensure!(!action.is_empty(), "请至少选择一项安装内容");
     let version = recipe.available_version(catalog)?;
+    let entries = recipe.installation_entries(catalog);
     let installing_encore = recipe.completes_encore(&version, action);
     // Older cards had no inventory. New cards replay the actual selected components.
     let explicit_encore = installing_encore && recipe.runtimes.is_some();
@@ -172,7 +177,7 @@ pub fn execute_with_options(
             use crate::runtime_files::opti_accel;
             ensure!(
                 cfg!(windows)
-                    && version == opti_accel::VERSION
+                    && opti_accel::supported_version(&version)
                     && crate::win::gpu_names().is_ok_and(|names| names
                         .iter()
                         .any(|(name, _)| opti_accel::supports_model(name))),
@@ -213,7 +218,7 @@ pub fn execute_with_options(
             crate::silver_palace::check_shared(target, &recipe.scheme, &version, &normalized)?;
         }
         if action.installs() {
-            core::preflight_install_at(target, &recipe.entries)?;
+            core::preflight_install_at(target, entries)?;
         } else {
             let record = core::record(&target.directory)?.context("请先安装当前方案再应用参数")?;
             target.validate_record(&record)?;
@@ -252,7 +257,7 @@ pub fn execute_with_options(
     }
     if let Some(settings) = settings {
         ensure!(
-            !(settings.requires_xemfg() && recipe.entries.iter().any(|p| p.ends_with(".asi"))),
+            !(settings.requires_xemfg() && entries.iter().any(|p| p.ends_with(".asi"))),
             "此分享启用了独立 XeSS，但选择了插件入口；请先修正分享方案"
         );
         if !action.runtimes() && !complete_encore {
@@ -287,7 +292,7 @@ pub fn execute_with_options(
             catalog,
             &recipe.scheme,
             series,
-            &recipe.entries,
+            entries,
             game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
         )?);
     }
@@ -381,7 +386,7 @@ pub fn execute_with_options(
             catalog,
             &recipe.scheme,
             series,
-            &recipe.entries,
+            entries,
             game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
             cancel,
             &mut progress,
@@ -429,7 +434,7 @@ pub fn execute_with_options(
             patch_written |= core::deploy_with_outcome(
                 target,
                 &prepared.backend,
-                &recipe.entries,
+                entries,
                 None,
                 files,
                 Some(&prepared.version),

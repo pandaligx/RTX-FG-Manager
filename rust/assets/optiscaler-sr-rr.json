@@ -1,11 +1,11 @@
 {
   "kind": "optiscaler-srrr",
-  "version": "0.10.11",
-  "bytes": 115099074,
-  "sha256": "b73d5605fc376a44cd8be4406b1ecb90b25774c09a1bf7e084f69d350c69c4a8",
+  "version": "0.10.16",
+  "bytes": 115099069,
+  "sha256": "65f0b96add6b5bbaad625d4a53d623fc1ffb4b68b59c6745f21de8673310f83e",
   "urls": [
-    "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.11-sr-rr-b73d5605fc37.zip",
-    "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.11-sr-rr-b73d5605fc37.zip"
+    "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.16-sr-rr-65f0b96add6b.zip",
+    "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.16-sr-rr-65f0b96add6b.zip"
   ],
   "files": [
     {
@@ -16,7 +16,7 @@
     {
       "name": "sr_kernels.dll",
       "bytes": 24672744,
-      "sha256": "2f5c529126e1e1b2509c1b4691751ab52e74d7bc5a4181abf42ac9e5d661d74b"
+      "sha256": "d4c3bbe741ffe5c8e177f1d5f0b10ee23518090b3e44699e8e72406da5ed30eb"
     },
     {
       "name": "nvngx_dlssd.dll",
@@ -26,7 +26,7 @@
     {
       "name": "rr_kernels.dll",
       "bytes": 7959832,
-      "sha256": "1ad38cc40148bf7b0fb33d3397af94db62d3112e01f8574f35187f14386c9764"
+      "sha256": "254abfe152af0b460fb14a6aec1b4dec4782d6547f3de5e6592c3082fce8b043"
     },
     {
       "name": "LICENSE.md",
@@ -41,7 +41,7 @@
     {
       "name": "SR-RR-ADDON.txt",
       "bytes": 1271,
-      "sha256": "9aef97f27f72c7e371d6afc97a18abd31b49b3495c6f6d8754538ad411f9a96a"
+      "sha256": "32188cc0baaf3293c0fd7651f2b5ec6f3e8c206de2cb9cc4c031862c8d3e6d50"
     }
   ]
 }

@@ -131,13 +131,20 @@ fn validate_journal(target: &core::DeploymentTarget, j: &Journal) -> Result<()> 
         "升级恢复记录的方案不匹配"
     );
     ensure!(
-        if j.old.backend != "upstream_sm86" {
-            j.new.selected() == j.old.selected()
-        } else {
+        if j.new.scheme_id.as_deref() == Some(upstream040::PIPO_SCHEME)
+            && j.old.upstream_version.as_deref() == Some("0.4.2-pipo")
+            && j.new.upstream_version.as_deref() == Some(upstream040::PIPO_045)
+        {
+            // sm86-11 moved to one entry. The transaction backs up all old
+            // proxies and may retain just one that the old receipt owns.
+            j.new.selected().len() == 1 && j.old.selected().contains(&j.new.proxy)
+        } else if j.old.backend == "upstream_sm86" {
             j.new
                 .selected()
                 .iter()
                 .all(|n| j.old.selected().contains(n))
+        } else {
+            j.new.selected() == j.old.selected()
         },
         "更新须保留原 DLL 入口；换入口前请先卸载"
     );

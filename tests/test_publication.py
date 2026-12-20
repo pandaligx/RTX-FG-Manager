@@ -139,7 +139,7 @@ class SourceAllowlistTests(unittest.TestCase):
                     offline = [p for p in bundled['packages'] if p['scheme_id'] == scheme_id]
                     self.assert_patch_compatible(offline, live)
                 expected_profile = scheme['profile']
-                if scheme_id in ('upstream-0.3.5-310-9', 'rtxfg-0.4.1-dx12-vulkan'):
+                if scheme_id in ('upstream-0.3.5-310-9', 'rtxfg-0.4.1-dx12-vulkan', 'pipo-sm86-10'):
                     # The compact base is also read by managers released before 0.4.3.
                     self.assertEqual(expected_profile, 'upstream041')
                     selected_versions = {p['version'].split('+', 1)[0] for p in index['packages']
@@ -156,6 +156,7 @@ class SourceAllowlistTests(unittest.TestCase):
         for required in ('Cargo.toml', 'Cargo.lock', 'rust/src/ui_themes.rs',
                          'app/assets/profile-bilibili.jpg', 'app/assets/profile-douyin.jpg',
                          'app/assets/profile-heybox.jpg',
+                         'rust/assets/support/alipay.jpg', 'rust/assets/support/wechat.jpg',
                          '.github/workflows/build-linux.yml', 'packaging/AppRun',
                          'packaging/build-appimage.sh', 'packaging/rtx-fg-manager.desktop',
                          'packaging/rtx-fg-manager.png',
@@ -192,6 +193,7 @@ class SourceAllowlistTests(unittest.TestCase):
                          'rust/src/ui_discover.rs', 'rust/src/recommendations/game_icons.rs',
                          'rust/assets/optiscaler-sr-rr.json', 'tools/package_optiscaler_accel.py',
                          'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.11.patch',
+                         'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch',
                          'recommendations/src/presets.mjs',
                          'recommendations/src/preset-contracts.json',
                          'recommendations/config.example', 'recommendations/NODEMAILER-LICENSE'):

@@ -3,7 +3,14 @@
 use super::*;
 
 pub const KIND: &str = "optiscaler-srrr";
-pub const VERSION: &str = "0.10.11";
+pub const VERSION: &str = "0.10.16";
+
+// The four SR/RR binary images are identical in both upstream add-ons.
+// Keep the original host version on old cards and receipts. New installs
+// always verify the currently bundled archive and publisher before copying.
+pub fn supported_version(version: &str) -> bool {
+    matches!(version, "0.10.11" | VERSION)
+}
 const PRIVATE: &str = "OptiScaler/dlssg_sm86/dlssg_sm86";
 const MEMBERS: [(&str, &str); 4] = [
     ("sr", "nvngx_dlss.dll"),
@@ -85,7 +92,7 @@ pub fn installed(t: &core::DeploymentTarget) -> Result<bool> {
 
 pub fn preflight(t: &core::DeploymentTarget, version: &str) -> Result<()> {
     ensure!(
-        cfg!(windows) && version == VERSION,
+        cfg!(windows) && supported_version(version),
         "OptiScaler 扩展版本不匹配"
     );
     if installed(t)? {

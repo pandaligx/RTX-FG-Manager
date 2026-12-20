@@ -831,14 +831,16 @@ impl Catalog {
                     .unwrap()
             })
     }
-    /// Current client capability. Legacy catalogs retain their single-entry
-    /// recommendation for older clients; only advertised entries are selectable.
+    /// The entry list describes available filenames, not how many may coexist.
     pub fn selection_limit(&self, id: &str) -> usize {
         let Some(policy) = self.scheme_policies.get(id) else {
             return 0;
         };
-        if policy.parameter_profile == crate::rtxmfg::PROFILE
-            && self.selected(id).upstream_version.as_deref() == Some("1.7.3")
+        if (policy.parameter_profile == crate::rtxmfg::PROFILE
+            && self.selected(id).upstream_version.as_deref() == Some("1.7.3"))
+            || (id == crate::upstream040::PIPO_SCHEME
+                && self.selected(id).upstream_version.as_deref()
+                    == Some(crate::upstream040::PIPO_045))
         {
             return 1;
         }
@@ -1765,7 +1767,7 @@ mod tests {
         let scheme = crate::upstream040::PIPO_SCHEME;
         let choices = catalog.proxies(scheme);
         assert_eq!(choices.len(), 6);
-        assert_eq!(catalog.selection_limit(scheme), choices.len());
+        assert_eq!(catalog.selection_limit(scheme), 1);
         assert!(choices.contains(&"version.dll".into()) && choices.contains(&"dxgi.dll".into()));
     }
 
@@ -1835,10 +1837,40 @@ mod tests {
         let fallback = "dlssg-0.4.2-stock-compat";
         assert!(!previous.is_installable(fallback));
         assert_eq!(current.selected(fallback).version, "0.4.2");
+        let last = parse()?.expand_for_manager_version(&index, "4.3.58")?;
+        let selected = parse()?.expand_for_manager_version(&index, "4.3.59")?;
+        let pipo = crate::upstream040::PIPO_SCHEME;
+        let opti = crate::optiscaler_nr::SCHEME;
+        assert_eq!(last.selected(opti).version, "0.10.11");
         assert_eq!(
-            current.selected(crate::optiscaler_nr::SCHEME).version,
-            "0.10.11"
+            last.selected(pipo).upstream_version.as_deref(),
+            Some("0.4.2-pipo")
         );
+        assert_eq!(last.selection_limit(pipo), 6);
+        assert_eq!(
+            last.scheme_policies[pipo].parameter_profile,
+            crate::upstream040::PROFILE_041
+        );
+        for active in [&current, &selected, &offline_catalog()] {
+            assert_eq!(active.selected(opti).version, "0.10.16");
+            assert_eq!(
+                active.selected(pipo).upstream_version.as_deref(),
+                Some("0.4.5-pipo")
+            );
+            assert_eq!(active.selection_limit(pipo), 1);
+            assert_eq!(
+                active.scheme_policies[pipo].parameter_profile,
+                crate::upstream040::PROFILE_043
+            );
+            assert_eq!(
+                active
+                    .schemes()
+                    .iter()
+                    .filter(|s| s.scheme_id == pipo)
+                    .count(),
+                1
+            );
+        }
         let stable = parse()?.expand_for_manager_version(&index, "4.3.55")?;
         assert_eq!(
             stable.selected(crate::optiscaler_nr::SCHEME).version,
@@ -1867,6 +1899,8 @@ mod tests {
         );
         for catalog in [
             &old,
+            &last,
+            &selected,
             &pre_miles,
             &hf1,
             &previous,

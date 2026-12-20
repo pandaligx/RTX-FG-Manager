@@ -266,7 +266,14 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
         let saved = t.directory.join("nr-presets");
         std::fs::create_dir_all(&saved)?;
         std::fs::write(saved.join("雪景.ini"), b"user preset")?;
-        std::fs::write(t.directory.join("OptiScaler.log"), b"OptiScaler v0.10.11")?;
+        std::fs::write(
+            t.directory.join("OptiScaler.log"),
+            if index == 0 {
+                b"OptiScaler v0.10.11"
+            } else {
+                b"OptiScaler v0.10.16"
+            },
+        )?;
     }
     c.request_patch(true);
     finish(&mut c)?;

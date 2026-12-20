@@ -262,10 +262,9 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
                 && queue.len() == 2
                 && queue[1] == opti_streamline::download_file()?
         );
-        ensure!(
-            presets::read_values(&p.files[opti::CONFIG], opti::PROFILE)?
-                == presets::defaults(opti::PROFILE, &presets::Values::new())
-        );
+        let from_ini = presets::read_values(&p.files[opti::CONFIG], opti::PROFILE)?;
+        let defaults = presets::defaults(opti::PROFILE, &presets::Values::new());
+        assert_eq!(from_ini, defaults, "OptiScaler {version} defaults");
         let context = presets::Context::new(opti::SCHEME, &p.policy, &exe);
         let install = || {
             core::deploy_prepared_context_at_with_overrides(
@@ -343,6 +342,8 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
             ("FrameGen", "FGInput", "Upscaler"),
             ("FrameGen", "FGOutput", "DLSSG"),
             ("DlssNr", "WorkingScale", "0.500000"),
+            ("DlssNr", "Pass3WorkingScale", "1.250000"),
+            ("DlssNr", "Pass3BorrowLevel", "8"),
         ] {
             saved = rtx_fg_manager::diagnostics::edit_ini(&saved, section, key, value)?;
         }
@@ -359,6 +360,8 @@ fn optiscaler_signed_install_edit_uninstall() -> Result<()> {
                 && readback["fg_output"] == "dlssg"
                 && readback["fg_enabled"] == "true"
                 && readback["nr_scale"] == "0.5"
+                && readback["nr_pass3_scale"] == "1.25"
+                && readback["nr_pass3_borrow_level"] == "8"
         );
         if entry == "dxgi.dll" {
             ensure!(neural_runtime::inspect(&target).managed);

@@ -1,6 +1,8 @@
 # OptiScaler 简体中文菜单
 
-当前简中版对应上游 [v0.10.11](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.11)（`a4e0b154f98af99e326d2610b6a8670b7f4b86cd`）。中文资源编入主 DLL，八个加载入口共用同一份构建。Wine / Proton 的 `[DLSSG] LinuxCuModuleBridge` 沿用上游默认值 `auto`。
+当前简中版对应上游 [v0.10.16](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.16)（`9b8ddf13d47c7adf01f9acf74d205745ce8ade4c`）。中文资源编入主 DLL，八个加载入口共用同一份构建。Wine / Proton 的 `[DLSSG] LinuxCuModuleBridge` 沿用上游默认值 `auto`。
+
+按 Insert，在「编辑轮次」中可给第二轮及以后单独设置分辨率与超分，或在所有轮次同分辨率时复用首轮计算结果。默认沿用首轮尺寸、关闭复用。复用需要 DX12 路径和上游已确认的 NR 运行库。选择「重复应用上次变化」的轮次不会运行模型。XeMFG 因其他帧生成选项未启用时，菜单会说明原因。
 
 在游戏里按 Insert 打开「神经渲染预设与校准」。命名预设保存在 `nr-presets/<名称>.ini`，卸载保留。载入预设不会切换神经渲染开关。校准要求 DX12，取消会恢复原值，提前停止可保留当前最佳值。管理器只分享支持的参数，不读取或上传该目录。
 
@@ -8,7 +10,7 @@ Windows 的 RTX 20、30 系可另选 SR/RR 加速。单独使用 `tools/package_
 
 ## 构建
 
-1. 在上游标签的源码根目录应用对应版本的补丁。0.10.11 使用 `optiscaler-0.10.11.patch`。将本目录的 `MenuZh.h` 复制到 `OptiScaler/menu/`。
+1. 在上游标签的源码根目录应用 `optiscaler-0.10.16.patch`。将本目录的 `MenuZh.h` 复制到 `OptiScaler/menu/`。
 2. 使用 Python、fonttools 4.60.1 和 Noto Sans CJK SC Regular 运行 `python build_menu.py <NotoSansCJKsc-Regular.otf> <上游源码>/OptiScaler/menu`。生成器校验字体摘要、翻译字形和格式参数，生成字典和字体子集。
 3. 使用 Visual Studio 2022、MSVC 14.44，在还原该版本的子模块后构建 OptiScaler 的 Release x64 目标。编译中文源码时使用 `/utf-8`。交付前保留编译原件以便核对签名后的 PE 内容。
 

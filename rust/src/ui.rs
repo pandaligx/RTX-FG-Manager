@@ -57,6 +57,8 @@ mod recommendations;
 mod runtime_files;
 #[path = "ui_settings.rs"]
 mod settings;
+#[path = "ui_support.rs"]
+mod support;
 #[path = "ui_tasks.rs"]
 mod tasks;
 #[path = "ui_theme_preview.rs"]
@@ -118,6 +120,7 @@ enum Command {
     Scheme(usize),
     Language(String),
     Themes,
+    SupportAuthor,
     Motion(&'static str),
     Source(String),
     Boolean(String, bool),
@@ -936,6 +939,7 @@ impl Manager {
                 self.theme(cx)
             }
             Command::Themes => self.open_themes(window, cx),
+            Command::SupportAuthor => self.support_dialog(window, cx),
             Command::Motion(mode) => {
                 self.c.state["ui_motion"] = json!(mode);
                 gpui::base::set_reduce_motion_preference(motion_preference(&self.c.state), cx);
@@ -1115,26 +1119,13 @@ impl Manager {
             )
     }
     fn recommendation_entry(&self, exe: String, cx: &Context<Self>) -> AnyElement {
-        let animate = !cx.reduce_motion();
         let label = self.t("其他玩家分享的方案");
         let button = self
             .action_button("game-recommendations", Command::Recommendations(exe), cx)
             .accessibility_label(label.clone())
             .tooltip(self.t("如果您不懂如何使用让帧生成生效，点此查看其他玩家推荐方案"))
             .w_full();
-        // Keep the same clock while menus/dialogs open so motion never resets.
-        let entry = recommendation_entry::RecommendationEntry::new(button, label);
-        if animate {
-            entry
-                .with_animation(
-                    "recommendation-entry-glow",
-                    Animation::new(Duration::from_secs(4)).repeat_synced(),
-                    |entry, phase| entry.phase(phase),
-                )
-                .into_any_element()
-        } else {
-            entry.into_any_element()
-        }
+        recommendation_entry::BeamButton::new(button, label).with_beam(cx)
     }
     // Keep Select entities and their subscriptions alive across renders. Only refresh
     // their data when translations, device enumeration or saved choices change.
@@ -2535,6 +2526,9 @@ impl Manager {
                 if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE
                     && rtx_fg_manager::optiscaler_nr::field_since(param.key).is_some()
                 {
+                    if !rtx_fg_manager::optiscaler_nr::visible(param.key, &options) {
+                        continue;
+                    }
                     let installed = self
                         .c
                         .focus
@@ -2664,6 +2658,9 @@ impl Manager {
                             )
                         })
                     });
+                let optiscaler_quick_setting = context.profile
+                    == rtx_fg_manager::optiscaler_nr::PROFILE
+                    && matches!(param.key, "nr_enabled" | "nr_passes" | "fg_enabled");
                 if matches!(
                     param.key,
                     "max_generated_frames"
@@ -2672,7 +2669,8 @@ impl Manager {
                         | "force_multiplier"
                         | "rtx_mode"
                         | "tf_mode"
-                ) {
+                ) || optiscaler_quick_setting
+                {
                     common = common.child(field);
                 } else {
                     fields = fields.child(field);
@@ -2846,6 +2844,10 @@ impl Manager {
             "Insert（Ins）打开菜单。DX12 选 dxgi.dll，Vulkan 选 winmm.dll。需 VC++ 2015–2022 x64；已有 OptiScaler 请先还原。"
         } else if self.c.parameter_profile() == rtx_fg_manager::transfusion::PROFILE {
             "单选入口：优先 version.dll，也可选 dinput8 / dxgi / winmm。"
+        } else if self.c.cloud_scheme() == rtx_fg_manager::upstream040::PIPO_SCHEME
+            && self.c.catalog.selection_limit(&self.c.cloud_scheme()) == 1
+        {
+            "默认使用 version.dll。不兼容时可卸载后换一个入口。"
         } else if rtx_fg_manager::upstream040::is_profile(&self.c.parameter_profile()) {
             "建议只选一个 DLL；多选可能冲突。"
         } else if self.c.cloud_scheme().starts_with("upstream") {
@@ -4320,8 +4322,12 @@ impl Manager {
                 self.t("使用说明"),
                 self.t(rtx_fg_manager::optiscaler_nr::HELP),
             )];
-            if self.c.catalog.selected(&self.c.cloud_scheme()).version == "0.10.11" {
+            let version = &self.c.catalog.selected(&self.c.cloud_scheme()).version;
+            if matches!(version.as_str(), "0.10.11" | "0.10.16") {
                 sections.push((self.t("神经渲染预设"),self.t("按 Insert，在「神经渲染预设与校准」中保存或载入画面设置。DX12 下可校准当前效果。卸载时保留你创建的预设。")));
+            }
+            if version == "0.10.16" {
+                sections.push((self.t("多轮神经渲染"), self.t("选择运行两轮或三轮后可分别设置画质。复用首轮计算需要 DX12 和兼容的神经渲染运行库，请让各轮分辨率设置保持自动。重复上次变化时，该轮不再运行模型。")));
             }
         } else if profile == rtx_fg_manager::anr::PROFILE {
             sections = vec![
@@ -5188,6 +5194,7 @@ impl Render for Manager {
                                 this.act(Command::Themes, window, cx)
                             })),
                     )
+                    .child(self.support_button(cx))
                     .when(layout.compact && self.c.page != 1, |d| {
                         d.child(
                             Button::new("titlebar-inspector")

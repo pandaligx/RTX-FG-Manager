@@ -13,6 +13,8 @@ struct Guide {
 }
 
 const ORIGINAL_042: &str = "https://github.com/sdli1995/dlssg_for_sm86/blob/0.4.2/README.md";
+const ORIGINAL_043: &str =
+    "https://github.com/sdli1995/dlssg_for_sm86/blob/0.4.3-bugfix2/README.md";
 const DLSSG: &[&str] = &["功能", "RTX 20", "RTX 30", "RTX 40 / 50"];
 const DLSSG_042: &[Row] = &[
     ("DLSS 帧生成", &["2–6X", "2–6X", "2–6X"]),
@@ -33,7 +35,12 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
                 ("性能监测与对比", &["支持", "支持", "支持"]),
             ],
             note: "Windows 10/11 x64，DX12，驱动 R580+。默认 DLSS 4X，实际倍率取决于游戏和插件。",
-            source: "https://github.com/sdli1995/dlssg_for_sm86/blob/0.4.3-bugfix2/README.md",
+            source: ORIGINAL_043,
+        },
+        (upstream040::PIPO_SCHEME, "0.4.5-pipo") => Guide {
+            note: "基于原版 0.4.3-bugfix2，优化 RTX 30 系列的预设 C。作者实测 RTX 3070，其他型号参考原版。需要 DX12 和 R580 或更新的驱动。每次只能选择一个 DLL 入口。",
+            source: "https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-11",
+            ..guide(upstream040::SCHEME, upstream040::BUGFIX2)?
         },
         ("dlssg-0.4.2-stock-compat", "0.4.2") => Guide {
             columns: DLSSG,
@@ -99,7 +106,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "支持 Windows 和 Linux / SteamOS（Proton）。在游戏内开启帧生成，若有多项请选择 NVIDIA。HDR 需使用 scRGB 输出。",
             source: "https://github.com/apex-compute/ANR/releases/tag/FG-V.B20",
         },
-        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11") => Guide {
+        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11" | "0.10.16") => Guide {
             columns: &["显卡系列", "神经渲染", "多帧生成", "平滑动态", "超分辨率"],
             rows: &[
                 (
@@ -125,7 +132,11 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
                 ),
             ],
             note: "XeMFG 最高 6X。GTX 的 XeMFG 尚未实测，可选 OptiFG 2X。超分辨率和光线重建加速扩展仅适用于 RTX 20 / 30。",
-            source: "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix",
+            source: if version == "0.10.16" {
+                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.16/README.md#hardware-matrix"
+            } else {
+                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix"
+            },
         },
         _ => return None,
     })
@@ -256,7 +267,13 @@ impl Manager {
         });
         let tr = self.c.tr.clone();
         let title = self.t("支持的显卡与功能");
-        let pipo = scheme == upstream040::PIPO_SCHEME && version == "0.4.2-pipo";
+        let pipo =
+            scheme == upstream040::PIPO_SCHEME && matches!(version, "0.4.2-pipo" | "0.4.5-pipo");
+        let (base_label, base_source) = if version == "0.4.5-pipo" {
+            ("参考原版 0.4.3-bugfix2", ORIGINAL_043)
+        } else {
+            ("参考原版 0.4.2", ORIGINAL_042)
+        };
         let label = self.c.cloud_label(package);
         let owner = cx.weak_entity();
         self.dialog_active = true;
@@ -327,7 +344,7 @@ impl Manager {
                                     .bg(cx.theme().muted)
                                     .px_2()
                                     .py_1()
-                                    .child(tr.t("参考原版 0.4.2")),
+                                    .child(tr.t(base_label)),
                             )
                         }),
                 )
@@ -359,7 +376,7 @@ impl Manager {
                                     .ghost()
                                     .label(tr.t("原版功能说明"))
                                     .focus_ring(crate::ui_focus::visible(cx))
-                                    .on_click(|_, _, cx| cx.open_url(ORIGINAL_042)),
+                                    .on_click(move |_, _, cx| cx.open_url(base_source)),
                             )
                         })
                         .child(
@@ -412,6 +429,14 @@ mod tests {
         let pipo = guide(upstream040::PIPO_SCHEME, "0.4.2-pipo").unwrap();
         assert_eq!(pipo.rows, DLSSG_042);
         assert_eq!(pipo.rows[3].1, &["未提供"; 3]);
+        let pipo_045 = guide(upstream040::PIPO_SCHEME, "0.4.5-pipo").unwrap();
+        assert_eq!(
+            pipo_045.rows,
+            guide(upstream040::SCHEME, upstream040::BUGFIX2)
+                .unwrap()
+                .rows
+        );
+        assert!(pipo_045.source.ends_with("/sm86-11"));
         assert_eq!(
             guide(encore::SCHEME, "2.7.0").unwrap().rows[0].1[0],
             "实验性"

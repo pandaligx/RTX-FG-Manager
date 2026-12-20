@@ -1,11 +1,13 @@
-//! Paint-only decoration around the existing semantic recommendation button.
-use gpui::component::{ActiveTheme, button::Button};
+//! Paint-only decoration around semantic Kit buttons.
+use gpui::component::{ActiveTheme, Icon, button::Button};
+use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, BorderStyle, Bounds, ContentMask, Hsla, IntoElement, ParentElement, PathBuilder, Pixels,
-    RenderOnce, SharedString, Styled, Window, canvas, div, linear_color_stop, linear_gradient,
-    point, px, quad, rems, size, transparent_black,
+    Animation, AnimationExt, AnyElement, App, BorderStyle, Bounds, ContentMask, Hsla, IntoElement,
+    ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, Styled, Window, canvas, div,
+    linear_color_stop, linear_gradient, point, px, quad, rems, rgb, size, transparent_black,
 };
 use std::f32::consts::{FRAC_PI_2, TAU};
+use std::time::Duration;
 
 /// Distance along a closed rounded rectangle, independent of its aspect ratio.
 /// Like an SVG offset-path, equal distances take equal time on sides and corners.
@@ -223,42 +225,84 @@ fn paint_players(bounds: Bounds<Pixels>, phase: f32, color: Hsla, window: &mut W
 }
 
 #[derive(IntoElement)]
-pub(super) struct RecommendationEntry {
+pub(super) struct BeamButton {
     button: Button,
     label: SharedString,
     phase: f32,
+    support: bool,
 }
 
-impl RecommendationEntry {
+impl BeamButton {
     pub(super) fn new(button: Button, label: SharedString) -> Self {
         Self {
             button,
             label,
             phase: 0.125,
+            support: false,
         }
     }
 
-    pub(super) fn phase(mut self, phase: f32) -> Self {
-        self.phase = phase;
+    pub(super) fn support(mut self) -> Self {
+        self.support = true;
         self
+    }
+
+    // Both visible beams follow one clock across focus changes and dialogs.
+    pub(super) fn with_beam(self, cx: &App) -> AnyElement {
+        if cx.reduce_motion() {
+            return self.into_any_element();
+        }
+        let id = if self.support {
+            "support-author-beam"
+        } else {
+            "recommendation-entry-glow"
+        };
+        self.with_animation(
+            id,
+            Animation::new(Duration::from_secs(4)).repeat_synced(),
+            |mut entry, phase| {
+                entry.phase = phase;
+                entry
+            },
+        )
+        .into_any_element()
     }
 }
 
-impl RenderOnce for RecommendationEntry {
+impl RenderOnce for BeamButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let palette = crate::ui_themes::recommendation_accents(theme);
+        let palette = if self.support {
+            [
+                0xfa6482, 0xfb873b, 0xf8bc52, 0xf38475, 0xf269a8, 0xbd78e5, 0xfa6482,
+            ]
+            .map(|color| Hsla::from(rgb(color)))
+        } else {
+            crate::ui_themes::recommendation_accents(theme)
+        };
         let radius = theme.radius;
         let phase = self.phase;
         let icon_color = theme.foreground;
-        let players = canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                paint_players(bounds, phase, icon_color, window);
-            },
-        )
-        .size(rems(1.18))
-        .flex_shrink_0();
+        let icon = if self.support {
+            Icon::new(gpui::assets::IconName::Heart)
+                .size(px(14.))
+                .text_color(if theme.mode.is_dark() {
+                    rgb(0xff8da4)
+                } else {
+                    rgb(0xc22d56)
+                })
+                .into_any_element()
+        } else {
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    paint_players(bounds, phase, icon_color, window);
+                },
+            )
+            .size(rems(1.18))
+            .flex_shrink_0()
+            .into_any_element()
+        };
         let light = canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
@@ -341,13 +385,15 @@ impl RenderOnce for RecommendationEntry {
         self.button.p_0().child(
             div()
                 .relative()
-                .size_full()
+                .h_full()
+                .when(self.support, |d| d.px(px(10.)))
+                .when(!self.support, |d| d.w_full())
                 .flex()
                 .items_center()
                 .justify_center()
                 .gap_1()
                 .child(light)
-                .child(players)
+                .child(icon)
                 .child(
                     div()
                         .min_w_0()

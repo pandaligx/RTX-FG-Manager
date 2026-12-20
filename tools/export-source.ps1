@@ -66,6 +66,7 @@ foreach ($name in @(
     'rust/cloud-catalog.json', 'rust/cloud-identities.json', 'rust/delta-runtime.json', 'rust/ui-translations.json',
     'app/assets/cleanup-catalog.json', 'app/assets/FONTAWESOME_LICENSE.txt', 'app/assets/licenses/aria2/COPYING',
     'app/assets/profile-bilibili.jpg', 'app/assets/profile-douyin.jpg', 'app/assets/profile-heybox.jpg',
+    'rust/assets/support/alipay.jpg', 'rust/assets/support/wechat.jpg',
     'rust/assets/licenses/GPUI-COMPONENT-LICENSE', 'rust/assets/licenses/GPUI-FAST-LICENSE', 'rust/assets/licenses/LUCIDE-LICENSE',
     'app/locales/en.json', 'app/locales/ru.json', 'app/locales/ja.json', 'app/locales/ko.json',
     'tools/build-resources.json', 'tools/Get-VerifiedResources.ps1', 'tools/prepare-build.ps1', 'tools/build_scheme_bundles.py',
@@ -84,6 +85,7 @@ Add-File 'tools/package_optiscaler_accel.py'
 Add-File 'tools/package_mfg_menu.py'
 Add-File 'packaging/optiscaler-menu-zh-CN/mfg-1.7.3-host.patch'
 Add-File 'packaging/optiscaler-menu-zh-CN/mfg-overlay.tsv'
+Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch'
 foreach ($name in @('README.md', 'LICENSE.upstream', 'OFL-Noto.txt', 'MenuZh.h', 'build_menu.py', 'overlay.tsv', 'upstream-zh-CN.txt', 'verify_menu.cpp', 'optiscaler-0.9.97.patch', 'optiscaler-0.9.98.patch', 'optiscaler-0.10.0.patch', 'optiscaler-0.10.10.patch', 'optiscaler-0.10.11.patch')) {
     Add-File "packaging/optiscaler-menu-zh-CN/$name"
 }

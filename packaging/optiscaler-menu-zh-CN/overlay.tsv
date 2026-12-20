@@ -304,3 +304,30 @@ A preset is the NR settings saved under a name: where NR runs, the passes and th
 Holds the current frame and renders the preset to match on it (all of its passes). Then it tries values of Intensity, Local structure and Local tone of the pass chosen under "Edit pass" (Model section), and of Detail strength and Colour strength, until NR's picture is as close to that preset's as it gets, and leaves the best values in the sliders. Other passes that are enabled keep running as they are set. Takes about a minute; the picture changes while it runs. Direct3D 12 only.	在同一帧中对比目标预设，自动调整当前轮次的强度、局部结构、局部色调以及细节与色彩强度。其他轮次保持原设置。仅支持 DirectX 12，校准可能持续几秒到几分钟，期间画面会变化。
 Also tries Skin detail, Skin colour, Environment detail and Environment colour (Composition; "Separate skin / environment controls" is switched on) and Highlight guard.	同时调整皮肤和环境的细节、色彩以及高光保护，并启用皮肤与环境分开设置。
 Ends the calibration now and keeps the best values found so far. Cancel puts the settings back as they were.	停止会保留当前最佳参数。取消则恢复校准前的设置。
+Spatial layout	画面区域布局
+Matched residual + private upscaler	匹配残差 + 独立超分
+Lighting + colour + private upscaler	光照与色彩 + 独立超分
+Below 100%: Lighting + colour resizes lighting gain and colour changes separately, then applies them at full resolution. This can reduce resize halos; fully black pixels remain black. Edge-aware uses the original picture's brightness to keep edits on the correct side of edges. Private upscaler modes require post-upscale DX12 processing.	分辨率低于 100% 时，分别放大光照与色彩变化再应用到全分辨率画面，可减轻光晕并保留纯黑。边缘感知会参考原图亮度，避免改动越过边缘。独立超分需在 DX12 下于超分后处理。
+Private upscaler	独立超分引擎
+Upscaler this pass uses for the enlargement. FSR (FidelityFX) and XeSS need their runtimes. Unavailable on native Vulkan: choose a spatial enlargement mode there.	选择本轮放大画面用的引擎。FSR（FidelityFX）和 XeSS 需要对应运行库。原生 Vulkan 请改用空间放大。
+Pass borrowing	复用首轮计算结果
+Unavailable on native Vulkan: borrowing intercepts the D3D12 NR runtime's kernel launches.	原生 Vulkan 不支持复用，请使用 DX12 渲染路径。
+Unavailable with independent resolution: every pass must run the same model at the same size.	独立分辨率与复用不能同时开启。各轮需使用相同的模型和分辨率。
+Borrow pass 1's transformer	复用首轮 Transformer
+Run the model but take pass 1's transformer blocks instead of recomputing them. Saves a little GPU time (pass 2 costs about 95% of a full pass; 43.6 dB).	仅复用首轮 Transformer 的计算结果。第二轮耗时约为完整计算的 95%，参考画质为 43.6 dB。
+Borrow everything at 1/x size and below	复用指定比例及以下的计算结果
+Run only the outer, larger blocks and take everything at 1/x of the frame size and smaller from pass 1. Overrides the transformer box. Pass 2 cost and quality: 1/32 79% (43.1 dB), 1/16 73% (42.1), 1/8 56% (40.7), 1/4 and 1/2 about 25% (40.7, 40.0).	仅重新计算大于所选比例的部分，优先于上面的 Transformer 选项。第二轮耗时与画质参考为 1/32 约 79%（43.1 dB），1/16 约 73%（42.1），1/8 约 56%（40.7），1/4 和 1/2 约 25%（40.7、40.0）。
+Borrow at 1/x and below	复用比例上限
+Resolution and upscaling	分辨率与超分
+Pass 1 also supplies defaults for later passes.	后续轮次默认沿用首轮设置。
+Independent resolution and upscaling	单独设置本轮分辨率与超分
+Give this pass its own model resolution, enlargement, downsampling and peripheral compression. Each pass reconstructs the full input size before the next pass. Turning this off restores pass 1's sizing settings and keeps this pass's model tuning.	单独设置本轮的模型分辨率、放大、缩小和边缘压缩。每轮会先还原至完整尺寸，再交给下一轮。关闭后沿用首轮尺寸，保留本轮模型参数。
+Inherits pass 1: %.0f%% model resolution, peripheral compression %s.	沿用首轮设置，模型分辨率 %.0f%%，边缘压缩%s。
+Waiting for a borrowing frame	正在等待可复用的帧
+Off: checking runtime	正在检查运行库，暂未复用
+Off: runtime not audited	此运行库版本未通过兼容性确认，将完整计算每一轮
+Off: pass sizes differ	各轮分辨率不同，暂未复用
+Off: snapshot copy failed	复制首轮结果失败，已停止复用
+XeMFG is off this session: External frame generation is selected. Turn External off, Save Settings and restart.	本次未启用 XeMFG。请关闭外部帧生成，保存设置并重启游戏。
+XeMFG is off this session: the RTX 40 DLSS MFG unlocker is active. Turn it off in the DLSS Multi-Frame Generation (MFG) section, Save Settings and restart.	本次未启用 XeMFG。请在 DLSS 多帧生成中关闭 RTX 40 系解锁，保存设置并重启游戏。
+XeMFG is off this session: the RTX 20/30 DLSS MFG unlocker is active. Turn it off in the DLSS Multi-Frame Generation (MFG) section, Save Settings and restart.	本次未启用 XeMFG。请在 DLSS 多帧生成中关闭 RTX 20/30 系解锁，保存设置并重启游戏。

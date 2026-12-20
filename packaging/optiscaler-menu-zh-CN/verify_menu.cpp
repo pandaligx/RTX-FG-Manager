@@ -62,6 +62,15 @@ int main()
         slider.x += 155;
         slider.y += 8;
         ImGui::Text("Denoise first: %s", "TEST");
+        if (!MenuZh::Find("Pass borrowing").empty())
+        {
+            ImGui::TextWrapped("Inherits pass 1: %.0f%% model resolution, peripheral compression %s.", 75.0, "已关闭");
+            if (MenuZh::Find("Pass borrowing") != "复用首轮计算结果"
+                || MenuZh::Find("Independent resolution and upscaling") != "单独设置本轮分辨率与超分"
+                || MenuZh::Find("Borrow pass 1's transformer") != "复用首轮 Transformer"
+                || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "模型分辨率 75%，边缘压缩已关闭"))
+                return 8;
+        }
         if (!MenuZh::Find("NR presets and calibration").empty())
         {
             ImGui::Text("Edit pass: pass %u", 2u);

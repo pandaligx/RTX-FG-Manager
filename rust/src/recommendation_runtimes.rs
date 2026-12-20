@@ -323,11 +323,15 @@ pub fn preview_changes(
                     RuntimeStep::Install
                 }
             } else if c.kind == opti_accel::KIND {
-                if opti_accel::installed(target).unwrap_or(false) {
-                    installed.insert(opti_accel::VERSION.into());
-                    RuntimeStep::Keep
-                } else {
-                    RuntimeStep::Install
+                match opti_accel::installed(target)
+                    .and_then(|found| found.then(|| opti_host_version(target)).transpose())
+                {
+                    Ok(Some(version)) => {
+                        installed.insert(version);
+                        RuntimeStep::Keep
+                    }
+                    Ok(None) => RuntimeStep::Install,
+                    Err(_) => RuntimeStep::Verify,
                 }
             } else if c.kind == yanyun::KIND {
                 match yanyun::shared_installation(target) {
@@ -579,8 +583,10 @@ impl Snapshot {
             if c.kind == opti_accel::KIND {
                 ensure!(
                     c.source == "managed"
-                        && c.package_version.as_deref() == Some(opti_accel::VERSION)
-                        && c.versions == [opti_accel::VERSION],
+                        && c.package_version
+                            .as_ref()
+                            .is_some_and(|v| opti_accel::supported_version(v)
+                                && c.versions.as_slice() == std::slice::from_ref(v)),
                     "OptiScaler 扩展版本不匹配"
                 );
             }
@@ -957,6 +963,20 @@ pub fn ensure_nr_scheme(scheme: &str) -> Result<()> {
     Ok(())
 }
 
+fn opti_host_version(target: &core::DeploymentTarget) -> Result<String> {
+    let record = core::record(&target.directory)?.context("请先安装 OptiScaler")?;
+    target.validate_record(&record)?;
+    let version = record
+        .upstream_version
+        .or(record.payload_version)
+        .unwrap_or_default();
+    ensure!(
+        record.backend == crate::optiscaler_nr::BACKEND && opti_accel::supported_version(&version),
+        "OptiScaler 扩展版本不匹配"
+    );
+    Ok(version)
+}
+
 pub fn capture(target: &core::DeploymentTarget) -> Result<Snapshot> {
     let has_kit = yanyun::shared_installation(target)?;
     let mut groups: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
@@ -1036,11 +1056,12 @@ pub fn capture(target: &core::DeploymentTarget) -> Result<Snapshot> {
         });
     }
     if opti_accel::installed(target)? {
+        let version = opti_host_version(target)?;
         components.push(Component {
             kind: opti_accel::KIND.into(),
             source: "managed".into(),
-            versions: vec![opti_accel::VERSION.into()],
-            package_version: Some(opti_accel::VERSION.into()),
+            versions: vec![version.clone()],
+            package_version: Some(version),
         });
     }
     if opti_streamline::installed(target)? {

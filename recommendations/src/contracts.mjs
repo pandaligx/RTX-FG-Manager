@@ -109,6 +109,9 @@ export function recipe(input) {
     && input.entries.every(e => schemes[input.scheme].includes(e)), 'invalid_entries');
   need(!input.entries.some(e => e.endsWith('.asi')) || input.entries.length === 1, 'plugin_proxy_conflict');
   need(!['anr-fg','optiscaler-nr-presr-mfg'].includes(input.scheme) || input.entries.length === 1, 'invalid_entries');
+  if (input.scheme === 'pipo-sm86-10' && input.patchVersion === '0.4.5-pipo') {
+    need(input.entries.length === 1, 'invalid_entries');
+  }
   need(typeof input.patchVersion === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(input.patchVersion)
     && input.patchVersion.length <= 40, 'invalid_patch_version');
   need(['dx12','vulkan','dx11','unknown'].includes(input.renderer), 'invalid_renderer');
@@ -124,8 +127,9 @@ export function recipe(input) {
   }
   if(runtimes?.components.some(c=>c.kind==='encorefg')) need(input.scheme==='dlssg-transfusion-1.4.5.3' && Number(input.patchVersion.split('.')[0])>=2,'unsupported_runtime_for_scheme');
   if(runtimes?.components.some(c=>c.kind==='optiscaler-sl')) need(input.scheme==='optiscaler-nr-presr-mfg','unsupported_runtime_for_scheme');
-  if(runtimes?.components.some(c=>c.kind==='optiscaler-srrr')) need(input.scheme==='optiscaler-nr-presr-mfg' &&
-    input.patchVersion==='0.10.11','unsupported_runtime_for_scheme');
+  const accel=runtimes?.components.find(c=>c.kind==='optiscaler-srrr');
+  if(accel) need(input.scheme==='optiscaler-nr-presr-mfg' &&
+    input.patchVersion===accel.packageVersion,'unsupported_runtime_for_scheme');
   if(input.scheme==='mfg-unlocker-1.6.1-compat'){
     need(input.patchVersion==='1.6.1','invalid_patch_version');
     need(input.neuralRuntime==='none' && (!runtimes || runtimes.components.every(c=>c.kind!=='nr' && (c.source!=='managed' || c.kind==='streamline'))),'unsupported_runtime_for_scheme');

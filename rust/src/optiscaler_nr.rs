@@ -1,5 +1,8 @@
 //! The standalone OptiScaler fork. It owns one entry beside the rendering EXE.
-use crate::{core, presets::Parameter};
+use crate::{
+    core, diagnostics,
+    presets::{Parameter, Values},
+};
 use anyhow::{Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -16,8 +19,76 @@ pub fn field_since(key: &str) -> Option<&'static str> {
     match key {
         "ampere_fg_kernel" => Some("0.10.5"),
         "nr_reapply_2" | "nr_reapply_3" | "xe_dynamic" | "xe_protect_ui" => Some("0.10.10"),
+        k if k.starts_with("nr_pass") && k.contains("_borrow_") => Some("0.10.16"),
+        k if k.starts_with("nr_pass2_") || k.starts_with("nr_pass3_") => Some("0.10.15"),
         _ => None,
     }
+}
+
+/// The template only spells out the second pass. Its markers tell us
+/// which additional per-pass settings are supported even when omitted.
+pub(crate) fn has_pass_template(text: &str, key: &str) -> Result<bool> {
+    let marker = match field_since(key) {
+        Some("0.10.16") => "Pass2BorrowLevel",
+        Some("0.10.15") => "Pass2WorkingScale",
+        _ => return Ok(false),
+    };
+    Ok(diagnostics::ini_value(text, "DlssNr", marker)?.is_some())
+}
+
+pub(crate) fn can_write(text: &str, field: &Parameter, value: &str) -> Result<bool> {
+    if field_since(field.key).is_none() {
+        return Ok(true);
+    }
+    if diagnostics::ini_value(text, field.section, field.ini_key)?.is_some() {
+        return Ok(true);
+    }
+    if value == "auto" {
+        return Ok(false);
+    }
+    has_pass_template(text, field.key)
+}
+
+pub(crate) fn scale_key(key: &str) -> bool {
+    matches!(key, "nr_scale" | "nr_pass2_scale" | "nr_pass3_scale")
+}
+
+pub fn visible(key: &str, values: &Values) -> bool {
+    let passes = values
+        .get("nr_passes")
+        .and_then(|s| s.parse::<u8>().ok())
+        .unwrap_or(1);
+    for (n, prefix, reapply, below) in [
+        (2, "nr_pass2_", "nr_reapply_2", "nr_pass2_borrow_below"),
+        (3, "nr_pass3_", "nr_reapply_3", "nr_pass3_borrow_below"),
+    ] {
+        if key == reapply {
+            return passes >= n;
+        }
+        if let Some(setting) = key.strip_prefix(prefix) {
+            if passes < n || values.get(reapply).is_some_and(|v| v == "true") {
+                return false;
+            }
+            let block = values.get(below).is_some_and(|v| v == "true");
+            return match setting {
+                "borrow_level" => block,
+                "borrow_transformer" => !block,
+                _ => true,
+            };
+        }
+    }
+    true
+}
+
+/// Upstream starts independent chains when *any* active, non-reapplied pass
+/// overrides its inherited resolution settings. Borrowing needs the shared chain.
+pub fn independent_resolution(values: &Values) -> bool {
+    values.iter().any(|(key, value)| {
+        (key.starts_with("nr_pass2_") || key.starts_with("nr_pass3_"))
+            && !key.contains("_borrow_")
+            && value != "auto"
+            && visible(key, values)
+    })
 }
 
 pub fn supports_field(key: &str, version: &str) -> bool {
@@ -50,6 +121,7 @@ pub fn components() -> &'static [&'static str] {
             .collect()
     })
 }
+
 pub fn parameters() -> Vec<Parameter> {
     let toggle = || vec![("auto", "自动"), ("true", "开启"), ("false", "关闭")];
     let field = |key, section, ini_key, label, default, choices| Parameter {
@@ -60,7 +132,7 @@ pub fn parameters() -> Vec<Parameter> {
         default,
         choices,
     };
-    vec![
+    let mut fields = vec![
         field(
             "nr_enabled",
             "DlssNr",
@@ -179,22 +251,6 @@ pub fn parameters() -> Vec<Parameter> {
             vec![("Game", "游戏"), ("OptiScaler", "OptiScaler")],
         ),
         field(
-            "nr_reapply_2",
-            "DlssNr",
-            "Pass2Reapply",
-            "第二遍重复应用上次变化",
-            "auto",
-            toggle(),
-        ),
-        field(
-            "nr_reapply_3",
-            "DlssNr",
-            "Pass3Reapply",
-            "第三遍重复应用上次变化",
-            "auto",
-            toggle(),
-        ),
-        field(
             "xe_protect_ui",
             "XeMFG",
             "ForceUIRecomposition",
@@ -236,7 +292,130 @@ pub fn parameters() -> Vec<Parameter> {
                 ("5", "6X"),
             ],
         ),
-    ]
+    ];
+    // Keep static INI keys for the two additional passes exposed in this
+    // manager. All further per-pass controls remain editable in-game.
+    macro_rules! pass {
+        ($n:literal, $title:literal) => {
+            [
+                field(
+                    concat!("nr_reapply_", $n),
+                    "DlssNr",
+                    concat!("Pass", $n, "Reapply"),
+                    concat!($title, "重复上次变化"),
+                    "auto",
+                    toggle(),
+                ),
+                field(
+                    concat!("nr_pass", $n, "_scale"),
+                    "DlssNr",
+                    concat!("Pass", $n, "WorkingScale"),
+                    concat!($title, "模型分辨率"),
+                    "auto",
+                    vec![
+                        ("auto", "跟随首轮"),
+                        ("0.25", "25%"),
+                        ("0.5", "50%"),
+                        ("0.75", "75%"),
+                        ("1.0", "100%"),
+                        ("1.25", "125%"),
+                        ("1.5", "150%"),
+                        ("2.0", "200%"),
+                    ],
+                ),
+                field(
+                    concat!("nr_pass", $n, "_downscaler"),
+                    "DlssNr",
+                    concat!("Pass", $n, "ScalingDownscaler"),
+                    concat!($title, "缩小滤镜"),
+                    "auto",
+                    vec![
+                        ("auto", "跟随首轮"),
+                        ("0", "FSR 1"),
+                        ("1", "Bicubic"),
+                        ("2", "Catmull-Rom"),
+                        ("3", "Lanczos 2"),
+                        ("4", "Lanczos 3"),
+                        ("5", "Kaiser 2"),
+                        ("6", "Kaiser 3"),
+                        ("7", "MAGIC"),
+                    ],
+                ),
+                field(
+                    concat!("nr_pass", $n, "_transfer"),
+                    "DlssNr",
+                    concat!("Pass", $n, "Transfer"),
+                    concat!($title, "放大方式"),
+                    "auto",
+                    vec![
+                        ("auto", "跟随首轮"),
+                        ("0", "经典"),
+                        ("1", "匹配残差"),
+                        ("2", "匹配残差 + 独立超分"),
+                        ("3", "光照与色彩"),
+                        ("4", "光照与色彩 + 独立超分"),
+                        ("5", "保留边缘"),
+                    ],
+                ),
+                field(
+                    concat!("nr_pass", $n, "_upscaler"),
+                    "DlssNr",
+                    concat!("Pass", $n, "PrivateUpscaler"),
+                    concat!($title, "独立超分辨率"),
+                    "auto",
+                    vec![
+                        ("auto", "跟随首轮"),
+                        ("0", "DLSS SR"),
+                        ("1", "FSR 2.2"),
+                        ("2", "FidelityFX"),
+                        ("3", "XeSS"),
+                    ],
+                ),
+                field(
+                    concat!("nr_pass", $n, "_spatial"),
+                    "DlssNr",
+                    concat!("Pass", $n, "SpatialCompression"),
+                    concat!($title, "边缘压缩"),
+                    "auto",
+                    toggle(),
+                ),
+                field(
+                    concat!("nr_pass", $n, "_borrow_transformer"),
+                    "DlssNr",
+                    concat!("Pass", $n, "BorrowTransformer"),
+                    concat!($title, "复用首轮 Transformer"),
+                    "auto",
+                    toggle(),
+                ),
+                field(
+                    concat!("nr_pass", $n, "_borrow_below"),
+                    "DlssNr",
+                    concat!("Pass", $n, "BorrowBelow"),
+                    concat!($title, "复用首轮小尺寸计算"),
+                    "auto",
+                    toggle(),
+                ),
+                field(
+                    concat!("nr_pass", $n, "_borrow_level"),
+                    "DlssNr",
+                    concat!("Pass", $n, "BorrowLevel"),
+                    concat!($title, "复用范围"),
+                    "auto",
+                    vec![
+                        ("auto", "自动"),
+                        ("2", "1/2"),
+                        ("4", "1/4"),
+                        ("8", "1/8"),
+                        ("16", "1/16"),
+                        ("32", "1/32"),
+                    ],
+                ),
+            ]
+        };
+    }
+    fields.extend(pass!("2", "第二轮"));
+    fields.extend(pass!("3", "第三轮"));
+    fields
 }
 
 // Known outputs only. An existing host/log is a conflict on first install.
@@ -316,6 +495,7 @@ pub(crate) fn generated_opti_log(path: &Path) -> Result<bool> {
                 || l.contains("OptiScaler v0.10.0")
                 || l.contains("OptiScaler v0.10.10")
                 || l.contains("OptiScaler v0.10.11")
+                || l.contains("OptiScaler v0.10.16")
                 || l.contains("OptiScaler v10.0.0")
                 || l.contains("OptiScaler working as")
         }))
@@ -368,4 +548,108 @@ pub fn cleanup(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod pass_tests {
+    use super::*;
+    use crate::presets;
+
+    #[test]
+    fn per_pass_settings_follow_the_dll_and_priorities() {
+        assert!(supports_field("nr_reapply_2", "0.10.11"));
+        assert!(!supports_field("nr_pass2_scale", "0.10.11"));
+        assert!(supports_field("nr_pass2_scale", "0.10.15"));
+        assert!(!supports_field("nr_pass3_borrow_level", "0.10.15"));
+        assert!(supports_field("nr_pass3_borrow_level", "0.10.16"));
+        assert!(!supports_field("nr_pass3_borrow_level", "unknown"));
+        let mut values = presets::defaults(PROFILE, &Values::new());
+        assert!(!visible("nr_reapply_2", &values));
+        values.insert("nr_passes".into(), "2".into());
+        assert!(visible("nr_reapply_2", &values));
+        assert!(visible("nr_pass2_borrow_transformer", &values));
+        assert!(!visible("nr_pass2_borrow_level", &values));
+        assert!(!visible("nr_pass3_scale", &values));
+        values.insert("nr_pass2_borrow_below".into(), "true".into());
+        assert!(visible("nr_pass2_borrow_level", &values));
+        assert!(!visible("nr_pass2_borrow_transformer", &values));
+        values.insert("nr_pass3_scale".into(), "0.5".into());
+        assert!(!independent_resolution(&values));
+        values.insert("nr_passes".into(), "3".into());
+        assert!(!presets::parameter_enabled(
+            PROFILE,
+            "nr_pass2_borrow_level",
+            &values
+        ));
+        values.insert("nr_reapply_3".into(), "true".into());
+        assert!(!visible("nr_pass3_scale", &values));
+        assert!(presets::parameter_enabled(
+            PROFILE,
+            "nr_pass2_borrow_level",
+            &values
+        ));
+        values.insert("nr_reapply_2".into(), "true".into());
+        assert!(!visible("nr_pass2_borrow_below", &values));
+        assert!(!visible("nr_pass2_borrow_level", &values));
+    }
+
+    #[test]
+    fn implicit_pass3_defaults_are_not_edits() -> Result<()> {
+        let old = b"[DlssNr]\nPasses=3\nPass2Reapply=auto\n";
+        let previous = b"[DlssNr]\nPass2WorkingScale=auto\n";
+        let template = b"[DlssNr]\nPass2WorkingScale=auto\nPass2BorrowLevel=auto\n";
+        let saved = b"[DlssNr]\nPass2WorkingScale=auto\nPass2BorrowLevel=auto\nPass3WorkingScale=1.250000\nPass3BorrowLevel=8\n";
+        let older = presets::read_values(old, PROFILE)?;
+        assert!(!older.contains_key("nr_pass3_scale"));
+        let prior = presets::read_values(previous, PROFILE)?;
+        assert_eq!(prior["nr_pass3_scale"], "auto");
+        assert!(!prior.contains_key("nr_pass3_borrow_level"));
+        let fresh = presets::read_values(template, PROFILE)?;
+        let mut third = fresh.iter().filter(|(key, _)| key.starts_with("nr_pass3_"));
+        assert_eq!(third.clone().count(), 8);
+        assert!(third.all(|(_, v)| v == "auto"));
+        let current = presets::read_values(saved, PROFILE)?;
+        assert_eq!(current["nr_pass3_scale"], "1.25");
+        assert_eq!(current["nr_pass3_borrow_level"], "8");
+        assert_eq!(
+            presets::merge_context(saved, template, BACKEND, None)?,
+            saved
+        );
+        let custom = b"[DlssNr]\nPass2WorkingScale=auto\nPass3WorkingScale=0.629\n";
+        assert!(!presets::read_values(custom, PROFILE)?.contains_key("nr_pass3_scale"));
+        Ok(())
+    }
+
+    #[test]
+    fn documented_pass2_defaults_allow_optional_pass3_and_preserve_custom_tuning() -> Result<()> {
+        let legacy = b"[DlssNr]\r\nPasses=2\r\nPass2Reapply=false\r\n";
+        let current = b"[DlssNr]\r\nPasses=3\r\nPass2BorrowLevel=auto\r\nPass2WorkingScale=0.500000\r\nPass5Style=2\r\nWorkingScale=0.62\r\n";
+        let new = Values::from([
+            ("nr_pass3_scale".into(), "1.25".into()),
+            ("nr_pass3_transfer".into(), "5".into()),
+            ("nr_pass3_borrow_below".into(), "true".into()),
+            ("nr_pass3_borrow_level".into(), "8".into()),
+        ]);
+        assert_eq!(presets::configure(legacy, PROFILE, &new)?, legacy);
+        let configured = presets::configure(current, PROFILE, &new)?;
+        let values = presets::read_values(&configured, PROFILE)?;
+        assert_eq!(values["nr_pass2_scale"], "0.5");
+        for (key, v) in &new {
+            assert_eq!(&values[key], v);
+        }
+        let text = std::str::from_utf8(&configured)?;
+        assert!(text.contains("Pass5Style=2\r\nWorkingScale=0.62"));
+        let again = presets::configure(&configured, PROFILE, &new)?;
+        assert_eq!(configured, again);
+        let reset = Values::from([("nr_pass3_scale".into(), "auto".into())]);
+        let updated = presets::configure(&again, PROFILE, &reset)?;
+        assert_eq!(
+            presets::read_values(&updated, PROFILE)?["nr_pass3_scale"],
+            "auto"
+        );
+        assert_eq!(presets::configure(current, PROFILE, &reset)?, current);
+        let invalid = Values::from([("nr_pass2_borrow_level".into(), "3".into())]);
+        assert!(presets::configure(current, PROFILE, &invalid).is_err());
+        Ok(())
+    }
 }

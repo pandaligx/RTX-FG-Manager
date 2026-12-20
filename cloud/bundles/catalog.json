@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 251670,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-66da1a091c99af835c7e.json",
-    "sha256": "7a2c5f275a1f893421d40e4dd69fef0914cd5b4002adcb4317f28fbadda1b8ae",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-66da1a091c99af835c7e.json"
+    "bytes": 281867,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-d80413eb14ebb0718d16.json",
+    "sha256": "76ff5aa2d2c48d0549021412395e3349cd76ac550187cdcbf6556c5c54295e58",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-d80413eb14ebb0718d16.json"
   },
-  "revision": "bundles-66da1a091c99af835c7e",
+  "revision": "bundles-d80413eb14ebb0718d16",
   "schema": 3,
   "schemes": [
     {
@@ -432,7 +432,23 @@
         "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
         "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
       },
-      "profile": "upstream041"
+      "profile": "upstream041",
+      "releases": [
+        {
+          "archives": [
+            "pipo-sm86-11-complete-07d6febdce90.zip"
+          ],
+          "min_manager_version": "4.3.59",
+          "name": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+          "names": {
+            "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+            "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+            "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+            "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+            "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
+          }
+        }
+      ]
     },
     {
       "archives": [
@@ -506,6 +522,20 @@
             "ko": "OptiScaler-NR-PreSR-MFG · 0.10.11",
             "ru": "OptiScaler-NR-PreSR-MFG · 0.10.11",
             "zh": "OptiScaler-NR-PreSR-MFG · 0.10.11"
+          }
+        },
+        {
+          "archives": [
+            "optiscaler-nr-0.10.16-base-fb6e21051017.zip"
+          ],
+          "min_manager_version": "4.3.59",
+          "name": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+          "names": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.16"
           }
         }
       ]

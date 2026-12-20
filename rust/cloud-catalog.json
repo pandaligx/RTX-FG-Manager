@@ -1804,314 +1804,314 @@
       "version": "0.4.3"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-version-b4e366103d0a",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-version-f433e4aa8030",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         },
         {
-          "bytes": 830176,
+          "bytes": 897824,
           "name": "version.dll",
-          "sha256": "919c9951a6449913ef948b527a998d44420912386b2fe627c9ad08837eb707a0"
+          "sha256": "f0d23494bc27630cbb6ca11cf5138443169a42fc703748c9bc608147753043e3"
         }
       ],
-      "id": "pipo-sm86-10-entry-version-b4e366103d0a",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-version-f433e4aa8030",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-winmm-5eba4135e33d",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-winmm-34535e7f8bd1",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         },
         {
-          "bytes": 841032,
+          "bytes": 908648,
           "name": "winmm.dll",
-          "sha256": "bd585811fe82b2f23ca66607c1390224d2c9a122123e66d25d8736d48c2aa744"
+          "sha256": "3bf82ab4e0bbe100db54d2d5658944fb8192cbfeb9e5558f7e182f037f859a6f"
         }
       ],
-      "id": "pipo-sm86-10-entry-winmm-5eba4135e33d",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-winmm-34535e7f8bd1",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "winmm.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-dbghelp-dc11465f3507",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-dbghelp-6d0af0f00bbc",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 847728,
+          "bytes": 915408,
           "name": "dbghelp.dll",
-          "sha256": "3e5a16becd90d44e6dcfe9f82e733f590fc801ca017f7824fea62d00c84481b6"
+          "sha256": "1879172cfbfca33c1c0eefd1f1c0f65a51e500fa3f9caff56256732d1ddec18b"
         },
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         }
       ],
-      "id": "pipo-sm86-10-entry-dbghelp-dc11465f3507",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-dbghelp-6d0af0f00bbc",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "dbghelp.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-dinput8-5b4a200877f5",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-dinput8-96f5afc65100",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 829112,
+          "bytes": 896760,
           "name": "dinput8.dll",
-          "sha256": "8ea5ee2db5651368f249910b50fa93ddc32655ec97208df305c9554abc659ac9"
+          "sha256": "d3858345322a7637469c7a0cd4c84a9ef1ca5183bcf64d32fbe82f46c1f24f71"
         },
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         }
       ],
-      "id": "pipo-sm86-10-entry-dinput8-5b4a200877f5",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-dinput8-96f5afc65100",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-dxgi-d6b79461bca3",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-dxgi-04f61b6adaa2",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         },
         {
-          "bytes": 830688,
+          "bytes": 898336,
           "name": "dxgi.dll",
-          "sha256": "26e91c89940bef98a9ae87761464718a87d357d52b52db3755438581b52559e5"
+          "sha256": "95737127e623f61ffb8d3ba146246390d0b536d0055204167a169e4778493767"
         }
       ],
-      "id": "pipo-sm86-10-entry-dxgi-d6b79461bca3",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-dxgi-04f61b6adaa2",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-entry-d3d12-875e0051d0aa",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-entry-d3d12-47a6c93d5bc3",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": false,
       "files": [
         {
-          "bytes": 830688,
+          "bytes": 898336,
           "name": "d3d12.dll",
-          "sha256": "1fb761d4131264d6ebf1550026fda29489d325775c861c93a799c8611e6cc079"
+          "sha256": "efaf2a11e6930f55eccfb71039257fa571b2d0a91a5ab4ebccae6df8fbce4566"
         },
         {
-          "bytes": 11691,
+          "bytes": 2551,
           "name": "dlssg_sm86.ini",
-          "sha256": "83026866b1b36a9f010b085d398ecd06c19d465ea68f5eceae705db3ebf6baaa"
+          "sha256": "b41579e5de577294a83c14de77c620bafec0fa15a83a986436d2df89a21956cd"
         }
       ],
-      "id": "pipo-sm86-10-entry-d3d12-875e0051d0aa",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-entry-d3d12-47a6c93d5bc3",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "d3d12.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-backend-sm86_backend-c2032a5f53e0",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-backend-sm86_backend-55fc222b6338",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
-          "bytes": 2356416,
+          "bytes": 2835728,
           "name": "dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "c2032a5f53e06468977fc74fb0d16efa9cbbec697970b38dffeadd6d2db9725f"
+          "sha256": "55fc222b633848cf7724974234ea8e930420b355c39d69f052d48adccca9b1b7"
         }
       ],
-      "id": "pipo-sm86-10-component-backend-sm86_backend-c2032a5f53e0",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-backend-sm86_backend-55fc222b6338",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-kernels-fg_kernels-89a657dda0a6",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-kernels-fg_kernels-9e9a922ca6c8",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
-          "bytes": 11912072,
+          "bytes": 20152848,
           "name": "dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "89a657dda0a6c621c4495fa51dca52b1b88d6beebef02f42a30c32b33fe8e086"
+          "sha256": "9e9a922ca6c835d18968c52a1b47eda552b644e105b2a98e10ca926569ac5a34"
         }
       ],
-      "id": "pipo-sm86-10-component-kernels-fg_kernels-89a657dda0a6",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-kernels-fg_kernels-9e9a922ca6c8",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-runtime-nvngx_dlssg-cadee1aa6db3",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
@@ -2120,66 +2120,66 @@
           "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"
         }
       ],
-      "id": "pipo-sm86-10-component-runtime-nvngx_dlssg-cadee1aa6db3",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-runtime-nvngx_dlssg-cadee1aa6db3",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-xefg-xefg_kernels-605f2bc5e7f3",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-xefg-xefg_kernels-37fe6017241c",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
-          "bytes": 17447416,
+          "bytes": 24585464,
           "name": "dlssg_sm86/xefg/xefg_kernels.dll",
-          "sha256": "605f2bc5e7f3affe3136fd8b71555cfc1c189240ab3a35913bd7c5b5fecc162d"
+          "sha256": "37fe6017241c079469137119a6dc1f438f3717d1d45fa72fb12997ca9167ab12"
         }
       ],
-      "id": "pipo-sm86-10-component-xefg-xefg_kernels-605f2bc5e7f3",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-xefg-xefg_kernels-37fe6017241c",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-sr-nvngx_dlss-858ccff96360",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-sr-nvngx_dlss-858ccff96360",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
@@ -2188,66 +2188,66 @@
           "sha256": "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2"
         }
       ],
-      "id": "pipo-sm86-10-component-sr-nvngx_dlss-858ccff96360",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-sr-nvngx_dlss-858ccff96360",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-component-sr-sr_kernels-b0b82c6e55b1",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-sr-sr_kernels-a6d6b6bb0d7c",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
-          "bytes": 107514704,
+          "bytes": 24672744,
           "name": "dlssg_sm86/sr/sr_kernels.dll",
-          "sha256": "b0b82c6e55b12cee49ff44257ee7121c45dedd6b2f78f6bacdcec6f724a8886c"
+          "sha256": "a6d6b6bb0d7cde677231e48ef8328a15c4e611ade018681f6f9782bef73abc0f"
         }
       ],
-      "id": "pipo-sm86-10-component-sr-sr_kernels-b0b82c6e55b1",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-component-sr-sr_kernels-a6d6b6bb0d7c",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
     },
     {
-      "archive": "pipo-sm86-10-complete-0a4a32462a6f.zip",
-      "archive_prefix": "pipo-sm86-10-notices-c94738231fdd",
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-notices-66773cdb6c4a",
       "backends": [
         "upstream040"
       ],
-      "bytes": 90793902,
+      "bytes": 146123179,
       "component": true,
       "files": [
         {
@@ -2256,29 +2256,97 @@
           "sha256": "7537220f50c6430d953eda8bff01f0817014e604cb3607f3b62c786d070d8570"
         },
         {
-          "bytes": 10517,
+          "bytes": 11299,
           "name": "dlssg_sm86/THIRD_PARTY_NOTICES.txt",
-          "sha256": "6729e527a07ae224904e824bfdcdda52b6e1e80a0c5d23246d69b3804f241184"
+          "sha256": "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9"
         }
       ],
-      "id": "pipo-sm86-10-notices-c94738231fdd",
-      "label": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
+      "id": "pipo-sm86-11-notices-66773cdb6c4a",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
       "labels": {
-        "en": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ja": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ko": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "ru": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12",
-        "zh": "Dlssg_for_sm86 · 0.4.2 Pipo · DX12"
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
       },
       "proxy": "version.dll",
       "scheme_id": "pipo-sm86-10",
-      "sha256": "0a4a32462a6f694323a7bc5a5a4a28f38f8bb161551de08bb2433c05e8f03fe9",
-      "upstream_version": "0.4.2-pipo",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-10-complete-0a4a32462a6f.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
       },
-      "version": "0.4.2"
+      "version": "0.4.5"
+    },
+    {
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 146123179,
+      "component": true,
+      "files": [
+        {
+          "bytes": 79669360,
+          "name": "dlssg_sm86/rr/nvngx_dlssd.dll",
+          "sha256": "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf"
+        }
+      ],
+      "id": "pipo-sm86-11-component-rr-nvngx_dlssd-8be37e0da7a0",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+      "labels": {
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "pipo-sm86-10",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
+      },
+      "version": "0.4.5"
+    },
+    {
+      "archive": "pipo-sm86-11-complete-07d6febdce90.zip",
+      "archive_prefix": "pipo-sm86-11-component-rr-rr_kernels-359e008c988a",
+      "backends": [
+        "upstream040"
+      ],
+      "bytes": 146123179,
+      "component": true,
+      "files": [
+        {
+          "bytes": 7959832,
+          "name": "dlssg_sm86/rr/rr_kernels.dll",
+          "sha256": "359e008c988aaa6643eadba99a0bf821642f09adc3770a451956903817290517"
+        }
+      ],
+      "id": "pipo-sm86-11-component-rr-rr_kernels-359e008c988a",
+      "label": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+      "labels": {
+        "en": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ja": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ko": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "ru": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12",
+        "zh": "Dlssg_for_sm86-MFG-version · 0.4.5 · DX12"
+      },
+      "proxy": "version.dll",
+      "scheme_id": "pipo-sm86-10",
+      "sha256": "07d6febdce905425a3ccb854352c9d8b0e57dbcc5df52f0c39d744c4b77b91e9",
+      "upstream_version": "0.4.5-pipo",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/pipo-sm86-11-complete-07d6febdce90.zip"
+      },
+      "version": "0.4.5"
     },
     {
       "archive": "dlssg-0.4.2-stock-compat-complete-190c404e6796.zip",
@@ -3179,23 +3247,23 @@
       "version": "2.7.0"
     },
     {
-      "archive": "optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip",
+      "archive": "optiscaler-nr-0.10.16-base-fb6e21051017.zip",
       "archive_prefix": "",
       "backends": [
         "optiscaler_nr"
       ],
-      "bytes": 181258188,
+      "bytes": 181411578,
       "component": false,
       "files": [
         {
-          "bytes": 30966912,
+          "bytes": 31332576,
           "name": "dxgi.dll",
-          "sha256": "2baee8c99637e5d3440ca9dd516d2985901004b2e0bca7b5bd150dc4a23a3802"
+          "sha256": "e6e18d171782c5fb72228c86a6c2b9c757d801ea8d7432171ef20f389b828507"
         },
         {
-          "bytes": 86623,
+          "bytes": 89080,
           "name": "OptiScaler.ini",
-          "sha256": "3747607105f599568b6e54d364b56145aad8f4e1dc8294931cf1e53244431ddf"
+          "sha256": "b64f1fdbf1f18e5d73fa79ec795db6be479d3b48fabfd5acfc4b6cc1d81e9af4"
         },
         {
           "bytes": 40085776,
@@ -3225,7 +3293,7 @@
         {
           "bytes": 897824,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86.dll",
-          "sha256": "703e21b54bfa40e9f360232b65facd1bf4e0878cddea3cf10ad7a2c06a6d13f3"
+          "sha256": "5c6bedc813fa71cacde3612218d0aeb8560c564b3f053f4687312c7df273651f"
         },
         {
           "bytes": 2497,
@@ -3235,12 +3303,12 @@
         {
           "bytes": 2827464,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll",
-          "sha256": "695e05ee94c2d2b91a0191d4143c50dc8e5e0757b380135ee01593097976610a"
+          "sha256": "28c626f07e8efafdc7c3b0f58eef27e9332523513cf42c78aa15c5aa45e1de5e"
         },
         {
           "bytes": 20179728,
           "name": "OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll",
-          "sha256": "78f5152074f16419a36411d41e5d69f381c0e6e04ff35e54297f2b08d179832c"
+          "sha256": "8400a3428a55aee0cb6e654479ed8289d6a373c77a91b620d74d38190b106920"
         },
         {
           "bytes": 7506544,
@@ -3275,7 +3343,7 @@
         {
           "bytes": 71896,
           "name": "OptiScaler/nvfp4/hybrid/candidate/split-half/params_builder.dll",
-          "sha256": "ecfcf581319a339599a0c004f86b0126cf48ef3e52d6d6085133833a2154d11c"
+          "sha256": "b602a254b1f1af85daa6edcd300092a71a5197ab870578b80a5a7bd000335bcd"
         },
         {
           "bytes": 591,
@@ -3320,7 +3388,7 @@
         {
           "bytes": 71384,
           "name": "OptiScaler/nvfp4/hybrid/expansion/params_builder.dll",
-          "sha256": "7c3378cf45bbef50790847344a11b2aa80cd9f99f448e3f11b47161e8c3914ba"
+          "sha256": "b7ccf7e91f398bf2357251d1389693a06b056f71d5f05032d15bfe6b3b7df8c2"
         },
         {
           "bytes": 82712,
@@ -3345,7 +3413,7 @@
         {
           "bytes": 111608,
           "name": "OptiScaler/nvsmooth30.dll",
-          "sha256": "c28d08eaa12bd0c8a0256db50e71012774e4b51e0b8dbeef6d22ef8d3f768306"
+          "sha256": "71ad58a9c21926dacdb2157cad8723d8969fe2d94f4efeb032e6448761a4a16e"
         },
         {
           "bytes": 237547,
@@ -3353,27 +3421,27 @@
           "sha256": "6c7fd2932d773f7bd663f15b039855a37813b1dda7f94c11fb1293aad85e5fb8"
         }
       ],
-      "id": "optiscaler-nr-0.10.11-f132bbcaf1e7",
-      "label": "OptiScaler-NR-PreSR-MFG · 0.10.11",
+      "id": "optiscaler-nr-0.10.16-fb6e21051017",
+      "label": "OptiScaler-NR-PreSR-MFG · 0.10.16",
       "labels": {
-        "en": "OptiScaler-NR-PreSR-MFG · 0.10.11",
-        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.11",
-        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.11",
-        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.11",
-        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.11"
+        "en": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.16",
+        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.16"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "optiscaler-nr-presr-mfg",
-      "sha256": "f132bbcaf1e714dcb98f034d73b4f63be0c4c9786cdda4e93fd1bbeb25f909c4",
-      "upstream_version": "0.10.11",
+      "sha256": "fb6e210510178ba1eaa38bfb15c1cc6ddacb493105754815652fa0eda4dcbb5e",
+      "upstream_version": "0.10.16",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.16-base-fb6e21051017.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.16-base-fb6e21051017.zip"
       },
-      "version": "0.10.11"
+      "version": "0.10.16"
     }
   ],
-  "revision": "bundles-66da1a091c99af835c7e",
+  "revision": "bundles-d80413eb14ebb0718d16",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {
@@ -3593,7 +3661,7 @@
       ],
       "ini_policy": "upstream040",
       "max_selected_proxies": 1,
-      "parameter_profile": "upstream041"
+      "parameter_profile": "upstream043"
     },
     "pipotoufik-mfg-vulkan-sm86-7": {
       "capabilities": [],

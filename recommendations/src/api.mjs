@@ -131,9 +131,14 @@ export function createApi(db, options) {
     const mfg172 = headers['x-rtxfg-mfg172'] === '1';
     const supportsEncore240=headers['x-rtxfg-encore240']==='1';
     const supportsEncore270=headers['x-rtxfg-encore270']==='1';
+    const pipo045 = accepted.includes('application/vnd.rtxfg.pipo045+json');
+    const opti01016 = accepted.includes('application/vnd.rtxfg.opti01016+json');
     const unsupportedPreset = content => content.presets && (
       content.scheme==='pipo-sm86-10' && headers['x-rtxfg-pipo042']!=='1'
+      || content.scheme==='pipo-sm86-10' && !pipo045 && content.presets.profile==='upstream043'
       || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-nr']!=='1'
+      || content.scheme==='optiscaler-nr-presr-mfg' && !opti01016
+        && Object.keys(content.presets.values).some(k=>/^nr_pass[23]_/.test(k))
       || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-01010']!=='1'
         && ['nr_reapply_2','nr_reapply_3','ampere_fg_kernel','xe_dynamic','xe_protect_ui'].some(k=>Object.hasOwn(content.presets.values,k))
       || content.presets.profile==='rtx_encore_json_v4' && headers['x-rtxfg-encore250']!=='1'
@@ -154,7 +159,7 @@ export function createApi(db, options) {
     const optiAccel = accepted.includes('application/vnd.rtxfg.opti-accel-v1+json');
     const gameIconsV1 = accepted.includes('application/vnd.rtxfg.game-icons-v1+json');
     const visibleSL = c => (c.kind!=='streamline' || nativeSL) && (c.kind!=='optiscaler-sl' || privateSL)
-      && (c.kind!=='optiscaler-srrr' || optiAccel);
+      && (c.kind!=='optiscaler-srrr' || optiAccel && (c.packageVersion==='0.10.11' || opti01016));
     const addedFg=r=>r?.components.some(c=>c.kind==='encorefg');
     const crossStore=['4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback);
     const context=url.searchParams.get('game');
@@ -172,7 +177,7 @@ export function createApi(db, options) {
       if (hideAlias(result.content.gpuAlias)) result.content.gpuAlias = 'unknown';
       if(!['6','7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.presets;
       if(!['7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.runtimes;
-      if((!nativeSL || !privateSL || !optiAccel) && result.content.runtimes){
+      if(result.content.runtimes){
         result.content.runtimes.components=result.content.runtimes.components.filter(visibleSL);
         if(!result.content.runtimes.components.length)delete result.content.runtimes;
       }
@@ -424,7 +429,7 @@ export function createApi(db, options) {
         if(encore200(original.presets)) content.presets=original.presets;
         if(addedFg(original.runtimes)) content.runtimes=original.runtimes;
       }
-      if((!nativeSL || !privateSL || !optiAccel) && original.scheme===content.scheme && original.patchVersion===content.patchVersion){
+      if(original.scheme===content.scheme && original.patchVersion===content.patchVersion){
         const hidden=original.runtimes?.components.filter(c=>!visibleSL(c));
         if(hidden?.length){
           const components=(content.runtimes?.components || []).filter(visibleSL);

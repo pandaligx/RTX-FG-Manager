@@ -8,6 +8,14 @@ use std::{fs, io::Write, path::Path};
 
 const RECEIPT: &str = "silver-palace-engine.json";
 const ENGINE: &str = "Saved/Config/WindowsClient/Engine.ini";
+const RENDERER: &str = "/Script/Engine.RendererSettings";
+// The game requests DLSS-G. Only the patch selects XeSS as its output.
+// Native XeFG and FidelityFX would route around the patch before it starts.
+const LOADERS: [(&str, &str); 3] = [
+    ("r.XeFG.Load", "0"),
+    ("r.Streamline.DLSSG.Load", "1"),
+    ("r.FidelityFX.FI.Load", "0"),
+];
 const SETTINGS: &str = "SystemSettings";
 const KEYS: [&str; 2] = [
     "r.NGX.DLSS.DilateMotionVectors",
@@ -102,8 +110,42 @@ pub(crate) fn check_install(
     Ok(())
 }
 
-fn patched(bytes: &[u8]) -> Result<Vec<u8>> {
+fn patched(bytes: &[u8], manage_loaders: bool) -> Result<Vec<u8>> {
     let mut out = bytes.to_vec();
+    // Schema 1/2 only wrote the motion-vector keys. Reproduce those exact
+    // bytes when checking an existing backup, even if it selected native XeFG.
+    if manage_loaders {
+        let (text, encoding) = diagnostics::decode_ini(bytes)?;
+        // Put a missing renderer section before the other sections. Appending
+        // it would also add a newline to the user's last, unrelated setting.
+        let has_renderer = text.lines().any(|line| {
+            line.trim()
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .is_some_and(|s| s.trim().eq_ignore_ascii_case(RENDERER))
+        });
+        if !has_renderer {
+            let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+            let start: usize = text
+                .split_inclusive('\n')
+                .take_while(|line| !line.trim_start().starts_with('['))
+                .map(str::len)
+                .sum();
+            let (head, rest) = text.split_at(start);
+            let join = if head.is_empty() || head.ends_with('\n') {
+                ""
+            } else {
+                eol
+            };
+            out =
+                diagnostics::encode_ini(&format!("{head}{join}[{RENDERER}]{eol}{rest}"), encoding);
+        }
+        for (key, value) in LOADERS {
+            if diagnostics::ini_value(&text, RENDERER, key)?.as_deref() != Some(value) {
+                out = diagnostics::edit_ini(&out, RENDERER, key, value)?;
+            }
+        }
+    }
     for key in KEYS {
         out = diagnostics::edit_ini(&out, SETTINGS, key, "0")?;
     }
@@ -137,11 +179,12 @@ fn renderer_switches(bytes: &[u8]) -> Option<[u8; 3]> {
     Some([values[0]?, values[1]?, values[2]?])
 }
 
-// Merge only our two overrides. A new user setting must not be lost simply
-// because the player or the game made the file writable and saved it again.
-fn restore_edits(original: &[u8], current: &[u8]) -> Result<Vec<u8>> {
+// Keep settings added while the game was writable. The three renderer
+// switches are one selection: never combine parts of two different engines.
+fn restore_edits(original: &[u8], current: &[u8], manage_loaders: bool) -> Result<Vec<u8>> {
     if let Some(old) = renderer_switches(original)
-        && renderer_switches(current) == Some(old)
+        && let Some(live) = renderer_switches(current)
+        && (live == old || (manage_loaders && live == *b"100"))
     {
         return Ok(original.to_vec());
     }
@@ -164,15 +207,38 @@ fn restore_edits(original: &[u8], current: &[u8]) -> Result<Vec<u8>> {
             diagnostics::remove_ini_key(&restored, SETTINGS, key)?
         };
     }
-    if !before
-        .lines()
-        .any(|l| l.trim().eq_ignore_ascii_case("[SystemSettings]"))
-    {
+    let mut undo_loaders = manage_loaders;
+    if manage_loaders {
+        for (key, value) in LOADERS {
+            if diagnostics::ini_value(&now, RENDERER, key)?.as_deref() != Some(value) {
+                // A player or the game selected another renderer after the install.
+                undo_loaders = false;
+            }
+        }
+    }
+    if undo_loaders {
+        for (key, value) in LOADERS {
+            let prev = diagnostics::ini_value(&before, RENDERER, key)?;
+            match prev.as_deref() {
+                Some(v) if v == value => {}
+                Some(v) => restored = diagnostics::edit_ini(&restored, RENDERER, key, v)?,
+                None => restored = diagnostics::remove_ini_key(&restored, RENDERER, key)?,
+            }
+        }
+    }
+    for header in ["[SystemSettings]", "[/Script/Engine.RendererSettings]"] {
+        if (header != "[SystemSettings]" && !undo_loaders)
+            || before
+                .lines()
+                .any(|l| l.trim().eq_ignore_ascii_case(header))
+        {
+            continue;
+        }
         let (text, encoding) = diagnostics::decode_ini(&restored)?;
         let mut lines = text.split_inclusive('\n').peekable();
         let mut out = String::with_capacity(text.len());
         while let Some(line) = lines.next() {
-            if line.trim_end_matches(['\r', '\n']) == "[SystemSettings]"
+            if line.trim_end_matches(['\r', '\n']) == header
                 && lines.peek().is_none_or(|l| l.trim().starts_with('['))
             {
                 continue;
@@ -184,7 +250,7 @@ fn restore_edits(original: &[u8], current: &[u8]) -> Result<Vec<u8>> {
     Ok(restored)
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Backup {
     schema: u8,
@@ -216,7 +282,7 @@ impl Backup {
             created_dirs += 1;
         }
         Ok(Self {
-            schema: 2,
+            schema: 3,
             game: core::key(exe),
             original: file.bytes.as_deref().map(|v| STANDARD.encode(v)),
             readonly: file.readonly,
@@ -230,7 +296,7 @@ impl Backup {
 
     fn original_state(&self, exe: &Path) -> Result<State> {
         ensure!(
-            matches!(self.schema, 1 | 2)
+            matches!(self.schema, 1..=3)
                 && self.game == core::key(exe)
                 && self.created_dirs <= 3
                 && (self.original.is_none() || self.created_dirs == 0),
@@ -246,7 +312,10 @@ impl Backup {
                 .as_ref()
                 .is_none_or(|b| b.len() as u64 <= core::CONFIG_LIMIT)
                 && (self.schema == 1 || bytes.as_deref().map(core::hash) == self.original_hash)
-                && core::hash(&patched(bytes.as_deref().unwrap_or_default())?) == self.applied_hash,
+                && core::hash(&patched(
+                    bytes.as_deref().unwrap_or_default(),
+                    self.schema >= 3
+                )?) == self.applied_hash,
             "Engine.ini 备份校验失败"
         );
         Ok(State {
@@ -271,7 +340,11 @@ impl Backup {
             .bytes
             .as_deref()
             .context("Engine.ini 不存在，原备份已保留。")?;
-        let merged = restore_edits(original.bytes.as_deref().unwrap_or_default(), live)?;
+        let merged = restore_edits(
+            original.bytes.as_deref().unwrap_or_default(),
+            live,
+            self.schema >= 3,
+        )?;
         original.bytes = (original.bytes.is_some() || !merged.is_empty()).then_some(merged);
         Ok(original)
     }
@@ -340,7 +413,7 @@ impl State {
 
     fn with_patch(&self) -> Result<Self> {
         Ok(Self {
-            bytes: Some(patched(self.bytes.as_deref().unwrap_or_default())?),
+            bytes: Some(patched(self.bytes.as_deref().unwrap_or_default(), true)?),
             readonly: true,
             #[cfg(unix)]
             mode: self.mode & !0o222,
@@ -446,15 +519,32 @@ pub(crate) fn sync_locked<T>(
     let path = core::no_links(&root.join(ENGINE))?;
     let _lock = win::game_lock(&path)?;
     let current = State::read(&path)?;
+    let mut previous = None;
     let (backup, original, applied) = if existing {
         let b = read_backup(&receipt)?;
         let original = b.reconcile(&target.game_exe, &current)?;
-        let applied = if enable {
-            original.with_patch()?
+        if enable {
+            let applied = original.with_patch()?;
+            let mut latest = Backup::new(
+                &target.game_exe,
+                &path,
+                &original,
+                applied.bytes.as_deref().unwrap_or_default(),
+            )?;
+            if original.bytes.is_none() {
+                latest.created_dirs = b.created_dirs;
+            }
+            if latest != b {
+                // Preserve the user's new choice before overriding it again.
+                // This also upgrades a validated motion-only receipt in place.
+                ensure!(read_backup(&receipt)? == b, "Engine.ini 备份已变化，未修改");
+                core::atomic_json(&receipt, &latest)?;
+                previous = Some(b);
+            }
+            (latest, original, applied)
         } else {
-            current.clone()
-        };
-        (b, original, applied)
+            (b, original, current.clone())
+        }
     } else {
         let applied = current.with_patch()?;
         if applied == current {
@@ -488,10 +578,17 @@ pub(crate) fn sync_locked<T>(
             );
             replace(&path, &now, &current).context("Engine.ini 还原失败，备份已保留")?;
         }
+        if let Some(previous) = previous {
+            ensure!(
+                read_backup(&receipt)? == backup,
+                "Engine.ini 备份已变化，未修改"
+            );
+            core::atomic_json(&receipt, &previous)?;
+        }
     }
     if (result.is_ok() && !enable) || (result.is_err() && !existing) {
         ensure!(
-            core::read_bounded(&receipt, 2 * core::CONFIG_LIMIT)? == serde_json::to_vec(&backup)?,
+            read_backup(&receipt)? == backup,
             "Engine.ini 备份已变化，未删除"
         );
         fs::remove_file(&receipt)?;

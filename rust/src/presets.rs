@@ -160,7 +160,13 @@ pub fn policy_for_version(
         let profile = crate::upstream040::profile_for_version(version);
         if policy.parameter_profile != profile {
             policy.parameter_profile = profile.into();
-            policy.defaults.clear();
+            // Pipo's C / 2 defaults are shared by sm86-10 and sm86-11.
+            // A profile downgrade for an installed .2 must not turn them
+            // into the stock preset when reading or sharing that install.
+            let pipo = version.is_some_and(|v| v.ends_with("-pipo"));
+            policy
+                .defaults
+                .retain(|k, _| pipo && matches!(k.as_str(), "optimized" | "preset"));
         }
     }
     policy
@@ -200,6 +206,9 @@ pub fn normalize(profile: &str, values: &mut Values) -> bool {
     false
 }
 pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
+    if profile == crate::optiscaler_nr::PROFILE && key.contains("_borrow_") {
+        return !crate::optiscaler_nr::independent_resolution(values);
+    }
     if crate::upstream040::is_modern(profile) {
         let xess = values.get("fg_engine").is_some_and(|v| v == "XeSS");
         return match key {
@@ -509,13 +518,12 @@ pub fn configure(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>
         .then(|| crate::diagnostics::decode_ini(bytes))
         .transpose()?;
     for p in parameters(profile) {
-        if let Some((text, _)) = &opti_template
-            && crate::optiscaler_nr::field_since(p.key).is_some()
-            && crate::diagnostics::ini_value(text, p.section, p.ini_key)?.is_none()
-        {
-            continue;
-        }
         if let Some(value) = values.get(p.key) {
+            if let Some((text, _)) = &opti_template
+                && !crate::optiscaler_nr::can_write(text, &p, value)?
+            {
+                continue;
+            }
             out = crate::diagnostics::edit_ini(&out, p.section, p.ini_key, value)?;
         }
     }
@@ -570,10 +578,12 @@ pub fn merge_context(
     context: Option<&Context>,
 ) -> Result<Vec<u8>> {
     if backend == crate::optiscaler_nr::BACKEND {
+        // An omitted third pass inherits the first on a fresh install.
+        // It is not a request to reset settings saved from the game menu.
         return configure(
             current,
             crate::optiscaler_nr::PROFILE,
-            &read_values(desired, crate::optiscaler_nr::PROFILE)?,
+            &read_ini_values(desired, crate::optiscaler_nr::PROFILE, false)?,
         );
     }
     if backend == crate::anr::BACKEND {
@@ -720,24 +730,36 @@ pub fn read_values(bytes: &[u8], profile: &str) -> Result<Values> {
     if profile == crate::rtxmfg::PROFILE {
         return crate::rtxmfg::read(bytes);
     }
+    read_ini_values(bytes, profile, true)
+}
+
+fn read_ini_values(bytes: &[u8], profile: &str, implicit_pass_defaults: bool) -> Result<Values> {
     let (text, _) = crate::diagnostics::decode_ini(bytes)?;
     let mut values = Values::new();
     for p in parameters(profile) {
-        if let Some(value) = crate::diagnostics::ini_value(&text, p.section, p.ini_key)?
-            && let Some(&(choice, _)) = p.choices.iter().find(|(v, _)| {
-                if profile == crate::optiscaler_nr::PROFILE {
-                    // OptiScaler Save Settings writes DLSSG, Upscaler and XeFG.
-                    v.eq_ignore_ascii_case(&value)
-                        || (p.key == "nr_scale"
-                            && v.parse::<f32>()
-                                .ok()
-                                .zip(value.parse::<f32>().ok())
-                                .is_some_and(|(a, b)| a == b))
-                } else {
-                    *v == value
-                }
-            })
-        {
+        let Some(value) = crate::diagnostics::ini_value(&text, p.section, p.ini_key)? else {
+            if implicit_pass_defaults
+                && profile == crate::optiscaler_nr::PROFILE
+                && p.key.starts_with("nr_pass3_")
+                && crate::optiscaler_nr::has_pass_template(&text, p.key)?
+            {
+                values.insert(p.key.into(), p.default.into());
+            }
+            continue;
+        };
+        if let Some(&(choice, _)) = p.choices.iter().find(|(v, _)| {
+            if profile == crate::optiscaler_nr::PROFILE {
+                // OptiScaler Save Settings writes DLSSG, Upscaler and XeFG.
+                v.eq_ignore_ascii_case(&value)
+                    || (crate::optiscaler_nr::scale_key(p.key)
+                        && v.parse::<f32>()
+                            .ok()
+                            .zip(value.parse::<f32>().ok())
+                            .is_some_and(|(a, b)| a == b))
+            } else {
+                *v == value
+            }
+        }) {
             values.insert(p.key.into(), choice.to_owned());
         }
     }

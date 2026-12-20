@@ -523,6 +523,15 @@ impl Recipe {
             _ => self.title.clone(),
         }
     }
+    pub fn installation_entries(&self, catalog: &cloud::Catalog) -> &[String] {
+        if self.scheme == crate::upstream040::PIPO_SCHEME
+            && self.patch_version == "0.4.2-pipo"
+            && catalog.selection_limit(&self.scheme) == 1
+        {
+            return crate::upstream040::pipo_single_entry(&self.entries);
+        }
+        &self.entries
+    }
     pub fn validate(&self, catalog: &cloud::Catalog) -> Result<()> {
         self.validate_public()?;
         ensure!(
@@ -531,7 +540,7 @@ impl Recipe {
         );
         let allowed = catalog.proxies(&self.scheme);
         ensure!(
-            self.entries.len() <= catalog.selection_limit(&self.scheme)
+            self.installation_entries(catalog).len() <= catalog.selection_limit(&self.scheme)
                 && self.entries.iter().all(|p| allowed.contains(p)),
             "当前版本不再支持此推荐的 DLL 入口，请选择其他分享"
         );
@@ -569,6 +578,17 @@ impl Recipe {
         }
         if let Some(runtimes) = &self.runtimes {
             runtimes.validate()?;
+            for ext in runtimes
+                .components
+                .iter()
+                .filter(|c| c.kind == crate::runtime_files::opti_accel::KIND)
+            {
+                ensure!(
+                    self.scheme == crate::optiscaler_nr::SCHEME
+                        && ext.package_version.as_ref() == Some(&self.patch_version),
+                    "OptiScaler 扩展版本不匹配"
+                );
+            }
             if runtimes.has_yanyun() {
                 ensure!(
                     self.neural_runtime == "none"
@@ -624,6 +644,9 @@ impl Recipe {
         ensure!(
             !self.entries.is_empty()
                 && self.entries.len() <= 6
+                && (self.scheme != crate::upstream040::PIPO_SCHEME
+                    || self.patch_version != crate::upstream040::PIPO_045
+                    || self.entries.len() == 1)
                 && self.entries.len() == self.entries.iter().collect::<BTreeSet<_>>().len()
                 && self.entries.iter().all(|p| p.len() <= 80
                     && (LOADER.is_match(p) || p == "OptiScaler/plugins/MFGUnlocker.asi")),
@@ -1429,7 +1452,8 @@ impl Client {
                     "application/json, application/vnd.rtxfg.cards-v2+json, ",
                     "application/vnd.rtxfg.profile-v1+json, application/vnd.rtxfg.links-v1+json, ",
                     "application/vnd.rtxfg.pascal-v1+json, application/vnd.rtxfg.opti-accel-v1+json, ",
-                    "application/vnd.rtxfg.game-icons-v1+json"
+                    "application/vnd.rtxfg.game-icons-v1+json, ",
+                    "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json"
                 ),
             )
             .header("Cache-Control", "no-cache");
@@ -3331,6 +3355,32 @@ mod tests {
             .insert("name_identity".into(), json!({"keys":["steam:1285190"]}));
         assert!(historical_search_term(&game, &names, &identify(&game, &names).unwrap()).is_none());
         Ok(())
+    }
+
+    #[test]
+    fn pipo_045_installs_one_owned_choice_from_an_older_multi_entry_card() {
+        let catalog = cloud::bundled();
+        let mut recipe = card("NVIDIA GeForce RTX 3070", "", 0).content;
+        recipe.scheme = crate::upstream040::PIPO_SCHEME.into();
+        recipe.patch_version = "0.4.2-pipo".into();
+        recipe.entries = vec!["winmm.dll".into(), "version.dll".into()];
+        assert_eq!(
+            recipe.available_version(&catalog).unwrap(),
+            crate::upstream040::PIPO_045
+        );
+        assert_eq!(recipe.installation_entries(&catalog), ["version.dll"]);
+        assert_eq!(recipe.entries.len(), 2);
+        recipe.entries[1] = "dxgi.dll".into();
+        assert_eq!(recipe.installation_entries(&catalog), ["winmm.dll"]);
+        recipe.entries[1] = "unexpected.dll".into();
+        assert!(recipe.validate(&catalog).is_err());
+        recipe.entries[1] = "version.dll".into();
+        recipe.patch_version = crate::upstream040::PIPO_045.into();
+        assert!(recipe.validate_public().is_err());
+        for proxy in crate::upstream040::PROXIES {
+            recipe.entries = vec![proxy.into()];
+            recipe.validate(&catalog).unwrap();
+        }
     }
 
     #[test]

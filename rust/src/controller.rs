@@ -2547,7 +2547,8 @@ impl Controller {
                             opti_options.push((
                                 exe,
                                 name.clone(),
-                                accel_supported && version == runtime_files::opti_accel::VERSION,
+                                accel_supported
+                                    && runtime_files::opti_accel::supported_version(&version),
                             ));
                             continue;
                         }
@@ -2976,7 +2977,7 @@ impl Controller {
         self.set_selection(
             recipe.scheme.clone(),
             self.cloud_series(),
-            recipe.entries.clone(),
+            recipe.installation_entries(&self.catalog).to_vec(),
         );
         self.selected.clear();
         self.selected.insert(game.exe.clone());
@@ -3974,6 +3975,7 @@ impl Controller {
         let scheme = self.scheme_for(exe);
         let allowed = self.catalog.proxies(&scheme);
         let limit = self.catalog.selection_limit(&scheme);
+        let pipo_single = scheme == upstream040::PIPO_SCHEME && limit == 1;
         let saved = exe
             .and_then(|e| self.games.iter().find(|g| g.exe == e))
             .and_then(|g| g.extra.get("proxy_choices"))
@@ -3988,6 +3990,8 @@ impl Controller {
             .unwrap_or_else(|| {
                 if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
                     json!(["dxgi.dll"])
+                } else if pipo_single {
+                    json!(["version.dll"])
                 } else {
                     self.state["proxies"].clone()
                 }
@@ -4004,8 +4008,10 @@ impl Controller {
             .unwrap_or_else(|| vec!["version.dll".into()])
             .into_iter()
             .filter(|p| allowed.contains(p))
-            .take(limit)
             .collect();
+        if pipo_single && selected.len() > 1 {
+            return upstream040::pipo_single_entry(&selected).to_vec();
+        }
         if selected.is_empty() {
             vec![if allowed.iter().any(|p| p == "version.dll") {
                 "version.dll".into()
@@ -4013,7 +4019,7 @@ impl Controller {
                 allowed[0].clone()
             }]
         } else {
-            selected
+            selected.into_iter().take(limit).collect()
         }
     }
     pub fn automatic_updates(&self) -> bool {
@@ -5866,6 +5872,31 @@ mod tests {
             Some(dir.path().join("test.json")),
         );
         (dir, c)
+    }
+
+    #[test]
+    fn pipo_045_defaults_to_version_and_respects_an_explicit_entry() {
+        let (_dir, mut c) = controller();
+        let scheme = upstream040::PIPO_SCHEME;
+        let exe = "PipoGame.exe";
+        c.state["cloud_scheme"] = json!(scheme);
+        c.state["proxies"] = json!(["dxgi.dll", "winmm.dll"]);
+        c.games.push(Game {
+            exe: exe.into(),
+            ..Default::default()
+        });
+        c.focus = Some(exe.into());
+        assert_eq!(c.proxies(), ["version.dll"]);
+        for (previous, current) in [
+            (json!(["dxgi.dll"]), "dxgi.dll"),
+            (json!(["dxgi.dll", "version.dll"]), "version.dll"),
+            (json!(["winmm.dll", "d3d12.dll"]), "winmm.dll"),
+        ] {
+            c.games[0]
+                .extra
+                .insert("proxy_choices".into(), json!({(scheme):previous}));
+            assert_eq!(c.proxies(), [current]);
+        }
     }
 
     #[test]

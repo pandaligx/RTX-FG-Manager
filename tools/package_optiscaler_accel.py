@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from package_optiscaler_nr import PUBLISHER, ROOT, SCHEME, VERSION, image, sha, verify_signature
 
-ARCHIVE_SHA = '74e6e0084b625035440e660f4e54b9af5c74b594dd1710868ba1bd976cfa6fcd'
+ARCHIVE_SHA = 'bc9ce887971c1ae5176f392ff8ddffdf9509264e5872d5d36eadefbe307cf867'
 BASE = 'OptiScaler/dlssg_sm86/'
 NAMES = ['sr/nvngx_dlss.dll', 'sr/sr_kernels.dll', 'rr/nvngx_dlssd.dll', 'rr/rr_kernels.dll']
 
@@ -17,7 +17,7 @@ def main():
     for name in ['upstream', 'signed', 'output']:
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    if VERSION != '0.10.11' or sha(args.upstream.read_bytes()) != ARCHIVE_SHA:
+    if VERSION != '0.10.16' or sha(args.upstream.read_bytes()) != ARCHIVE_SHA:
         raise ValueError('Unsupported add-on version or archive')
     catalog = json.loads((ROOT/'rust/cloud-catalog.json').read_bytes())
     base = next(p for p in catalog['packages'] if p['scheme_id'] == SCHEME and p['version'] == VERSION)

@@ -24,11 +24,18 @@ fn archived(catalog: &cloud::Catalog, scheme: &str, entry: &str) -> Result<cloud
     Ok(result)
 }
 fn install(target: &core::DeploymentTarget, payload: &cloud::Prepared, entry: &str) -> Result<()> {
+    install_entries(target, payload, &[entry.into()])
+}
+fn install_entries(
+    target: &core::DeploymentTarget,
+    payload: &cloud::Prepared,
+    entries: &[String],
+) -> Result<()> {
     let ctx = presets::Context::new(&payload.scheme_id, &payload.policy, &target.game_exe);
     core::deploy_prepared_context_at_with_overrides(
         target,
         &payload.backend,
-        &[entry.into()],
+        entries,
         None,
         payload.files.clone(),
         Some(&payload.version),
@@ -51,8 +58,176 @@ fn fixture() -> Result<(tempfile::TempDir, core::DeploymentTarget, cloud::Catalo
     Ok((dir, core::DeploymentTarget::for_game(&exe), old))
 }
 
+fn sharing_game(target: &core::DeploymentTarget) -> scanner::Game {
+    let exe = target.game_exe.to_string_lossy().into_owned();
+    scanner::Game {
+        title: "Preset Test".into(),
+        targets: vec![exe.clone()],
+        exe,
+        ..Default::default()
+    }
+}
+
+fn share_to_new_game(
+    source: &core::DeploymentTarget,
+    target: &core::DeploymentTarget,
+    catalog: &cloud::Catalog,
+) -> Result<()> {
+    use rtx_fg_manager::recommendations::{self, GameIdentity};
+    let recipe = recommendations::installed_recipe(
+        &sharing_game(source),
+        GameIdentity::custom("Preset Test")?,
+        catalog,
+        "RTX 3070".into(),
+        "621.14".into(),
+    )?;
+    let mut downloading = false;
+    let recipient = serde_json::from_slice(&serde_json::to_vec(&recipe)?)?;
+    recommendation_presets::execute(
+        &sharing_game(target),
+        catalog,
+        &recipient,
+        recommendation_presets::Action::InstallAndApply,
+        1,
+        &AtomicBool::new(false),
+        |event| downloading |= event.transfer.phase == transfer::Phase::Downloading,
+    )?;
+    ensure!(!downloading, "missing local archive");
+    Ok(())
+}
+
 #[test]
-#[ignore = "requires locally staged signed Pipo, standard, ANR and Encore packages"]
+#[ignore = "requires staged OptiScaler 0.10.11/0.10.16 and Streamline archives"]
+fn opti_01016_preserves_old_files_and_applies_shared_passes() -> Result<()> {
+    use rtx_fg_manager::optiscaler_nr as opti;
+    let (_a, source, previous) = fixture()?;
+    let (_b, target, _) = fixture()?;
+    let catalog = cloud::bundled();
+    let entry = "dxgi.dll";
+    let old = archived(&previous, opti::SCHEME, entry)?;
+    let new = archived(&catalog, opti::SCHEME, entry)?;
+    let ini = source.directory.join(opti::CONFIG);
+    assert_eq!(old.version, "0.10.11");
+    assert_eq!(new.version, "0.10.16");
+    install(&source, &old, entry)?;
+    let before = fs::read(&ini)?;
+    let old_entry = core::digest(&source.directory.join(entry))?;
+    assert!(install(&source, &new, entry).is_err());
+    assert_eq!(fs::read(&ini)?, before);
+    assert_eq!(core::digest(&source.directory.join(entry))?, old_entry);
+    share_to_new_game(&source, &target, &catalog)?;
+    assert_eq!(
+        core::record(&target.directory)?
+            .unwrap()
+            .payload_version
+            .as_deref(),
+        Some("0.10.16")
+    );
+    assert!(cleanup::clean_outcome_at(&target)?.complete);
+    assert!(cleanup::clean_outcome_at(&source)?.complete);
+    install(&source, &new, entry)?;
+    let ctx = presets::Context::new(opti::SCHEME, &new.policy, &source.game_exe);
+    for settings in [
+        presets::Values::from([
+            ("nr_passes".into(), "3".into()),
+            ("nr_pass2_borrow_transformer".into(), "true".into()),
+            ("nr_pass3_borrow_below".into(), "true".into()),
+            ("nr_pass3_borrow_level".into(), "8".into()),
+        ]),
+        presets::Values::from([
+            ("nr_passes".into(), "3".into()),
+            ("nr_pass2_borrow_transformer".into(), "auto".into()),
+            ("nr_pass3_borrow_below".into(), "auto".into()),
+            ("nr_pass3_borrow_level".into(), "auto".into()),
+            ("nr_pass2_scale".into(), "0.75".into()),
+            ("nr_pass3_transfer".into(), "5".into()),
+        ]),
+    ] {
+        core::apply_parameters_at(&source, &ctx, &settings)?;
+        share_to_new_game(&source, &target, &catalog)?;
+        let current = presets::read_values(
+            &fs::read(target.directory.join(opti::CONFIG))?,
+            opti::PROFILE,
+        )?;
+        // Upstream omits Pass3 overrides when they inherit the defaults.
+        let actual = presets::defaults(opti::PROFILE, &current);
+        for (key, wanted) in settings {
+            assert_eq!(actual.get(&key), Some(&wanted), "{key}");
+        }
+        assert!(cleanup::clean_outcome_at(&target)?.complete);
+        assert!(!target.directory.join("OptiScaler").exists());
+    }
+    assert!(cleanup::clean_outcome_at(&source)?.complete);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires staged 0.4.2-pipo and sm86-11 archives"]
+fn pipo_six_single_entries_and_multi_entry_upgrade() -> Result<()> {
+    let (_dir, target, previous) = fixture()?;
+    let catalog = cloud::bundled();
+    let scheme = upstream040::PIPO_SCHEME;
+    let entries = ["version.dll".into(), "dxgi.dll".into()];
+    let cancel = AtomicBool::new(false);
+    assert!(cloud::prepare(&catalog, scheme, 1, &entries, &cancel, |_| {}).is_err());
+    let mut downloading = false;
+    let old = cloud::prepare_with_progress(&previous, scheme, 1, &entries, &cancel, |event| {
+        downloading |= event.transfer.phase == transfer::Phase::Downloading;
+    })?;
+    assert!(!downloading);
+    assert_eq!(old.upstream_version.as_deref(), Some("0.4.2-pipo"));
+    install_entries(&target, &old, &entries)?;
+    assert!(entries.iter().all(|p| target.directory.join(p).exists()));
+    let (_recipient, recipient, _) = fixture()?;
+    share_to_new_game(&target, &recipient, &catalog)?;
+    assert!(recipient.directory.join("version.dll").is_file());
+    assert!(!recipient.directory.join("dxgi.dll").exists());
+    assert!(cleanup::clean_outcome_at(&recipient)?.complete);
+    assert!(cleanup::clean_outcome_at(&target)?.complete);
+    assert!(entries.iter().all(|p| !target.directory.join(p).exists()));
+    install_entries(&target, &old, &entries)?;
+    let ctx = presets::Context::new(scheme, &old.policy, &target.game_exe);
+    core::apply_parameters_at(
+        &target,
+        &ctx,
+        &presets::Values::from([("optimized".into(), "0".into())]),
+    )?;
+    let foreign = target.directory.join("my-custom-settings.txt");
+    fs::write(&foreign, b"game")?;
+    for entry in upstream040::PROXIES {
+        let payload = archived(&catalog, scheme, entry)?;
+        assert_eq!(
+            payload.upstream_version.as_deref(),
+            Some(upstream040::PIPO_045)
+        );
+        install(&target, &payload, entry)?;
+        for candidate in upstream040::PROXIES {
+            assert_eq!(
+                target.directory.join(candidate).exists(),
+                candidate == entry
+            );
+        }
+        for component in upstream040::COMPONENTS_043 {
+            assert!(target.directory.join(component).is_file(), "{component}");
+        }
+        let ini = fs::read(target.directory.join(core::INI))?;
+        let values = upstream040::read_modern(&ini, upstream040::PROFILE_043)?;
+        assert_eq!(
+            values["optimized"],
+            if entry == "version.dll" { "0" } else { "2" }
+        );
+        assert_eq!(values["preset"], "C");
+        assert!(cleanup::clean_outcome_at(&target)?.complete);
+        assert_eq!(fs::read(&foreign)?, b"game");
+        assert!(!target.directory.join(core::OWN).exists());
+        assert!(!target.directory.join("dlssg_sm86").exists());
+        assert!(!target.directory.join(entry).exists());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires locally staged signed Pipo and stock packages"]
 fn pipo_uses_its_own_defaults_after_install_share_uninstall_and_reinstall() -> Result<()> {
     let (_dir, target, _) = fixture()?;
     let catalog = cloud::bundled();
@@ -66,7 +241,7 @@ fn pipo_uses_its_own_defaults_after_install_share_uninstall_and_reinstall() -> R
         install(&target, payload, entry)?;
         let path = target.directory.join(core::INI);
         let ctx = presets::Context::new(&payload.scheme_id, &payload.policy, &target.game_exe);
-        let values = upstream040::read_041(&fs::read(&path)?)?;
+        let values = upstream040::read_modern(&fs::read(&path)?, &ctx.profile)?;
         assert_eq!(
             (&*values["preset"], &*values["optimized"]),
             (preset, kernel)
