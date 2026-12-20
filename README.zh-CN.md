@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.59/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.59/RTXManager-4.3.59-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## 下载
 
-**版本 4.3.58** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.59** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 下载源 | Windows x64 | Linux x86_64 | 发行说明 |
 | :--- | :--- | :--- | :--- |
-| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage) | [v4.3.58](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.58) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.58/RTXManager-4.3.58-x86_64.AppImage) | [v4.3.58](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.58) |
+| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.59/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.59/RTXManager-4.3.59-x86_64.AppImage) | [v4.3.59](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.59) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.59/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.59/RTXManager-4.3.59-x86_64.AppImage) | [v4.3.59](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.59) |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust 或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.58-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.59-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.58-x86_64.AppImage
-./RTXManager-4.3.58-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.59-x86_64.AppImage
+./RTXManager-4.3.59-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.58/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.59/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -90,12 +90,12 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.58 更新亮点
+## 4.3.59 更新亮点
 
-- 推荐服务短暂异常时保留登录状态，减少重复输入验证码。
-- 下载线路要求长时间等待时，自动尝试备用线路。下载后照常校验文件。
-- 改善游戏图标读取，修复部分图标倒置和异常图标拖慢扫描的问题。
-- 更新网络和数据解析组件，提升稳定性。
+- 《白银之城》用原版 Dlssg 0.4.3-bugfix2 切到 XeSS 帧生成时，会同步调整游戏配置。之前选过 XeSS 或 FSR 的玩家可重新应用参数。切回 DLSS 或卸载可还原。
+- OptiScaler 简体中文版升级到 0.10.16。第二轮、第三轮神经渲染可分别调整画质，符合条件时还可复用首轮计算。
+- Pipo 更新到 0.4.5（sm86-11）。六个 DLL 入口每次选一个，默认 version.dll。旧版多入口安装仍可升级或卸载。
+- 主题按钮右侧新增“支持作者”。软件免费，打赏自愿。
 
 [查看完整更新日志 →](CHANGELOG.zh-CN.md)
 
@@ -105,12 +105,12 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | :--- | :--- | :--- |
 | **Dlssg_for_sm86 · 0.4.3-bugfix2** | 完整组件包，含 XeSS 2X–4X；新安装默认 `Optimized=1`、预设 A、SR 关闭。 | 管理器 / INI |
 | **Dlssg_for_sm86 · 0.4.2（原版备用）** | 4.3.49 联网后可选。在 0.4.2 和 0.4.3 之间切换时，先退出游戏并卸载已装的补丁，再安装所选版本。 | 管理器 / INI |
-| **Dlssg_for_sm86-MFG-version · 0.4.2 · DX12** | sm86-10 接替该分支的旧 Vulkan 入口。默认预设 C、内核模式 2、4X。六个 DLL 入口可多选。 | 管理器 / INI |
+| **Dlssg_for_sm86-MFG-version · 0.4.5 · DX12** | 默认预设 C、内核模式 2、4X。六个入口只选一个，默认 `version.dll`。旧版多入口升级时优先保留原来选过的 `version.dll`，否则保留首个已选入口。 | 管理器 / INI |
 | **MFG-Unlocker · 1.7.3** | 普通安装选一个 DLL。选插件模式时，管理器会在干净的游戏目录中补齐配套的 OptiScaler nightly。已有兼容版本时，卸载会还原原文件。 | 独立模式 **Backspace**，插件模式用 OptiScaler 菜单 |
 | **MFG-Unlocker · 1.6.1** | 兼容备用版本；XeMFG 仅用于已有 OptiScaler 的插件模式。 | 独立模式 **Backspace**；插件模式用 OptiScaler 菜单 |
 | **RTX Encore · 2.7.0** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
 | **ANR FG · V.B20** | 包含 OptiScaler 和 23 个模型程序，支持 scRGB HDR 和 Blackwell 显卡。选一个入口，默认最高 6X。 | **Insert（Ins）** 或管理器预设 |
-| **OptiScaler-NR-PreSR-MFG · 0.10.11** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
+| **OptiScaler-NR-PreSR-MFG · 0.10.16** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
 
 显卡检测仅供参考，不限制方案安装。各补丁仍受上游硬件、驱动、图形 API 和游戏要求约束，能选择不等于必定兼容。
 
@@ -122,9 +122,9 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | MFG-Unlocker · 1.7.3 / 1.6.1 | 支持 | 支持 | 支持 | 支持 |
 | RTX Encore · 2.7.0 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
-| OptiScaler-NR-PreSR-MFG · 0.10.11 | 支持 | 支持 | 支持 | 支持 |
+| OptiScaler-NR-PreSR-MFG · 0.10.16 | 支持 | 支持 | 支持 | 支持 |
 
-Pipo 作者使用 RTX 3070 测试 DX12 版，RTX 20 的兼容性仍待确认。游戏已装旧版 Pipo Vulkan 时，先点「卸载并恢复」，再切换到 DX12。[sm86-10 发布说明](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10)
+Pipo 0.4.5 基于原版 0.4.3-bugfix2。作者在 RTX 3070 上测试，其他显卡可参考原版功能表。游戏已装旧版 Vulkan 方案时，先点「卸载并恢复」，再切换到 DX12。[sm86-11 发布说明](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-11)
 
 依据：[Dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86)、[Pipo 分支](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version)、[MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker)、[Encore 兼容性](https://github.com/SilyNoMeta/rtx-encore/blob/main/docs/COMPATIBILITY.md)。“不支持”表示未纳入当前分发方案的明确支持范围；实验性功能、驱动和运行库条件仍适用，不保证所有游戏兼容。三角洲方案为本项目自定义适配。
 
@@ -157,7 +157,8 @@ RTX Encore 需要 GeForce RTX 显卡。使用专业卡或其他 CMP 型号时，
 - Encore 的 `version.dll`、`winmm.dll`、`dxgi.dll`、`dinput8.dll` 与 `rtx-encore.asi` 使用上游对应文件，其他受支持名称使用主 DLL。原字节重命名保留原签名，不会替单独编译的代理签名，也不会增加图形 API 支持。
 - 使用 Bink 入口时，原文件应保留在补丁旁并命名为 `binkw64Hooked.dll` 或 `bink2w64Hooked.dll`。管理器不会自动改名或删除游戏原件。
 - MFG 1.7.3 有两种装法。独立使用时选一个 DLL。搭配 OptiScaler 时选 `MFGUnlocker.asi`，它会装进 `OptiScaler/plugins`。从管理器 4.3.52 起，新装 OptiScaler 可以选择入口，默认 `dxgi.dll`，Vulkan 游戏通常选 `winmm.dll`。已有 OptiScaler 10 nightly-20261122 或更新版，可选「只安装插件」保留原主文件。MFG 菜单首次按系统地区使用简体中文或英语，也可手动选择。[上游搭配说明](https://github.com/dashdogy/MFG-Unlocker/blob/main/docs/optiscaler.md)
-- 在 [OptiScaler 0.10.11](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.11) 中按 **Insert** 打开简中菜单，可保存神经渲染预设，在 DX12 游戏中还可校准参数。个人预设保存在 `nr-presets` 目录，分享时不会上传，卸载时会保留。
+- 在 [OptiScaler 0.10.16](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.16) 中按 **Insert** 打开简中菜单，可保存神经渲染预设，在 DX12 游戏中还可校准参数。个人预设保存在 `nr-presets` 目录，分享时不会上传，卸载时会保留。
+- 复用首轮计算要求 DX12 渲染路径和兼容的神经渲染运行库。各轮分辨率设为自动，关闭该轮的“重复上次变化”，再选择复用方式。
 - Windows 下使用 RTX 20 / 30 系列时，可在安装时勾选 **DLSS 超分辨率与光线重建加速**。只用帧生成可跳过。光线重建加速需要 580 或更高版本驱动。安装后按 **Insert** 选择模式，保存设置并重启游戏。
 
 </details>

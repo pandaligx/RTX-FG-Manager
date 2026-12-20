@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.59 — 2026-12-20
+
+- In Silver Palace, stock Dlssg 0.4.3-bugfix2 now updates the game settings for XeSS frame generation. If you used native XeSS or FSR, reapply your preset. Switching back to DLSS or uninstalling restores the original settings.
+- OptiScaler 0.10.16 adds per-pass image settings for the second and third neural rendering passes and can reuse work from the first pass on supported setups. The in-game menu is in Simplified Chinese.
+- Pipo 0.4.5 (sm86-11) uses one of six DLL entries at a time. The default is version.dll. Existing multi-entry installations can still be upgraded or removed.
+- A new Support the author button sits next to the theme picker. The app is free and tips are optional.
+
 ## 4.3.58 — 2026-12-16
 
 - Stay signed in when the recommendations service has a temporary connection problem.

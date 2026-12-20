@@ -1,14 +1,14 @@
 {
   "schema": 3,
-  "version": "4.3.58",
-  "file": "RTXManager-4.3.58-x86_64.AppImage",
-  "bytes": 26196472,
-  "sha256": "7a6b051aa12231bda42871b14df13db11e4792881580f46f1a90859ae3bd996f",
+  "version": "4.3.59",
+  "file": "RTXManager-4.3.59-x86_64.AppImage",
+  "bytes": 26434040,
+  "sha256": "48bc1d729da2bd91a3bfb4bed10ed298acfbaed728aba53c296f5128e713dc9a",
   "notes": {
-    "zh-CN": "## 本次更新\n\n- 推荐服务短暂异常时保留登录状态，减少重复输入验证码。\n- 下载线路要求长时间等待时，自动尝试备用线路。下载后照常校验文件。\n- 改善游戏图标读取，修复部分图标倒置和异常图标拖慢扫描的问题。\n- 更新网络和数据解析组件，提升稳定性。",
-    "en": "## What’s new\n\n- Stay signed in when the recommendations service has a temporary connection problem.\n- Downloads try another mirror when the first asks for a long wait. Files are still verified after download.\n- Fixed upside-down game icons and slow scans caused by malformed icons.\n- Updated network and data parsing components for better stability.",
-    "ru": "## Что нового\n\n- При временных сбоях службы рекомендаций сохраняется вход в аккаунт.\n- Если сервер просит долго ждать, загрузка переключается на другое зеркало. Проверка файлов сохранена.\n- Исправлено отображение перевёрнутых значков игр и замедление поиска из-за повреждённых значков.\n- Обновлены сетевые компоненты и библиотеки обработки данных.",
-    "ja": "## 今回の更新\n\n- おすすめの取得時に一時的な通信障害が起きても、ログイン状態を維持します。\n- ダウンロード先で長い待ち時間が必要な場合は、別の配信元を試します。ダウンロード後のファイル検証は引き続き行います。\n- ゲームアイコンの上下が逆になる問題と、破損したアイコンでスキャンが遅くなる問題を修正しました。\n- 通信とデータ解析に使用するライブラリを更新しました。",
-    "ko": "## 새로운 기능\n\n- 추천 서비스에 일시적인 연결 문제가 발생해도 로그인 상태를 유지합니다.\n- 다운로드 서버에서 긴 대기 시간을 요청하면 다른 서버를 사용합니다. 다운로드 후 파일 검증은 그대로 진행합니다.\n- 일부 게임 아이콘이 거꾸로 표시되거나 손상된 아이콘으로 인해 검색이 느려지는 문제를 수정했습니다.\n- 네트워크 및 데이터 처리 구성 요소를 업데이트했습니다."
+    "zh-CN": "## 本次更新\n\n- 《白银之城》用原版 Dlssg 0.4.3-bugfix2 切到 XeSS 帧生成时，会同步调整游戏配置。之前选过 XeSS 或 FSR 的玩家可重新应用参数。切回 DLSS 或卸载可还原。\n- OptiScaler 简体中文版升级到 0.10.16。第二轮、第三轮神经渲染可分别调整画质，符合条件时还可复用首轮计算。\n- Pipo 更新到 0.4.5（sm86-11）。六个 DLL 入口每次选一个，默认 version.dll。旧版多入口安装仍可升级或卸载。\n- 主题按钮右侧新增“支持作者”。软件免费，打赏自愿。",
+    "en": "## What’s new\n\n- In Silver Palace, stock Dlssg 0.4.3-bugfix2 now updates the game settings for XeSS frame generation. If you used native XeSS or FSR, reapply your preset. Switching back to DLSS or uninstalling restores the original settings.\n- OptiScaler 0.10.16 adds per-pass image settings for the second and third neural rendering passes and can reuse work from the first pass on supported setups. The in-game menu is in Simplified Chinese.\n- Pipo 0.4.5 (sm86-11) uses one of six DLL entries at a time. The default is version.dll. Existing multi-entry installations can still be upgraded or removed.\n- A new Support the author button sits next to the theme picker. The app is free and tips are optional.",
+    "ru": "## Что нового\n\n- В Silver Palace при выборе генерации кадров XeSS оригинальный Dlssg 0.4.3-bugfix2 теперь обновляет настройки игры. Если вы использовали встроенные XeSS или FSR, повторно примените профиль. Возврат к DLSS или удаление патча восстанавливает настройки.\n- OptiScaler 0.10.16 позволяет настроить второй и третий проходы нейрорендеринга и при наличии поддержки использовать расчёты первого прохода. Игровое меню на упрощённом китайском.\n- В Pipo 0.4.5 (sm86-11) выберите один из шести DLL. По умолчанию используется version.dll. Старые установки с несколькими DLL можно обновить или удалить.\n- Рядом с выбором темы появилась кнопка «Поддержать автора». Программа бесплатна, пожертвования добровольны.",
+    "ja": "## 今回の更新\n\n- 『白銀の城』でオリジナル版 Dlssg 0.4.3-bugfix2 の XeSS フレーム生成を使うと、ゲーム設定も調整されます。以前 XeSS または FSR を選んでいた場合は、プリセットを再適用してください。DLSS に戻すかパッチを削除すると元に戻ります。\n- 簡体字中国語メニュー付き OptiScaler 0.10.16 に更新。ニューラルレンダリングの 2、3 パス目の画質を個別に設定でき、対応環境では最初の計算結果を再利用できます。\n- Pipo 0.4.5（sm86-11）は 6 種の DLL から 1 つを選択します。既定は version.dll です。複数の DLL を使う旧版の更新や削除にも対応します。\n- テーマ選択の右に「作者を応援」を追加しました。ソフトは無料で、支援は任意です。",
+    "ko": "## 새로운 기능\n\n- 실버 팰리스에서 원본 Dlssg 0.4.3-bugfix2의 XeSS 프레임 생성을 선택하면 게임 설정도 조정합니다. 기존에 XeSS 또는 FSR을 선택했다면 프리셋을 다시 적용하세요. DLSS로 돌아가거나 패치를 제거하면 복원됩니다.\n- 중국어 간체 메뉴가 있는 OptiScaler 0.10.16으로 업데이트했습니다. 뉴럴 렌더링의 두 번째와 세 번째 패스를 개별 설정하고 지원 환경에서 첫 계산을 재사용할 수 있습니다.\n- Pipo 0.4.5(sm86-11)는 DLL 6개 중 하나를 선택합니다. 기본값은 version.dll입니다. 이전 다중 DLL 설치도 업데이트하거나 제거할 수 있습니다.\n- 테마 옆에 개발자 후원 버튼을 추가했습니다. 프로그램은 무료이며 후원은 선택 사항입니다."
   }
 }
