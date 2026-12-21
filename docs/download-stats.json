@@ -1,24 +1,24 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-20T12:46:58+00:00",
-  "total": 10212281,
+  "updated_at": "2026-12-21T01:00:54+00:00",
+  "total": 10324690,
   "sources": [
     {
       "platform": "GitHub",
       "repository": "pandaligx/RTX-FG-Manager",
-      "downloads": 145627,
+      "downloads": 146286,
       "scope": "published_release_assets"
     },
     {
       "platform": "GitCode",
       "repository": "gcw_qWIjmve7/RTX-FG-Manager",
-      "downloads": 4678959,
+      "downloads": 4722616,
       "scope": "platform_reported_repository_history"
     },
     {
       "platform": "GitCode",
       "repository": "gcw_qWIjmve7/RTX-FG-Manager-payloads",
-      "downloads": 5387695,
+      "downloads": 5455788,
       "scope": "platform_reported_repository_history"
     }
   ],
