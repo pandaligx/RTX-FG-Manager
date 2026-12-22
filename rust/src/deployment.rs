@@ -139,6 +139,7 @@ pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
                         "OptiScaler",
                         crate::encore::CONFIG,
                         crate::rtxmfg::CONFIG,
+                        crate::rtxmfg::MOD_CONFIG,
                         ".rtx-fg-script.json",
                         ".rtx-fg-manager.json",
                     ]
@@ -252,16 +253,20 @@ pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
                     b if b.starts_with("native") => "native-0.2.6-stable".into(),
                     _ => "unknown".into(),
                 });
+            let version = r
+                .upstream_version
+                .as_deref()
+                .or(r.payload_version.as_deref())
+                .unwrap_or("");
+            if !version.is_empty() {
+                snapshot
+                    .parameter_versions
+                    .entry(scheme.clone())
+                    .or_default()
+                    .insert(version.to_owned());
+            }
             let catalog_label = catalog
-                .packages
-                .iter()
-                .find(|p| {
-                    p.scheme_id == scheme
-                        && Some(p.upstream_version.as_deref().unwrap_or(&p.version))
-                            == r.upstream_version
-                                .as_deref()
-                                .or(r.payload_version.as_deref())
-                })
+                .release_package(&scheme, version)
                 .map(|p| p.label.clone())
                 .unwrap_or_else(|| {
                     format!(
@@ -309,17 +314,6 @@ pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
                     !core::backend_matches_profile(&r.backend, &policy.parameter_profile)
                 });
             if r.backend == crate::upstream040::BACKEND {
-                snapshot
-                    .parameter_versions
-                    .entry(scheme.clone())
-                    .or_default()
-                    .insert(
-                        r.upstream_version
-                            .as_deref()
-                            .or(r.payload_version.as_deref())
-                            .unwrap_or("")
-                            .into(),
-                    );
                 let profiles = snapshot
                     .parameter_profiles
                     .entry(scheme.clone())

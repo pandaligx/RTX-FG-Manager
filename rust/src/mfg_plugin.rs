@@ -108,6 +108,25 @@ pub(crate) fn validate_config(target: &core::DeploymentTarget) -> Result<()> {
     Ok(())
 }
 
+// Only these directories can be introduced by the ASI entry and MFG 1.8's
+// private Streamline files. Never take a filesystem path from the journal.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum PluginDir {
+    Plugins,
+    Streamline,
+    Root,
+}
+
+impl PluginDir {
+    fn path(self, dir: &Path) -> Result<std::path::PathBuf> {
+        core::no_links(&dir.join(match self {
+            Self::Plugins => "OptiScaler/plugins",
+            Self::Streamline => "OptiScaler/streamline",
+            Self::Root => "OptiScaler",
+        }))
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Journal {
@@ -115,6 +134,10 @@ struct Journal {
     game_exe: String,
     before: String,
     applied: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    route: Option<crate::rtxmfg::scene::Route>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    created_dirs: Vec<PluginDir>,
 }
 
 fn replace(target: &core::DeploymentTarget, before: &[u8], after: &[u8]) -> Result<()> {
@@ -136,18 +159,58 @@ fn replace(target: &core::DeploymentTarget, before: &[u8], after: &[u8]) -> Resu
 
 /// Caller holds the game's lock and has persisted the install marker.
 pub fn enable_locked(target: &core::DeploymentTarget) -> Result<()> {
-    validate_host(target)?;
-    enable_switch_locked(target)
+    enable_for_route_locked(target, None, false)
 }
+#[cfg(test)]
 fn enable_switch_locked(target: &core::DeploymentTarget) -> Result<()> {
+    update_ini(target, None, false)
+}
+pub(crate) fn enable_for_route_locked(
+    target: &core::DeploymentTarget,
+    route: Option<crate::rtxmfg::scene::Route>,
+    installs_streamline: bool,
+) -> Result<()> {
+    validate_host(target)?;
+    update_ini(target, route, installs_streamline)
+}
+fn configured(before: &[u8], route: Option<crate::rtxmfg::scene::Route>) -> Result<Vec<u8>> {
+    if route.is_none() {
+        let (text, _) = diagnostics::decode_ini(before)?;
+        if diagnostics::ini_value(&text, SECTION, KEY)?
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+        {
+            // An already enabled switch belongs to the user, including its formatting.
+            return Ok(before.to_vec());
+        }
+    }
+    let switched = diagnostics::edit_ini(before, SECTION, KEY, "true")?;
+    match route {
+        Some(route) => route.configure(&switched),
+        None => Ok(switched),
+    }
+}
+fn update_ini(
+    target: &core::DeploymentTarget,
+    route: Option<crate::rtxmfg::scene::Route>,
+    installs_streamline: bool,
+) -> Result<()> {
     let path = core::no_links(&target.directory.join(core::OWN).join(JOURNAL))?;
     ensure!(!path.exists(), "存在待恢复的 OptiScaler 设置，请先卸载补丁");
     let before = read_config(&target.directory)?;
-    let applied = diagnostics::edit_ini(&before, SECTION, KEY, "true")?;
-    // A switch that was already on belongs to the user; do not claim it.
-    let (text, _) = diagnostics::decode_ini(&before)?;
-    if diagnostics::ini_value(&text, SECTION, KEY)?.is_some_and(|v| v.eq_ignore_ascii_case("true"))
-    {
+    let applied = configured(&before, route)?;
+    ensure!(applied.len() as u64 <= LIMIT, "OptiScaler.ini 文件过大");
+    // An existing OptiScaler host does not get a nightly receipt. Remember
+    // missing directories even if the ASI switch needs no change.
+    let mut created_dirs = Vec::new();
+    for folder in [PluginDir::Plugins, PluginDir::Streamline, PluginDir::Root] {
+        if matches!(folder, PluginDir::Streamline) && !installs_streamline {
+            continue;
+        }
+        if !folder.path(&target.directory)?.try_exists()? {
+            created_dirs.push(folder);
+        }
+    }
+    if before == applied && created_dirs.is_empty() {
         return Ok(());
     }
     let j = Journal {
@@ -155,15 +218,26 @@ fn enable_switch_locked(target: &core::DeploymentTarget) -> Result<()> {
         game_exe: target.game_exe.to_string_lossy().into_owned(),
         before: STANDARD.encode(&before),
         applied: STANDARD.encode(&applied),
+        route,
+        created_dirs,
     };
     core::write_new(&path, &serde_json::to_vec(&j)?)?;
     replace(target, &before, &applied)
 }
 
+#[cfg(test)]
 fn restored(before: &[u8], applied: &[u8], current: &[u8]) -> Result<Vec<u8>> {
+    restore_fields(before, applied, current, None)
+}
+fn restore_fields(
+    before: &[u8],
+    applied: &[u8],
+    current: &[u8],
+    route: Option<crate::rtxmfg::scene::Route>,
+) -> Result<Vec<u8>> {
     ensure!(
-        diagnostics::edit_ini(before, SECTION, KEY, "true")? == applied,
-        "OptiScaler 恢复记录不匹配，仅允许恢复插件加载开关"
+        configured(before, route)? == applied,
+        "OptiScaler 恢复记录不匹配"
     );
     if current == applied {
         return Ok(before.to_vec());
@@ -172,15 +246,34 @@ fn restored(before: &[u8], applied: &[u8], current: &[u8]) -> Result<Vec<u8>> {
         return Ok(current.to_vec());
     }
     let (now, _) = diagnostics::decode_ini(current)?;
-    if !diagnostics::ini_value(&now, SECTION, KEY)?.is_some_and(|v| v.eq_ignore_ascii_case("true"))
-    {
-        return Ok(current.to_vec()); // User changed or removed the switch.
-    }
     let (old, _) = diagnostics::decode_ini(before)?;
-    match diagnostics::ini_value(&old, SECTION, KEY)? {
-        Some(value) => diagnostics::edit_ini(current, SECTION, KEY, &value),
-        None => diagnostics::remove_ini_key(current, SECTION, KEY),
+    let (set, _) = diagnostics::decode_ini(applied)?;
+    let mut result = current.to_vec();
+    let mut keys = vec![(SECTION, KEY)];
+    if route.is_some() {
+        keys.extend(
+            [
+                "FGInput",
+                "CustomFGInput",
+                "FGOutput",
+                "FGNvngxReplacement",
+                "Enabled",
+            ]
+            .map(|k| ("FrameGen", k)),
+        );
     }
+    for (section, key) in keys {
+        let expected = diagnostics::ini_value(&set, section, key)?;
+        let prior = diagnostics::ini_value(&old, section, key)?;
+        if prior == expected || diagnostics::ini_value(&now, section, key)? != expected {
+            continue;
+        }
+        result = match prior {
+            Some(value) => diagnostics::edit_ini(&result, section, key, &value)?,
+            None => diagnostics::remove_ini_key(&result, section, key)?,
+        };
+    }
+    Ok(result)
 }
 
 /// Run after removing the owned ASI, before deleting install.json. Missing or
@@ -223,15 +316,22 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
         "OptiScaler 恢复记录过大"
     );
     ensure!(
-        diagnostics::edit_ini(&before, SECTION, KEY, "true")? == applied,
+        configured(&before, j.route)? == applied,
         "OptiScaler 恢复记录无效"
     );
-    if core::no_links(&target.directory.join(CONFIG))?.exists()
+    if before != applied
+        && core::no_links(&target.directory.join(CONFIG))?.exists()
         && !crate::mfg_nightly::owns_config(target)?
     {
         let current = read_config(&target.directory)?;
-        let after = restored(&before, &applied, &current)?;
+        let after = restore_fields(&before, &applied, &current, j.route)?;
         replace(target, &current, &after)?;
+    }
+    for folder in j.created_dirs {
+        let dir = folder.path(&target.directory)?;
+        if dir.is_dir() && fs::read_dir(&dir)?.next().is_none() {
+            fs::remove_dir(dir)?;
+        }
     }
     fs::remove_file(path)?;
     crate::mfg_nightly::restore_locked(target)
@@ -240,6 +340,70 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn existing_host_only_removes_new_empty_directories() -> Result<()> {
+        for (prior_root, prior_plugins, prior_streamline, install_sl) in [
+            (false, false, false, true),
+            (true, false, true, true),
+            (true, true, false, true),
+            (true, true, true, true),
+            (false, false, false, false),
+        ] {
+            let temp = tempfile::tempdir()?;
+            let dir = temp.path();
+            let target = core::DeploymentTarget::for_game(&dir.join("Game.exe"));
+            fs::create_dir(dir.join(core::OWN))?;
+            let ini = b"[Plugins]\r\nLoadAsiPlugins = TRUE ; leave alone\r\n";
+            fs::write(dir.join(CONFIG), ini)?;
+            let root = dir.join("OptiScaler");
+            let plugins = root.join("plugins");
+            let streamline = root.join("streamline");
+            if prior_root {
+                fs::create_dir(&root)?;
+            }
+            if prior_plugins {
+                fs::create_dir(&plugins)?;
+            }
+            if prior_streamline {
+                fs::create_dir(&streamline)?;
+            }
+            update_ini(&target, None, install_sl)?;
+            assert_eq!(fs::read(dir.join(CONFIG))?, ini);
+            fs::create_dir_all(&plugins)?;
+            if install_sl {
+                fs::create_dir_all(&streamline)?;
+            }
+            restore_locked(&target)?;
+            assert_eq!(plugins.exists(), prior_plugins);
+            assert_eq!(streamline.exists(), prior_streamline);
+            assert_eq!(root.exists(), prior_root);
+            assert_eq!(fs::read(dir.join(CONFIG))?, ini);
+            assert!(!dir.join(core::OWN).join(JOURNAL).exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_plugin_receipt_does_not_claim_untracked_directories() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let dir = temp.path();
+        let target = core::DeploymentTarget::for_game(&dir.join("Game.exe"));
+        fs::create_dir(dir.join(core::OWN))?;
+        let original = b"[Plugins]\nLoadAsiPlugins=false\n";
+        fs::write(dir.join(CONFIG), original)?;
+        enable_switch_locked(&target)?;
+        let journal = dir.join(core::OWN).join(JOURNAL);
+        let mut old = core::read_json(&journal, 16384)?;
+        old.as_object_mut().unwrap().remove("created_dirs");
+        core::atomic_json(&journal, &old)?;
+        let plugins = dir.join("OptiScaler/plugins");
+        fs::create_dir_all(&plugins)?;
+        restore_locked(&target)?;
+        assert!(plugins.is_dir());
+        assert_eq!(fs::read(dir.join(CONFIG))?, original);
+        Ok(())
+    }
+
     #[test]
     fn uninstall_removes_owned_nested_plugin_and_restores_switch() -> Result<()> {
         let temp = tempfile::tempdir()?;

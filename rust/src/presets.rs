@@ -70,7 +70,7 @@ impl Context {
                     .get("max_generated_frames")
                     .is_some_and(|v| matches!(v.as_str(), "4" | "5"))
                 && !version.is_some_and(crate::delta::supports_six_x)),
-            "当前三角洲补丁入口最高支持4X，请先安装新版专用方案再应用5X/6X参数"
+            "当前版本最高支持 4X，请先选择支持 6X 的小南瓜方案版本。"
         );
         Ok(())
     }
@@ -237,7 +237,7 @@ pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
             }
             k if k.starts_with("rtx_nr_") => values.get("rtx_nr").is_some_and(|v| v == "1"),
             k if k.starts_with("rtx_xemfg_") => values.get("rtx_xemfg").is_some_and(|v| v == "1"),
-            "rtx_target" => dynamic,
+            "rtx_target" | "rtx_dynamic_max" => dynamic,
             "rtx_reflex_limit" => !dynamic,
             _ => true,
         };
@@ -845,7 +845,9 @@ pub fn inspect_at(
             } else if policy.parameter_profile == crate::encore::PROFILE {
                 crate::encore::CONFIG
             } else if policy.parameter_profile == crate::rtxmfg::PROFILE {
-                crate::rtxmfg::CONFIG
+                record
+                    .as_ref()
+                    .map_or(crate::rtxmfg::CONFIG, crate::core::Record::config_name)
             } else if policy.parameter_profile == crate::transfusion::PROFILE {
                 crate::transfusion::CONFIG
             } else {

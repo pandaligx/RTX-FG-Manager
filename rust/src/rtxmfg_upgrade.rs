@@ -131,7 +131,7 @@ fn validate_journal(target: &core::DeploymentTarget, j: &Journal) -> Result<()> 
     );
     for (name, hash) in &j.before {
         ensure!(
-            name == rtxmfg::CONFIG || j.old.hashes.get(name) == Some(hash),
+            name == j.old.config_name() || j.old.hashes.get(name) == Some(hash),
             "原 DLL 与升级归属记录不一致"
         );
     }
@@ -159,6 +159,32 @@ fn transaction_files(j: &Journal) -> BTreeMap<String, String> {
 
 /// Remove only complete files with the exact journal identity. A partial write
 /// or any external modification stays available for inspection and retry.
+// MFG 1.8 normally moves these on the first launch. The manager needs them
+// before that launch (presets, sharing and an immediate uninstall). Move only
+// known names after commit. Replaying a partially completed move is safe.
+fn move_legacy_settings(target: &core::DeploymentTarget, j: &Journal) -> Result<()> {
+    if j.old.config_name() != rtxmfg::CONFIG || j.new.config_name() != rtxmfg::MOD_CONFIG {
+        return Ok(());
+    }
+    let dir = &target.directory;
+    let folder = core::no_links(&dir.join(rtxmfg::MOD_FOLDER))?;
+    let sidecars = rtxmfg::folder_sidecars().map(|n| dir.join(n));
+    let logs = rtxmfg::log_paths(&target.game_exe)
+        .into_iter()
+        .filter(|p| p.parent() == Some(dir));
+    for source in sidecars.chain(logs) {
+        let source = core::no_links(&source)?;
+        if !source.try_exists()? {
+            continue;
+        }
+        ensure!(source.is_file(), "旧版 MFG 配置路径异常，已保留原件");
+        let name = source.file_name().context("旧版 MFG 文件名无效")?;
+        let dest = core::no_links(&folder.join(name))?;
+        win::rename_no_replace(&source, &dest).context("无法迁移旧版 MFG 配置，已保留原件")?;
+    }
+    Ok(())
+}
+
 fn finish(target: &core::DeploymentTarget, j: &Journal, journal_hash: &str) -> Result<()> {
     let root = core::no_links(&target.directory.join(core::OWN))?;
     let work = core::no_links(&root.join(WORK))?;
@@ -216,6 +242,7 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<bool> {
                 "升级已提交，但文件随后改变；恢复材料已保留：{name}"
             );
         }
+        move_legacy_settings(target, &j)?;
         finish(target, &j, &core::hash(&raw))?;
         return Ok(true);
     }
@@ -319,26 +346,26 @@ pub fn upgrade_locked(
     for (name, hash) in &old.hashes {
         let bytes = checked_bytes(
             &dir.join(name),
-            if name == rtxmfg::CONFIG {
+            if name == old.config_name() {
                 1024 * 1024
             } else {
                 MAX_FILE
             },
         )?;
         ensure!(
-            name == rtxmfg::CONFIG || core::hash(&bytes) == *hash,
+            name == old.config_name() || core::hash(&bytes) == *hash,
             "旧补丁 DLL 已变化，请先检查再升级"
         );
         originals.insert(name.clone(), bytes);
     }
-    let original_config = originals.get(rtxmfg::CONFIG).context("旧配置文件缺失")?;
+    let original_config = originals.get(old.config_name()).context("旧配置文件缺失")?;
     let updated = if let Some(values) = explicit_overrides.filter(|v| !v.is_empty()) {
         rtxmfg::configure(original_config, values)?
     } else {
         original_config.clone()
     };
     ensure!(updated.len() <= 1024 * 1024, "更新后配置超过大小限制");
-    files.insert(rtxmfg::CONFIG.into(), updated);
+    files.insert(new.config_name().into(), updated);
     ensure!(
         files.iter().all(|(name, bytes)| !bytes.is_empty()
             && bytes.len() as u64
@@ -472,7 +499,11 @@ pub fn upgrade_locked(
             }
             let stage = core::no_links(&work.join(format!("next.{}", name.replace('/', "__"))))?;
             ensure!(matches(&stage, &j.new.hashes[name])?, "升级暂存文件已变化");
-            win::rename_no_replace(&stage, &core::no_links(&dir.join(name))?)?;
+            let dst = core::no_links(&dir.join(name))?;
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            win::rename_no_replace(&stage, &core::no_links(&dst)?)?;
             checkpoint(&format!("publish:{name}"))?;
         }
         core::assert_target_stopped(target)?;
@@ -488,6 +519,7 @@ pub fn upgrade_locked(
         }
         core::atomic_json(&marker, &j.new)?;
         checkpoint("committed")?;
+        move_legacy_settings(target, &j)?;
         finish(target, &j, &core::hash(&raw))?;
         Ok(())
     })();

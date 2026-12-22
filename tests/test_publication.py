@@ -105,9 +105,10 @@ class SourceAllowlistTests(unittest.TestCase):
         self.assertEqual(len(schemes), len(compact['schemes']))
         self.assertIn(compact['default_scheme'], schemes)
         self.assertEqual({p['scheme_id'] for p in index['packages']}, set(schemes))
-        suspended = {'rtxfg-0.3.5-dx12-vulkan', 'rtxfg-0.4.1-dx12-vulkan'}
-        self.assertEqual(set(schemes), set(bundled['scheme_policies']) - suspended)
-        self.assertTrue(suspended.isdisjoint(p['scheme_id'] for p in index['packages']))
+        self.assertEqual(set(schemes), set(bundled['scheme_policies']))
+        for restored in ('rtxfg-0.3.5-dx12-vulkan', 'rtxfg-0.4.1-dx12-vulkan'):
+            self.assertEqual(schemes[restored]['min_manager_version'], '4.3.60')
+            self.assertNotEqual(restored, compact['default_scheme'])
         for scheme_id in schemes:
             policy = bundled['scheme_policies'][scheme_id]
             with self.subTest(scheme=scheme_id):
@@ -132,6 +133,20 @@ class SourceAllowlistTests(unittest.TestCase):
                     declared.update(newer)
                     if selected < minimum <= version_tuple(version):
                         selected, current = minimum, newer
+                # An older cloud-only release is selectable without ever
+                # becoming the default for a client on either update channel.
+                previous = scheme.get('history', [])
+                self.assertLessEqual(len(previous), 64)
+                self.assertEqual(len({v['archive'] for v in previous}), len(previous))
+                for item in previous:
+                    self.assertGreaterEqual(version_tuple(item['min_manager_version']), (4, 3, 60))
+                    name = item['archive']
+                    self.assertNotIn(name, current)
+                    members = [p for p in index['packages'] if p['archive'] == name]
+                    self.assertTrue(members and not members[0].get('component'))
+                    self.assertEqual({p['scheme_id'] for p in members}, {scheme_id})
+                    self.assertEqual(len({(p['sha256'], p['bytes']) for p in members}), 1)
+                    declared.add(name)
                 if current != archives:
                     self.assertNotEqual(compact['revision'], bundled['revision'])
                     live = [p for p in index['packages'] if p['scheme_id'] == scheme_id
@@ -139,7 +154,7 @@ class SourceAllowlistTests(unittest.TestCase):
                     offline = [p for p in bundled['packages'] if p['scheme_id'] == scheme_id]
                     self.assert_patch_compatible(offline, live)
                 expected_profile = scheme['profile']
-                if scheme_id in ('upstream-0.3.5-310-9', 'rtxfg-0.4.1-dx12-vulkan', 'pipo-sm86-10'):
+                if scheme_id in ('upstream-0.3.5-310-9', 'pipo-sm86-10'):
                     # The compact base is also read by managers released before 0.4.3.
                     self.assertEqual(expected_profile, 'upstream041')
                     selected_versions = {p['version'].split('+', 1)[0] for p in index['packages']
@@ -147,6 +162,10 @@ class SourceAllowlistTests(unittest.TestCase):
                     self.assertEqual(len(selected_versions), 1)
                     if version_tuple(selected_versions.pop()) >= (0, 4, 3):
                         expected_profile = 'upstream043'
+                if scheme_id == 'rtxfg-0.4.1-dx12-vulkan':
+                    self.assertEqual(expected_profile, 'upstream043')
+                    self.assertTrue(all(p['version'] == '0.4.3' for p in index['packages']
+                                        if p['archive'] in current and not p.get('component')))
                 self.assertEqual(expected_profile, policy['parameter_profile'])
                 indexed = {p['archive'] for p in index['packages'] if p['scheme_id'] == scheme_id}
                 self.assertEqual(declared, indexed, 'Both current and fallback archives must be downloadable')
@@ -194,6 +213,9 @@ class SourceAllowlistTests(unittest.TestCase):
                          'rust/assets/optiscaler-sr-rr.json', 'tools/package_optiscaler_accel.py',
                          'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.11.patch',
                          'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch',
+                         'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.17.patch',
+                         'tools/package_mfg_180.py',
+                         'rust/assets/support/starry-pumpkin.png',
                          'recommendations/src/presets.mjs',
                          'recommendations/src/preset-contracts.json',
                          'recommendations/config.example', 'recommendations/NODEMAILER-LICENSE'):

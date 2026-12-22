@@ -247,6 +247,9 @@ fn legacy_identity(journal: &Path) -> Result<Option<String>> {
 /// recognition, never a whitelist for installing a newly signed proxy.
 pub fn private_components(record: &Record) -> &'static [&'static str] {
     match record.backend.as_str() {
+        crate::rtxmfg::BACKEND if record.config_name() == crate::rtxmfg::MOD_CONFIG => {
+            &crate::rtxmfg::scene::PRIVATE
+        }
         crate::optiscaler_nr::BACKEND => crate::optiscaler_nr::components(),
         crate::anr::BACKEND => crate::anr::components(
             record
@@ -667,7 +670,7 @@ pub fn blocking_processes(target: &core::DeploymentTarget) -> Result<Vec<win::Bl
     if record.backend == crate::anr::BACKEND {
         add(crate::anr::loader_path(dir))?;
     }
-    add(dir.join(core::config_name(&record.backend)))?;
+    add(dir.join(record.config_name()))?;
     if record.backend == crate::encore::BACKEND {
         let logs = dir.join("rtx-encore-logs");
         match fs::symlink_metadata(&logs) {
@@ -846,7 +849,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     let mut kept = BTreeSet::new();
     let mut targets = BTreeMap::new();
     let mut dirs = BTreeSet::new();
-    let config = core::config_name(&record.backend);
+    let config = record.config_name();
     let ini = core::no_links(&dir.join(config))?;
     let mut roots = if [
         crate::optiscaler_nr::BACKEND,
@@ -922,7 +925,12 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
                         .push(format!("配套文件已变化，打开清理详情确认后可删除：{name}"));
                 }
             }
-            if let Some(parent) = path.parent() {
+            // MFG's ASI journal knows whether the private directory predated
+            // this install. Leave existing (even empty) OptiScaler folders alone.
+            if let Some(parent) = path.parent()
+                && !(record.backend == crate::rtxmfg::BACKEND
+                    && name.starts_with("OptiScaler/streamline/"))
+            {
                 dirs.insert(parent.to_path_buf());
             }
         }
@@ -953,7 +961,8 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         let logs: Vec<&str> = if matches!(
             record.backend.as_str(),
             crate::encore::BACKEND | crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
-        ) {
+        ) || config == crate::rtxmfg::MOD_CONFIG
+        {
             Vec::new()
         } else if record.backend == crate::rtxmfg::BACKEND {
             crate::rtxmfg::SIDECARS.to_vec()
@@ -999,7 +1008,23 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
                     kept.insert(notice);
                 }
             }
+            if config == crate::rtxmfg::MOD_CONFIG {
+                let folder = core::no_links(&dir.join(crate::rtxmfg::MOD_FOLDER))?;
+                for name in crate::rtxmfg::folder_sidecars() {
+                    let path = core::no_links(&folder.join(name))?;
+                    if path.is_file() {
+                        targets.insert(path.clone(), core::digest(&path)?);
+                    }
+                }
+                dirs.insert(folder);
+            }
             for path in crate::rtxmfg::log_paths(&p) {
+                let path = if config == crate::rtxmfg::MOD_CONFIG && path.parent() == Some(dir) {
+                    dir.join(crate::rtxmfg::MOD_FOLDER)
+                        .join(path.file_name().context("MFG 日志路径无效")?)
+                } else {
+                    path
+                };
                 let path = core::no_links(&path)?;
                 if path.is_file() {
                     targets.insert(path.clone(), core::digest(&path)?);

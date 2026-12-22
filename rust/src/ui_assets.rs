@@ -85,6 +85,9 @@ impl AssetSource for Assets {
             "app/card-remove.svg" => Some(include_bytes!("../assets/card-remove.svg")),
             "app/lgxnglogo.png" => Some(include_bytes!("../assets/lgxnglogo.png")),
             "app/support/alipay.jpg" => Some(include_bytes!("../assets/support/alipay.jpg")),
+            "app/support/starry-pumpkin.png" => {
+                Some(include_bytes!("../assets/support/starry-pumpkin.png"))
+            }
             "app/support/wechat.jpg" => Some(include_bytes!("../assets/support/wechat.jpg")),
             "app/gitcode.svg" => Some(include_bytes!("../assets/gitcode.svg")),
             "app/profile-douyin.svg" => Some(include_bytes!("../assets/profile-douyin.svg")),
@@ -144,6 +147,7 @@ impl AssetSource for Assets {
             "app/lgxnglogo.png",
             "app/support/alipay.jpg",
             "app/support/wechat.jpg",
+            "app/support/starry-pumpkin.png",
             "app/gitcode.svg",
             "app/profile-douyin.svg",
             "app/profile-bilibili.svg",

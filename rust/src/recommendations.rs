@@ -480,7 +480,7 @@ impl Recipe {
     fn project_title(&self) -> String {
         let project = match self.scheme.as_str() {
             crate::upstream040::SCHEME | "dlssg-0.4.2-stock-compat" => "Dlssg",
-            cloud::DELTA_SCHEME | cloud::DELTA_041_SCHEME => "Dlssg Delta",
+            cloud::DELTA_SCHEME | cloud::DELTA_041_SCHEME => "小南瓜方案",
             crate::upstream040::PIPO_SCHEME | "pipotoufik-mfg-vulkan-sm86-7" => {
                 "Dlssg_for_sm86-MFG-version"
             }
@@ -526,6 +526,9 @@ impl Recipe {
     pub fn installation_entries(&self, catalog: &cloud::Catalog) -> &[String] {
         if self.scheme == crate::upstream040::PIPO_SCHEME
             && self.patch_version == "0.4.2-pipo"
+            && catalog
+                .release_package(&self.scheme, &self.patch_version)
+                .is_none()
             && catalog.selection_limit(&self.scheme) == 1
         {
             return crate::upstream040::pipo_single_entry(&self.entries);
@@ -538,6 +541,8 @@ impl Recipe {
             catalog.is_installable(&self.scheme),
             "此方案已下架，不能自动替换为其他项目"
         );
+        let selection = catalog.for_release(&self.scheme, &self.patch_version);
+        let catalog = selection.as_ref();
         let allowed = catalog.proxies(&self.scheme);
         ensure!(
             self.installation_entries(catalog).len() <= catalog.selection_limit(&self.scheme)
@@ -644,6 +649,9 @@ impl Recipe {
         ensure!(
             !self.entries.is_empty()
                 && self.entries.len() <= 6
+                && (self.scheme != crate::rtxmfg_upgrade::SCHEME
+                    || !crate::rtxmfg::scene_feed(Some(&self.patch_version))
+                    || self.entries.len() == 1)
                 && (self.scheme != crate::upstream040::PIPO_SCHEME
                     || self.patch_version != crate::upstream040::PIPO_045
                     || self.entries.len() == 1)
@@ -676,6 +684,9 @@ impl Recipe {
     /// Stable scheme IDs identify projects; version differences always remain visible.
     pub fn available_version(&self, catalog: &cloud::Catalog) -> Result<String> {
         self.validate(catalog)?;
+        if let Some(exact) = catalog.release_package(&self.scheme, &self.patch_version) {
+            return Ok(exact.release().to_owned());
+        }
         let payload = catalog.selected(&self.scheme);
         let current = payload
             .upstream_version
@@ -1453,7 +1464,8 @@ impl Client {
                     "application/vnd.rtxfg.profile-v1+json, application/vnd.rtxfg.links-v1+json, ",
                     "application/vnd.rtxfg.pascal-v1+json, application/vnd.rtxfg.opti-accel-v1+json, ",
                     "application/vnd.rtxfg.game-icons-v1+json, ",
-                    "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json"
+                    "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json, ",
+                    "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json"
                 ),
             )
             .header("Cache-Control", "no-cache");
@@ -1731,11 +1743,23 @@ impl Client {
                 recipe.gpu_alias.as_str(),
                 "unknown" | "unchanged" | "rtx4060" | "rtx5090"
             );
-        if kit || accel || authored_fields || !recipe.cpu_model.is_empty() || with_icon {
+        let new_mfg = recipe.scheme == crate::rtxmfg_upgrade::SCHEME
+            && recipe
+                .presets
+                .as_ref()
+                .is_some_and(|s| s.values.keys().any(|k| crate::rtxmfg::is_180_key(k)));
+        if kit || accel || new_mfg || authored_fields || !recipe.cpu_model.is_empty() || with_icon {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
             ensure!(
-                !accel || capabilities["optiAccel"].as_u64() == Some(1),
+                !new_mfg || capabilities["mfg180"].as_u64() == Some(1),
+                "推荐服务暂不支持 MFG 1.8 新参数，请稍后再试"
+            );
+            ensure!(
+                !accel
+                    || (capabilities["optiAccel"].as_u64() == Some(1)
+                        && (recipe.patch_version != "0.10.17"
+                            || capabilities["opti01017"].as_u64() == Some(1))),
                 "推荐服务暂不支持分享 SR/RR 扩展，请稍后再试"
             );
             ensure!(
@@ -3358,12 +3382,18 @@ mod tests {
     }
 
     #[test]
-    fn pipo_045_installs_one_owned_choice_from_an_older_multi_entry_card() {
-        let catalog = cloud::bundled();
+    fn pipo_preserves_multi_entry_cards_unless_the_older_release_is_unavailable() {
+        let mut catalog = cloud::bundled();
         let mut recipe = card("NVIDIA GeForce RTX 3070", "", 0).content;
         recipe.scheme = crate::upstream040::PIPO_SCHEME.into();
         recipe.patch_version = "0.4.2-pipo".into();
         recipe.entries = vec!["winmm.dll".into(), "version.dll".into()];
+        assert_eq!(recipe.available_version(&catalog).unwrap(), "0.4.2-pipo");
+        assert_eq!(
+            recipe.installation_entries(&catalog),
+            ["winmm.dll", "version.dll"]
+        );
+        catalog.history.remove(&recipe.scheme);
         assert_eq!(
             recipe.available_version(&catalog).unwrap(),
             crate::upstream040::PIPO_045
@@ -3434,7 +3464,7 @@ mod tests {
         r.patch_version = "0.4.2".into();
         for (id, label) in [
             (crate::upstream040::SCHEME, "Dlssg"),
-            (cloud::DELTA_041_SCHEME, "Dlssg Delta"),
+            (cloud::DELTA_041_SCHEME, "小南瓜方案"),
             (
                 crate::upstream040::PIPO_SCHEME,
                 "Dlssg_for_sm86-MFG-version",

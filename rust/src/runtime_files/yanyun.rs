@@ -214,7 +214,7 @@ impl Component {
     ) -> Result<()> {
         ensure!(
             eligible(target, scheme, version) && version_entry(proxies),
-            "请在燕云十六声中选择 0.4.2 原版或三角洲 R3，并只使用 version.dll 入口"
+            "燕云套件需使用兼容的原版或小南瓜方案，并单选 version.dll。"
         );
         ensure!(
             core::no_links(&target.directory.join("Streamline").join("sl.dlss_nr.dll"))?.is_file(),

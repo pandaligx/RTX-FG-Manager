@@ -9,6 +9,34 @@ pub const BACKEND: &str = "rtx40mfg";
 pub const CONFIG: &str = "RTXMFG-Universal.json";
 pub const NOTICES: &str = "MFG-Unlocker-NOTICES.txt";
 pub const UI_CONFIG: &str = "RTX40MFG-UI.ini";
+pub(crate) mod scene;
+pub const MOD_FOLDER: &str = "MFG-Unlocker";
+pub const MOD_CONFIG: &str = "MFG-Unlocker/RTXMFG-Universal.json";
+pub const MOD_UI_CONFIG: &str = "MFG-Unlocker/RTX40MFG-UI.ini";
+pub fn config_for(version: Option<&str>) -> &'static str {
+    if scene_feed(version) {
+        MOD_CONFIG
+    } else {
+        CONFIG
+    }
+}
+pub const INTERPOSER: &str = "RTXMFG-Streamline/sl.interposer.dll";
+pub const PLUGIN_INTERPOSER: &str = "OptiScaler/streamline/sl.interposer.dll";
+pub const INTERPOSER_HASH: &str =
+    "8c87c9499461da561edd529aa9bf7831d67d7b94ebb1c1a5ed54ef4934e1ea4c";
+pub const HOST_INI_HASH: &str = "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007";
+pub const SCENE_FILES: [(&str, &str); 2] = [
+    (INTERPOSER, INTERPOSER_HASH),
+    ("OptiScaler.ini", HOST_INI_HASH),
+];
+pub fn scene_feed(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| semver::Version::parse(v).ok())
+        .is_some_and(|v| (v.major, v.minor) == (1, 8))
+}
+pub fn single_entry(version: Option<&str>) -> bool {
+    version == Some("1.7.3") || scene_feed(version)
+}
 /// Fixed upstream sidecars only; never derive deletion targets from JSON values.
 pub const SIDECARS: [&str; 4] = [
     "RTXMFG-Universal.status.json",
@@ -16,6 +44,13 @@ pub const SIDECARS: [&str; 4] = [
     "RTX40MFG-UI-layout.ini",
     "RTXMFG-Dlss5Presets.txt",
 ];
+pub(crate) fn folder_sidecars() -> impl Iterator<Item = &'static str> {
+    SIDECARS.into_iter().chain([
+        "RTXMFG.RtxHair.ini",
+        "RTXMFG.WitcherDOTS.ini",
+        "RTXMFG-UI.ini",
+    ])
+}
 pub const PROXIES: [&str; 19] = [
     "version.dll",
     "dinput8.dll",
@@ -56,7 +91,7 @@ pub fn parameters() -> Vec<Parameter> {
             default: "follow",
             choices: vec![
                 ("follow", "跟随游戏"),
-                ("1", "1X"),
+                ("1", "关闭"),
                 ("2", "2X"),
                 ("3", "3X"),
                 ("4", "4X"),
@@ -81,6 +116,21 @@ pub fn parameters() -> Vec<Parameter> {
                 ("180", "180 FPS"),
                 ("240", "240 FPS"),
                 ("360", "360 FPS"),
+            ],
+        },
+        Parameter {
+            key: "rtx_dynamic_max",
+            section: "",
+            ini_key: "dynamicMaxMultiplier",
+            label: "动态倍率上限",
+            default: "0",
+            choices: vec![
+                ("0", "跟随驱动"),
+                ("2", "2X"),
+                ("3", "3X"),
+                ("4", "4X"),
+                ("5", "5X"),
+                ("6", "6X"),
             ],
         },
         Parameter {
@@ -168,6 +218,14 @@ pub fn parameters() -> Vec<Parameter> {
     ];
     fields.extend(parameters_170());
     fields.extend(parameters_171());
+    fields.push(Parameter {
+        key: "rtx_xemfg_block_hudless",
+        section: "",
+        ini_key: "xemfgBlockHudless",
+        label: "XeSS 同步插补界面",
+        default: "0",
+        choices: vec![("0", "关闭"), ("1", "开启")],
+    });
     fields.push(Parameter {
         key: "rtx_xemfg_route",
         section: "",
@@ -414,7 +472,11 @@ pub fn is_170_key(key: &str) -> bool {
 }
 fn json_value(key: &str, value: &str) -> Result<Value> {
     Ok(match key {
-        "rtx_nr" | "rtx_nr_scale_auto" | "rtx_nr_half" | "rtx_nr_character_mask" => {
+        "rtx_nr"
+        | "rtx_nr_scale_auto"
+        | "rtx_nr_half"
+        | "rtx_nr_character_mask"
+        | "rtx_xemfg_block_hudless" => {
             json!(value == "1")
         }
         "rtx_nr_scale" | "rtx_nr_intensity" | "rtx_nr_structure" | "rtx_nr_tone"
@@ -557,6 +619,10 @@ pub fn help(key: &str) -> Option<&'static str> {
         "rtx_xemfg" => Some(
             "需要右侧安装 XeSS 3.0.2 运行库，重启游戏生效。独立模式不需要 OptiScaler；插件模式请在 OptiScaler 中选择 XeFG。",
         ),
+        "rtx_dynamic_max" => Some("仅动态模式生效。跟随驱动时沿用 NVIDIA 应用中的上限。"),
+        "rtx_xemfg_block_hudless" => {
+            Some("仅限 DX12 独立模式。菜单或鼠标卡顿时可试用，文字可能变形。")
+        }
         "rtx_xemfg_route" => Some(
             "RTX 20–50 系列在支持 DLSS 帧生成的 DX12 游戏中可使用游戏自带的帧生成开关。此时使用固定倍率，动态倍率和限帧无效。遇到兼容问题可改用兼容模式。",
         ),
@@ -580,7 +646,17 @@ pub fn help(key: &str) -> Option<&'static str> {
     }
 }
 
+pub fn is_180_key(key: &str) -> bool {
+    matches!(key, "rtx_dynamic_max" | "rtx_xemfg_block_hudless")
+}
 pub fn validate_version(version: Option<&str>, values: &Values) -> Result<()> {
+    ensure!(
+        !values.keys().any(|k| is_180_key(k))
+            || version
+                .and_then(|v| semver::Version::parse(v).ok())
+                .is_some_and(|v| v >= semver::Version::new(1, 8, 0)),
+        "此选项需要 MFG Unlocker 1.8.0 或更新版本"
+    );
     ensure!(
         !values.contains_key("rtx_xemfg_route")
             || version
@@ -716,6 +792,32 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn v180_fields_preserve_types_and_version_boundaries() -> Result<()> {
+        let values = Values::from([
+            ("rtx_dynamic_max".into(), "5".into()),
+            ("rtx_xemfg_block_hudless".into(), "1".into()),
+        ]);
+        assert!(validate_version(Some("1.7.3"), &values).is_err());
+        validate_version(Some("1.8.0"), &values)?;
+        let bytes = configure(br#"{"futureKey":4}"#, &values)?;
+        let raw: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(raw["dynamicMaxMultiplier"], 5);
+        assert_eq!(raw["xemfgBlockHudless"], true);
+        assert_eq!(raw["futureKey"], 4);
+        let readback = read(&bytes)?;
+        for (name, value) in values {
+            assert_eq!(readback[&name], value);
+        }
+        assert!(
+            configure(
+                b"{}",
+                &Values::from([("rtx_dynamic_max".into(), "1".into())])
+            )
+            .is_err()
+        );
+        Ok(())
+    }
     #[test]
     fn presentation_fields_preserve_other_settings_and_custom_frame_limit() -> Result<()> {
         let before = br#"{"followGame":false,"mode":"dynamic","multiplier":3,"dlssgPreset":1,"reflexFrameLimitFps":200,"custom":{"keep":true}}"#;

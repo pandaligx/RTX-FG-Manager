@@ -171,7 +171,7 @@ impl WindowsWindowState {
         let click_state = ClickState::new();
         let nc_button_pressed = None;
 
-        let fast_frame_request = crate::fast::frame_schedule::new_request(&draw_coordinator);
+        let fast_frame_request = crate::fast::frame_schedule::new_request(hwnd, &draw_coordinator);
         let direct_manipulation =
             DirectManipulationHandler::new(hwnd, scale_factor, Arc::clone(&fast_frame_request))
                 .context("initializing Direct Manipulation")?;
@@ -686,6 +686,7 @@ impl Drop for WindowsWindow {
         self.inner.state.callbacks.visibility_change.take();
         drop(self.inner.state.a11y.borrow_mut().take());
         self.inner.state.callbacks.request_frame.take();
+        crate::fast::teardown::clear_bounds_callbacks(&self.inner.state.callbacks);
         self.inner.dialog_owner.close();
         unsafe { ShowWindowAsync(self.inner.hwnd, SW_HIDE).ok().log_err() };
         // clone this `Rc` to prevent early release of the pointer
@@ -1050,6 +1051,7 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn on_visibility_change(&self, callback: Box<dyn FnMut(WindowVisibility)>) {
+        let callback = crate::fast::frame_schedule::on_visibility_change(self, callback);
         self.inner
             .state
             .last_visibility

@@ -36,6 +36,34 @@ test('standalone OptiScaler presets survive an older client editing the notes', 
   assert.throws(()=>recipe({...setup,entries:['dxgi.dll','version.dll']}));
 });
 
+test('4.3.60 extension and MFG settings survive edits made with 4.3.59',async t=>{
+  const f=fixture(t),user=await f.login();
+  const old={'x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-01010':'1','x-rtxfg-optiscaler-sl':'1',
+    accept:'application/json, application/vnd.rtxfg.opti-accel-v1+json, application/vnd.rtxfg.opti01016+json'};
+  const modern={...old,accept:old.accept+', application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json'};
+  const ext={kind:'optiscaler-srrr',source:'managed',versions:['0.10.17'],packageVersion:'0.10.17'};
+  const opti={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.17',entries:['dxgi.dll'],
+    runtimes:{schema:1,components:[ext]}};
+  const mfg={...content(),scheme:'rtx40mfg-1.3.3-hf2',patchVersion:'1.8.0',entries:['version.dll'],
+    presets:{schema:1,profile:'rtxmfg_universal_133',values:{rtx_dynamic_max:'4',rtx_xemfg_block_hudless:'1'},
+      defaults:{rtx_dynamic_max:'0',rtx_xemfg_block_hudless:'0'}}};
+  for(const draft of [opti,mfg]) {
+    const post=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},user.token,'ip',16,modern);
+    const route='/v1/recipes/'+post.id;
+    const read=async headers=>(await f.call('GET',route,null,user.token,'ip',16,headers)).content;
+    const previous=await read(old);
+    assert.equal(previous.presets,undefined);
+    assert.equal(previous.runtimes,undefined);
+    await f.call('PUT',route,{revision:1,content:{...previous,title:'Edit from previous client'}},user.token,'ip',16,old);
+    const revised=await read(modern);
+    assert.deepEqual(revised.presets,draft.presets);
+    assert.deepEqual(revised.runtimes,draft.runtimes);
+  }
+  assert.throws(()=>recipe({...mfg,patchVersion:'1.7.3'}));
+  assert.throws(()=>recipe({...mfg,entries:['version.dll','dxgi.dll']}));
+  assert.throws(()=>recipe({...opti,patchVersion:'0.10.16'}));
+  assert.doesNotThrow(()=>recipe({...mfg,presets:undefined,entries:['OptiScaler/plugins/MFGUnlocker.asi']}));
+});
 test('0.10.16 pass settings and Pipo sm86-11 round-trip through older card editors',async t=>{
   const f=fixture(t), user=await f.login();
   const old={'x-rtxfg-pipo042':'1','x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-01010':'1',
@@ -458,6 +486,14 @@ test('MWSR and Pipo settings survive legacy reads and edits without mixing forks
   assert.deepEqual(recipe({...pipo,entries:['version.dll','dxgi.dll']}).entries,['version.dll','dxgi.dll']);
   assert.throws(()=>recipe({...pipo,entries:['version.dll','version.dll']}));
   assert.throws(()=>recipe({...pipo,scheme:'pipotoufik-mfg-vulkan-sm86-7'}));
+});
+
+test('4.3.60 retains the 0.4.2 compatibility receipt when sharing stock settings',()=>{
+  const draft={...content(),scheme:'dlssg-0.4.2-stock-compat',patchVersion:'0.4.2',entries:['version.dll'],
+    presets:{schema:1,profile:'upstream041',values:{optimized:'1',preset:'A'},defaults:{optimized:'1',preset:'C'}}};
+  assert.deepEqual(recipe(draft).presets,draft.presets);
+  assert.throws(()=>recipe({...draft,patchVersion:'0.4.1'}),/invalid_patch_version/);
+  assert.throws(()=>recipe({...draft,entries:['OptiScaler.asi']}),/invalid_entries/);
 });
 
 for (const patchVersion of ['0.4.2','0.4.3','0.4.3+bugfix.2']) {

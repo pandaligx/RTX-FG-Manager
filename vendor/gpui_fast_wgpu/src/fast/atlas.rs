@@ -12,6 +12,13 @@
 
 use gpui::{DevicePixels, Size};
 
+/// Maximum 2D texture dimension supported by `device`, used to keep the atlas
+/// allocation cap in sync when a window recovers on a different device or
+/// backend.
+pub(crate) fn max_texture_size(device: &wgpu::Device) -> u32 {
+    device.limits().max_texture_dimension_2d
+}
+
 /// Whether a tile of `size` can fit in a texture no bigger than
 /// `max_texture_size` on each side.
 pub(crate) fn fits(size: Size<DevicePixels>, max_texture_size: u32) -> bool {

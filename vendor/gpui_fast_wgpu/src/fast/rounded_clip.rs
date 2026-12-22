@@ -5,8 +5,9 @@
 //! binding keeps ordinary frames on the same pipelines without mask passes.
 
 use gpui::{AtlasTextureId, LayerFrame, Scene};
-/// Three RGBA32Float texels per padding edge: bounds, horizontal radii and
-/// vertical radii. Texture transport also works on WebGL without storage buffers.
+/// Three texels per padding edge: bounds, horizontal radii and vertical radii,
+/// each four `f32` stored as their bits in a [`DATA_FORMAT`] texel. Texture
+/// transport also works on WebGL without storage buffers.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Clip {
@@ -54,6 +55,20 @@ pub(crate) fn headless_instance() -> wgpu::Instance {
     }
 }
 
+/// The format of the clip data texture: the bits of four `f32` a texel, which
+/// the shaders turn back with `bitcast`, not `Rgba32Float`.
+///
+/// The shaders read it with `textureLoad` and no sampler, so on GL the
+/// texture's own filters decide whether it is complete. wgpu-hal's GL backend
+/// resets them to nearest only for a format it reports as not filterable, and
+/// it reports `Rgba32Float` as filterable whenever the driver has
+/// `GL_EXT_color_buffer_float`, with or without `GL_OES_texture_float_linear`.
+/// Without that extension a 32-bit float texture with GL's default linear
+/// filters is incomplete and reads as (0, 0, 0, 1) (seen on Mali-G72, GLES):
+/// every clip has no width, its coverage is 0, and nothing inside a rounded
+/// clip is drawn. An integer texture gets nearest filters on every driver.
+const DATA_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
+
 pub(crate) struct Bindings {
     pub(crate) layout: wgpu::BindGroupLayout,
     pub(crate) unmasked: wgpu::BindGroup,
@@ -68,7 +83,7 @@ impl Bindings {
                     binding: 0,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        sample_type: wgpu::TextureSampleType::Uint,
                         view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
                     },
@@ -86,63 +101,230 @@ impl Bindings {
                 },
             ],
         });
-        let dummy = texture(device, wgpu::TextureFormat::Rgba8Unorm, 1, 1);
+        let dummy = texture(device, DATA_FORMAT, 1, 1);
+        let flags = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("rounded_clip_flags"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
         let unmasked = bind(
             device,
             &layout,
             &dummy.create_view(&Default::default()),
-            &[0; 4],
+            &flags,
         );
         Self { layout, unmasked }
     }
+}
 
-    pub(crate) fn clip_sets(
-        &self,
+#[derive(Clone, Copy)]
+pub(crate) enum ClipPass {
+    Main,
+    Tile,
+}
+
+#[derive(Default)]
+pub(crate) struct ClipSets {
+    clips: Vec<Clip>,
+    ranges: Vec<[u32; 2]>,
+}
+
+impl ClipSets {
+    pub(crate) fn push(&mut self, clips: &[Clip]) -> usize {
+        let index = self.ranges.len();
+        self.ranges
+            .push([clips.len() as u32, self.clips.len() as u32]);
+        self.clips.extend_from_slice(clips);
+        index
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Masks {
+    sets: ClipSets,
+    main: Mask,
+    tiles: Vec<Mask>,
+    used_tiles: usize,
+    staging: Staging,
+}
+
+const MAX_RETAINED_TILE_MASKS: usize = 16;
+
+impl Masks {
+    pub(crate) fn begin_frame(&mut self) {
+        self.used_tiles = 0;
+    }
+
+    pub(crate) fn finish_frame(&mut self) {
+        self.tiles.truncate(MAX_RETAINED_TILE_MASKS);
+    }
+
+    pub(crate) fn begin_pass(&mut self) -> &mut ClipSets {
+        self.sets.clips.clear();
+        self.sets.ranges.clear();
+        &mut self.sets
+    }
+
+    pub(crate) fn bind<'a>(
+        &'a mut self,
+        target: &'a crate::fast::frame::FrameTarget<'_>,
+        pass: ClipPass,
+    ) -> (&'a wgpu::BindGroup, u32) {
+        let bindings = &target.bind_group_layouts.fast_rounded_clip;
+        if self.sets.ranges.is_empty() {
+            return (&bindings.unmasked, 0);
+        }
+        let mask = match pass {
+            ClipPass::Main => &mut self.main,
+            ClipPass::Tile => {
+                let index = self.used_tiles;
+                self.used_tiles += 1;
+                if index == self.tiles.len() {
+                    self.tiles.push(Mask::default());
+                }
+                &mut self.tiles[index]
+            }
+        };
+        mask.prepare(
+            target.device,
+            target.queue,
+            &bindings.layout,
+            &self.sets,
+            &mut self.staging,
+        )
+    }
+}
+
+#[derive(Default)]
+struct Staging {
+    texture: Vec<u8>,
+    flags: Vec<u32>,
+}
+
+#[derive(Default)]
+struct Mask {
+    resources: Option<MaskResources>,
+    uploaded: ClipSets,
+}
+
+struct MaskResources {
+    layout: wgpu::BindGroupLayout,
+    texture: wgpu::Texture,
+    flags: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+impl Mask {
+    fn prepare(
+        &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        sets: &[Vec<Clip>],
-    ) -> (wgpu::BindGroup, u32) {
-        let alignment = device.limits().min_uniform_buffer_offset_alignment.max(16);
-        let mut all = Vec::new();
-        let mut flags = vec![0u32; (alignment / 4) as usize];
-        for clips in sets {
-            let start = all.len() as u32;
-            all.extend_from_slice(clips);
-            let mut row = vec![0u32; (alignment / 4) as usize];
-            row[0] = clips.len() as u32;
-            row[1] = start;
-            flags.extend(row);
-        }
-        let texels = all.len() as u32 * 3;
-        let width = texels.min(device.limits().max_texture_dimension_2d).max(1);
-        let height = texels.div_ceil(width).max(1);
-        let data_texture = texture(device, wgpu::TextureFormat::Rgba32Float, width, height);
-        let mut data = bytemuck::cast_slice::<Clip, u8>(&all).to_vec();
-        data.resize((width * height * 16) as usize, 0);
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &data_texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 16),
-                rows_per_image: None,
-            },
-            data_texture.size(),
-        );
-        (
-            bind(
+        layout: &wgpu::BindGroupLayout,
+        sets: &ClipSets,
+        staging: &mut Staging,
+    ) -> (&wgpu::BindGroup, u32) {
+        let limits = device.limits();
+        let alignment = limits.min_uniform_buffer_offset_alignment.max(16);
+        let texels = sets.clips.len() as u64 * 3;
+        let flag_size = alignment as u64 * (sets.ranges.len() as u64 + 1);
+        let held = self
+            .resources
+            .as_ref()
+            .filter(|resources| resources.layout == *layout);
+        let held_texture = held
+            .map(|resources| &resources.texture)
+            .filter(|texture| u64::from(texture.width()) * u64::from(texture.height()) >= texels);
+        let held_flags = held
+            .map(|resources| &resources.flags)
+            .filter(|flags| flags.size() >= flag_size);
+        let texture_grew = held_texture.is_none();
+        let flags_grew = held_flags.is_none();
+        if texture_grew || flags_grew {
+            let mask = held_texture.cloned().unwrap_or_else(|| {
+                let max_side = u64::from(limits.max_texture_dimension_2d);
+                assert!(
+                    texels <= max_side * max_side,
+                    "rounded clip mask exceeds texture limits"
+                );
+                let width = texels.next_power_of_two().min(max_side);
+                let height = texels.div_ceil(width).next_power_of_two().min(max_side);
+                texture(device, DATA_FORMAT, width as u32, height as u32)
+            });
+            let flags = held_flags.cloned().unwrap_or_else(|| {
+                assert!(
+                    flag_size <= limits.max_buffer_size,
+                    "rounded clip flags exceed buffer limits"
+                );
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("rounded_clip_flags"),
+                    size: flag_size.next_power_of_two().min(limits.max_buffer_size),
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            });
+            let group = bind(
                 device,
-                &self.layout,
-                &data_texture.create_view(&Default::default()),
+                layout,
+                &mask.create_view(&Default::default()),
                 &flags,
-            ),
-            alignment,
-        )
+            );
+            self.resources = Some(MaskResources {
+                layout: layout.clone(),
+                texture: mask,
+                flags,
+                group,
+            });
+        }
+
+        let resources = self.resources.as_ref().unwrap();
+        let data = bytemuck::cast_slice::<Clip, u8>(&sets.clips);
+        if texture_grew || data != bytemuck::cast_slice::<Clip, u8>(&self.uploaded.clips) {
+            let width = u64::from(resources.texture.width()).min(texels) as u32;
+            let bytes_per_row = width * 16;
+            let height = texels.div_ceil(u64::from(width)) as u32;
+            staging.texture.clear();
+            staging.texture.extend_from_slice(data);
+            staging
+                .texture
+                .resize(bytes_per_row as usize * height as usize, 0);
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &resources.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &staging.texture,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.uploaded.clips.clone_from(&sets.clips);
+        }
+        if flags_grew || sets.ranges != self.uploaded.ranges {
+            staging.flags.clear();
+            staging.flags.resize((flag_size / 4) as usize, 0);
+            let stride = (alignment / 4) as usize;
+            for (row, range) in staging
+                .flags
+                .chunks_exact_mut(stride)
+                .skip(1)
+                .zip(&sets.ranges)
+            {
+                row[..2].copy_from_slice(range);
+            }
+            queue.write_buffer(&resources.flags, 0, bytemuck::cast_slice(&staging.flags));
+            self.uploaded.ranges.clone_from(&sets.ranges);
+        }
+        (&resources.group, alignment)
     }
 }
 
@@ -150,20 +332,8 @@ fn bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     view: &wgpu::TextureView,
-    values: &[u32],
+    flags: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
-    let flags = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("rounded_clip_flags"),
-        size: std::mem::size_of_val(values) as u64,
-        usage: wgpu::BufferUsages::UNIFORM,
-        mapped_at_creation: true,
-    });
-    flags
-        .slice(..)
-        .get_mapped_range_mut()
-        .expect("mapped at creation")
-        .copy_from_slice(bytemuck::cast_slice(values));
-    flags.unmap();
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("rounded_clip_bind_group"),
         layout,
@@ -175,7 +345,7 @@ fn bind(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &flags,
+                    buffer: flags,
                     offset: 0,
                     size: wgpu::BufferSize::new(16),
                 }),
@@ -312,12 +482,22 @@ pub(crate) fn shader(source: &str) -> String {
     }
     source.push_str(
         r#"
-@group(3) @binding(0) var fast_clip_texture: texture_2d<f32>;
+// The data texture holds the bits of the clips' floats (`DATA_FORMAT`).
+@group(3) @binding(0) var fast_clip_texture: texture_2d<u32>;
 @group(3) @binding(1) var<uniform> fast_clip_flags: vec4<u32>;
 
 fn fast_clip_texel(index: u32) -> vec4<f32> {
     let width = textureDimensions(fast_clip_texture).x;
-    return textureLoad(fast_clip_texture, vec2<i32>(i32(index % width), i32(index / width)), 0);
+    return bitcast<vec4<f32>>(textureLoad(fast_clip_texture, vec2<i32>(i32(index % width), i32(index / width)), 0));
+}
+fn fast_clip_corner(inward: vec2<f32>, radius: vec2<f32>, distance: f32) -> f32 {
+    if (radius.x > 0.0 && radius.y > 0.0 && inward.x < radius.x && inward.y < radius.y) {
+        let q = (inward - radius) / radius;
+        let length_q = length(q);
+        let gradient = length(q / radius) / max(length_q, 0.000001);
+        return max(distance, (length_q - 1.0) / max(gradient, 0.000001));
+    }
+    return distance;
 }
 fn fast_clip_shape(position: vec2<f32>, index: u32) -> f32 {
     let bounds = fast_clip_texel(index * 3u);
@@ -327,19 +507,10 @@ fn fast_clip_shape(position: vec2<f32>, index: u32) -> f32 {
     if (extent.x <= 0.0 || extent.y <= 0.0) { return 0.0; }
     let local = position - bounds.xy;
     var distance = max(max(-local.x, -local.y), max(local.x - extent.x, local.y - extent.y));
-    for (var corner = 0u; corner < 4u; corner++) {
-        let radius = vec2<f32>(horizontal[corner], vertical[corner]);
-        if (radius.x <= 0.0 || radius.y <= 0.0) { continue; }
-        let right = corner == 1u || corner == 2u;
-        let bottom = corner >= 2u;
-        let inward = vec2<f32>(select(local.x, extent.x - local.x, right), select(local.y, extent.y - local.y, bottom));
-        if (inward.x < radius.x && inward.y < radius.y) {
-            let q = (inward - radius) / radius;
-            let length_q = length(q);
-            let gradient = length(q / radius) / max(length_q, 0.000001);
-            distance = max(distance, (length_q - 1.0) / max(gradient, 0.000001));
-        }
-    }
+    distance = fast_clip_corner(vec2<f32>(local.x, local.y), vec2<f32>(horizontal.x, vertical.x), distance);
+    distance = fast_clip_corner(vec2<f32>(extent.x - local.x, local.y), vec2<f32>(horizontal.y, vertical.y), distance);
+    distance = fast_clip_corner(vec2<f32>(extent.x - local.x, extent.y - local.y), vec2<f32>(horizontal.z, vertical.z), distance);
+    distance = fast_clip_corner(vec2<f32>(local.x, extent.y - local.y), vec2<f32>(horizontal.w, vertical.w), distance);
     return clamp(0.5 - distance, 0.0, 1.0);
 }
 fn fast_clip_coverage(position: vec2<f32>) -> f32 {
@@ -370,7 +541,51 @@ fn fast_clip_subpixel(color: SubpixelSpriteFragmentOutput, position: vec2<f32>) 
 
 #[cfg(test)]
 mod tests {
-    use super::shader;
+    #[cfg(not(target_family = "wasm"))]
+    use super::{Bindings, Clip, ClipSets, Staging};
+    use super::{MAX_RETAINED_TILE_MASKS, Mask, Masks, shader};
+
+    #[test]
+    fn tile_masks_survive_idle_frames_up_to_the_retention_limit() {
+        let mut masks = Masks::default();
+        masks
+            .tiles
+            .resize_with(MAX_RETAINED_TILE_MASKS + 1, Mask::default);
+        masks.begin_frame();
+        masks.finish_frame();
+        assert_eq!(masks.tiles.len(), MAX_RETAINED_TILE_MASKS);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn rounded_clip_mask_reuses_unchanged_data() {
+        let (context, _) = crate::WgpuContext::new_headless().expect("clip cache requires a GPU");
+        let (device, queue) = (&context.device, &context.queue);
+        let bindings = Bindings::new(device);
+        let mut mask = Mask::default();
+        let mut sets = ClipSets::default();
+        sets.push(&[Clip {
+            bounds: [0., 0., 20., 20.],
+            horizontal: [3.; 4],
+            vertical: [3.; 4],
+        }]);
+        let prepare = |mask: &mut Mask, sets: &ClipSets, staging: &mut Staging| {
+            mask.prepare(device, queue, &bindings.layout, sets, staging)
+                .0
+                .clone()
+        };
+        let mut large = ClipSets::default();
+        large.push(&[sets.clips[0]; 64]);
+        let first = prepare(&mut mask, &large, &mut Staging::default());
+
+        let mut staging = Staging::default();
+        assert_eq!(prepare(&mut mask, &sets, &mut staging), first);
+        assert_eq!(staging.texture.len(), size_of::<Clip>());
+        staging.texture.clear();
+        staging.flags.clear();
+        assert_eq!(prepare(&mut mask, &sets, &mut staging), first);
+        assert!(staging.texture.is_empty() && staging.flags.is_empty());
+    }
 
     fn validate(source: &str, capabilities: naga::valid::Capabilities) {
         let module = naga::front::wgsl::parse_str(source).expect("rounded clip shader parses");
@@ -395,6 +610,48 @@ mod tests {
         }
     }
 
+    /// The clip data is an integer texture in the layout, the texture and the
+    /// shader: its sample type must not follow the device's features as
+    /// `Rgba32Float`'s does (see `DATA_FORMAT`).
+    #[test]
+    fn clip_data_is_an_integer_texture_whatever_the_device_features() {
+        for features in [wgpu::Features::empty(), wgpu::Features::all()] {
+            assert_eq!(
+                super::DATA_FORMAT.sample_type(None, Some(features)),
+                Some(wgpu::TextureSampleType::Uint)
+            );
+        }
+        // What the bug was: the float format's sample type follows a feature.
+        assert_ne!(
+            wgpu::TextureFormat::Rgba32Float.sample_type(None, Some(wgpu::Features::empty())),
+            wgpu::TextureFormat::Rgba32Float
+                .sample_type(None, Some(wgpu::Features::FLOAT32_FILTERABLE))
+        );
+        assert_eq!(super::DATA_FORMAT.block_copy_size(None), Some(16));
+        for transport in [
+            include_str!("../shaders_storage.wgsl"),
+            include_str!("../shaders_webgl.wgsl"),
+        ] {
+            let source = format!("{}\n{transport}", include_str!("../shaders.wgsl"));
+            let extended = shader(&source);
+            assert_eq!(
+                extended
+                    .matches("var fast_clip_texture: texture_2d<u32>;")
+                    .count(),
+                1
+            );
+            let loads = extended.matches("textureLoad(fast_clip_texture").count();
+            assert!(loads > 0);
+            assert_eq!(
+                loads,
+                extended
+                    .matches("bitcast<vec4<f32>>(textureLoad(fast_clip_texture")
+                    .count()
+            );
+            validate(&extended, naga::valid::Capabilities::empty());
+        }
+    }
+
     #[test]
     fn rounded_clip_dual_source_shader_validates() {
         let source = format!(
@@ -406,6 +663,43 @@ mod tests {
         validate(
             &shader(&source),
             naga::valid::Capabilities::DUAL_SOURCE_BLENDING,
+        );
+    }
+
+    #[test]
+    fn webgl_rounded_clip_shader_has_no_dynamic_vector_indexing() {
+        let source = format!(
+            "{}\n{}",
+            include_str!("../shaders.wgsl"),
+            include_str!("../shaders_webgl.wgsl")
+        );
+        let extended = shader(&source);
+        let module = naga::front::wgsl::parse_str(&extended).expect("webgl shader parses");
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("webgl shader validates");
+
+        let mut dynamic_vector_accesses = Vec::new();
+        for (handle, function) in module.functions.iter() {
+            let fn_info = &info[handle];
+            for (_, expr) in function.expressions.iter() {
+                if let naga::Expression::Access { base, .. } = expr {
+                    let is_vector = matches!(
+                        fn_info[*base].ty.inner_with(&module.types),
+                        naga::TypeInner::Vector { .. }
+                    );
+                    if is_vector {
+                        dynamic_vector_accesses.push(function.name.clone().unwrap_or_default());
+                    }
+                }
+            }
+        }
+        assert!(
+            dynamic_vector_accesses.is_empty(),
+            "dynamic vector indexing in functions: {dynamic_vector_accesses:?}"
         );
     }
 }

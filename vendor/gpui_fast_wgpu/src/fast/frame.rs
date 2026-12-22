@@ -31,12 +31,14 @@ use gpui::{
     AtlasTextureId, PathCurve, PathPaint, PathTile, PrimitiveBatch, Scene, quad_depth,
     quad_depth_scale,
 };
+use smallvec::SmallVec;
 
 use crate::WgpuAtlas;
 use crate::fast::bind_groups::BindGroupCache;
 use crate::fast::globals::{DepthTargets, SceneGlobals};
 use crate::fast::layers::{TileCache, composite, raster};
 use crate::fast::pass_state::PassState;
+use crate::fast::rounded_clip::{Clip, ClipPass, ClipSets, Masks};
 use crate::wgpu_renderer::{
     GlobalParams, InstanceData, WgpuBindGroupLayouts, WgpuPipelines, WgpuRendererCore,
 };
@@ -52,6 +54,26 @@ pub(crate) struct FrameState {
     curves: Vec<PathCurve>,
     tiles: Vec<PathTile>,
     scene_globals: Vec<GlobalParams>,
+    masks: Masks,
+}
+
+impl FrameState {
+    pub(crate) fn invalidate_layer_caches(&mut self) {
+        self.masks = Masks::default();
+        self.layers.clear();
+    }
+}
+
+#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+pub(crate) fn check_headless_device(
+    context: &crate::WgpuContext,
+    state: &mut FrameState,
+) -> Result<()> {
+    if context.device_lost() {
+        state.invalidate_layer_caches();
+        anyhow::bail!("GPU device was lost during headless rendering");
+    }
+    Ok(())
 }
 
 /// The GPU objects a frame is recorded with, borrowed from whoever owns them:
@@ -235,8 +257,11 @@ pub(crate) fn record_frame(
     frame_view: &wgpu::TextureView,
     size: gpui::Size<gpui::DevicePixels>,
     clear_color: wgpu::Color,
-) -> Result<Option<wgpu::SubmissionIndex>> {
-    record_into(renderer, scene, frame_view, size, clear_color)
+) -> Result<bool> {
+    // `Queue::submit` returns `None` on Browser WebGPU (wgpu 31), so callers
+    // must not treat `Option<SubmissionIndex>::None` as declining the frame.
+    record_into(renderer, scene, frame_view, size, clear_color)?;
+    Ok(true)
 }
 
 /// Records `scene` into `frame_view`, of `size`, cleared to `clear` first, and
@@ -582,7 +607,7 @@ unsafe fn bytes_of<T>(instances: &[T]) -> &[u8] {
 #[allow(clippy::too_many_arguments)]
 fn record(
     target: &FrameTarget,
-    state: &FrameState,
+    state: &mut FrameState,
     globals: &[GlobalParams],
     scene: &Scene,
     frame_view: &wgpu::TextureView,
@@ -591,6 +616,8 @@ fn record(
     raster_indices: &[usize],
     graph: &DrawGraph,
 ) -> Option<wgpu::SubmissionIndex> {
+    let mut masks = std::mem::take(&mut state.masks);
+    masks.begin_frame();
     let mut encoder = target
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -601,6 +628,7 @@ fn record(
         raster::rasterize(
             target,
             state,
+            &mut masks,
             globals,
             &mut encoder,
             &scene.layers,
@@ -613,6 +641,7 @@ fn record(
     draw_scene(
         target,
         state,
+        &mut masks,
         globals,
         &mut encoder,
         &SceneDraw {
@@ -621,8 +650,11 @@ fn record(
             clear,
             label: "main_pass",
             graph,
+            clip_pass: ClipPass::Main,
         },
     );
+    masks.finish_frame();
+    state.masks = masks;
     target.queue.submit(std::iter::once(encoder.finish()))
 }
 
@@ -634,6 +666,7 @@ pub(crate) struct SceneDraw<'a> {
     pub(crate) clear: wgpu::Color,
     pub(crate) label: &'a str,
     pub(crate) graph: &'a DrawGraph<'a>,
+    pub(crate) clip_pass: ClipPass,
 }
 
 enum StepKind {
@@ -666,11 +699,11 @@ struct DrawStep {
 fn collect_steps(
     index: usize,
     graph: &DrawGraph,
-    clips: &mut Vec<crate::fast::rounded_clip::Clip>,
+    clips: &mut SmallVec<[Clip; 8]>,
     binding: Option<usize>,
     range: (f32, f32),
     steps: &mut Vec<DrawStep>,
-    clip_sets: &mut Vec<Vec<crate::fast::rounded_clip::Clip>>,
+    clip_sets: &mut ClipSets,
 ) {
     let plan = &graph.scenes[index];
     let scene = plan.scene;
@@ -717,8 +750,7 @@ fn collect_steps(
                     &scene.polychrome_sprites[index],
                     child.scene,
                 ));
-                let child_binding = clip_sets.len();
-                clip_sets.push(clips.clone());
+                let child_binding = clip_sets.push(clips);
                 collect_steps(
                     group.content,
                     graph,
@@ -765,6 +797,7 @@ fn collect_steps(
 pub(crate) fn draw_scene(
     target: &FrameTarget,
     state: &FrameState,
+    masks: &mut Masks,
     globals: &[GlobalParams],
     encoder: &mut wgpu::CommandEncoder,
     draw: &SceneDraw,
@@ -787,28 +820,16 @@ pub(crate) fn draw_scene(
     };
 
     let mut steps = Vec::new();
-    let mut clip_sets = Vec::new();
     collect_steps(
         draw.scene,
         graph,
-        &mut Vec::new(),
+        &mut SmallVec::new(),
         None,
         (0., 1.),
         &mut steps,
-        &mut clip_sets,
+        masks.begin_pass(),
     );
-    let clip_data = (!clip_sets.is_empty()).then(|| {
-        target.bind_group_layouts.fast_rounded_clip.clip_sets(
-            target.device,
-            target.queue,
-            &clip_sets,
-        )
-    });
-    let clip_binding = clip_data
-        .as_ref()
-        .map(|data| &data.0)
-        .unwrap_or(&target.bind_group_layouts.fast_rounded_clip.unmasked);
-    let clip_alignment = clip_data.as_ref().map_or(0, |data| data.1);
+    let (clip_binding, clip_alignment) = masks.bind(target, draw.clip_pass);
 
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some(draw.label),

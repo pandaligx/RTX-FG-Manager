@@ -42,7 +42,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             source: "https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-11",
             ..guide(upstream040::SCHEME, upstream040::BUGFIX2)?
         },
-        ("dlssg-0.4.2-stock-compat", "0.4.2") => Guide {
+        ("dlssg-0.4.2-stock-compat" | upstream040::SCHEME, "0.4.2") => Guide {
             columns: DLSSG,
             rows: DLSSG_042,
             note: "原版备用方案。需要 DX12 和 R580 或更新的驱动。光线重建加速从 0.4.3 开始提供。",
@@ -53,6 +53,34 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             rows: DLSSG_042,
             note: "表格参考原版 0.4.2。Pipo 作者实测 RTX 3070，RTX 20 待确认。需 DX12 和 R580+ 驱动。",
             source: "https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10",
+        },
+        (rtx_fg_manager::cloud::DELTA_SCHEME, "0.3.5") => Guide {
+            columns: &["显卡", "多帧生成"],
+            rows: &[("RTX 20 / 30", &["2–4X"]), ("RTX 40 / 50", &["2–4X"])],
+            note: "此方案主要支持 RTX 20 / 30，额外适配三角洲与 Vulkan。",
+            source: "https://github.com/pandaligx/RTX-FG-Manager",
+        },
+        (
+            rtx_fg_manager::cloud::DELTA_041_SCHEME,
+            "0.4.3+rtxfg.1" | "0.4.2+rtxfg.3" | "0.4.1+rtxfg.2",
+        ) => Guide {
+            columns: &["显卡", "DLSS 帧生成", "XeSS 帧生成"],
+            rows: &[
+                ("RTX 20 / 30", &["2–6X", "2–4X"]),
+                ("RTX 40 / 50", &["2–6X", "2–4X"]),
+            ],
+            note: "小南瓜方案默认 4X，实际倍率取决于游戏和驱动。",
+            source: "https://github.com/pandaligx/RTX-FG-Manager",
+        },
+        ("rtx40mfg-1.3.3-hf2", "1.8.0") => Guide {
+            columns: &["显卡", "DLSS 多帧生成", "XeMFG", "无原生 DLSS"],
+            rows: &[
+                ("RTX 20 / 30", &["实验性", "最高 6X", "支持"]),
+                ("RTX 40 / 50", &["最高 6X", "最高 6X", "支持"]),
+                ("AMD / Intel", &["不支持", "需兼容 XeSS", "需搭配插件"]),
+            ],
+            note: "无原生输入时仅支持 64 位 DX11 / DX12。RTX 可用 DLSS，AMD 和 Intel 可搭配 OptiScaler 使用 FSR 或 XeSS。",
+            source: "https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.0/docs/scene-feed.md",
         },
         ("rtx40mfg-1.3.3-hf2", "1.7.3") => Guide {
             columns: &["显卡", "DLSS 多帧生成", "XeMFG", "独立 XeMFG"],
@@ -106,7 +134,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "支持 Windows 和 Linux / SteamOS（Proton）。在游戏内开启帧生成，若有多项请选择 NVIDIA。HDR 需使用 scRGB 输出。",
             source: "https://github.com/apex-compute/ANR/releases/tag/FG-V.B20",
         },
-        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11" | "0.10.16") => Guide {
+        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11" | "0.10.16" | "0.10.17") => Guide {
             columns: &["显卡系列", "神经渲染", "多帧生成", "平滑动态", "超分辨率"],
             rows: &[
                 (
@@ -132,7 +160,9 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
                 ),
             ],
             note: "XeMFG 最高 6X。GTX 的 XeMFG 尚未实测，可选 OptiFG 2X。超分辨率和光线重建加速扩展仅适用于 RTX 20 / 30。",
-            source: if version == "0.10.16" {
+            source: if version == "0.10.17" {
+                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.17/README.md#hardware-matrix"
+            } else if version == "0.10.16" {
                 "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.16/README.md#hardware-matrix"
             } else {
                 "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix"
@@ -245,7 +275,8 @@ impl Manager {
         {
             return;
         }
-        let package = self.c.catalog.selected(scheme);
+        let package = self.c.project_package(scheme);
+        let scheme = package.scheme_id.as_str();
         let version = package
             .upstream_version
             .as_deref()

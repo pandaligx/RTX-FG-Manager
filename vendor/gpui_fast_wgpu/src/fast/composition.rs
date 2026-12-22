@@ -72,3 +72,67 @@ impl WgpuRenderer {
         self.replace_surface(window, config, &context.instance)
     }
 }
+
+/// Falls back to `Fifo` when the surface a renderer moves onto does not
+/// support the present mode it was asked for, as [`WgpuRenderer::new`] does
+/// for a fresh surface. A reused renderer otherwise asks a new surface for a
+/// mode it may not offer (e.g. `Mailbox` on a Wayland popup that only offers
+/// `Fifo`), and the next frame panics with "Surface is not configured for
+/// presentation" (gpui-kit#4788).
+pub(crate) fn clamp_present_mode(renderer: &mut WgpuRenderer, surface: &wgpu::Surface<'static>) {
+    let mode = renderer.surface_config.present_mode;
+    let supported = {
+        let Some(context) = renderer.context.as_ref() else {
+            return;
+        };
+        let Ok(context_ref) = context.try_borrow() else {
+            return;
+        };
+        let Some(context) = context_ref.as_ref() else {
+            return;
+        };
+        surface.get_capabilities(&context.adapter).present_modes
+    };
+    renderer.surface_config.present_mode = supported_present_mode(Some(mode), &supported);
+}
+
+/// Returns `preferred` when the surface supports it, else `Fifo`, which every
+/// surface supports.
+fn supported_present_mode(
+    preferred: Option<wgpu::PresentMode>,
+    supported: &[wgpu::PresentMode],
+) -> wgpu::PresentMode {
+    preferred
+        .filter(|mode| supported.contains(mode))
+        .unwrap_or(wgpu::PresentMode::Fifo)
+}
+
+#[cfg(test)]
+mod present_mode_tests {
+    use super::supported_present_mode;
+    use wgpu::PresentMode;
+
+    #[test]
+    fn falls_back_to_fifo_when_preferred_mode_is_unsupported() {
+        // A Wayland popup surface on Mesa/AMD that only offers Fifo (gpui-kit#4788).
+        assert_eq!(
+            supported_present_mode(Some(PresentMode::Mailbox), &[PresentMode::Fifo]),
+            PresentMode::Fifo
+        );
+        assert_eq!(
+            supported_present_mode(None, &[PresentMode::Mailbox]),
+            PresentMode::Fifo
+        );
+    }
+
+    #[test]
+    fn keeps_preferred_mode_when_supported() {
+        assert_eq!(
+            supported_present_mode(
+                Some(PresentMode::Mailbox),
+                &[PresentMode::Fifo, PresentMode::Mailbox]
+            ),
+            PresentMode::Mailbox
+        );
+    }
+}

@@ -3,13 +3,11 @@
 use super::*;
 
 pub const KIND: &str = "optiscaler-srrr";
-pub const VERSION: &str = "0.10.16";
+pub const VERSION: &str = "0.10.17";
 
-// The four SR/RR binary images are identical in both upstream add-ons.
-// Keep the original host version on old cards and receipts. New installs
-// always verify the currently bundled archive and publisher before copying.
+// Each host keeps its reviewed, signed archive even if upstream code was unchanged.
 pub fn supported_version(version: &str) -> bool {
-    matches!(version, "0.10.11" | VERSION)
+    matches!(version, "0.10.11" | "0.10.16" | VERSION)
 }
 const PRIVATE: &str = "OptiScaler/dlssg_sm86/dlssg_sm86";
 const MEMBERS: [(&str, &str); 4] = [
@@ -19,17 +17,23 @@ const MEMBERS: [(&str, &str); 4] = [
     ("rr", "rr_kernels.dll"),
 ];
 
-fn package() -> Result<Package> {
-    let p: Package = serde_json::from_str(include_str!("../../assets/optiscaler-sr-rr.json"))?;
+fn package(version: &str) -> Result<Package> {
+    let raw = match version {
+        "0.10.11" => include_str!("../../assets/optiscaler-sr-rr-0.10.11.json"),
+        "0.10.16" => include_str!("../../assets/optiscaler-sr-rr-0.10.16.json"),
+        VERSION => include_str!("../../assets/optiscaler-sr-rr.json"),
+        _ => anyhow::bail!("OptiScaler 扩展版本不匹配"),
+    };
+    let p: Package = serde_json::from_str(raw)?;
     ensure!(
-        p.kind == KIND && p.version == VERSION,
+        p.kind == KIND && p.version == version,
         "OptiScaler 扩展版本不匹配"
     );
     Ok(p)
 }
 
-pub fn download_file() -> Result<transfer::DownloadFile> {
-    Ok(package()?.download_file())
+pub fn download_file(version: &str) -> Result<transfer::DownloadFile> {
+    Ok(package(version)?.download_file())
 }
 
 pub fn supports_model(model: &str) -> bool {
@@ -105,15 +109,19 @@ pub fn preflight(t: &core::DeploymentTarget, version: &str) -> Result<()> {
     Ok(())
 }
 
-pub struct Component(BTreeMap<String, PathBuf>);
+pub struct Component {
+    files: BTreeMap<String, PathBuf>,
+    version: String,
+}
 impl Component {
     pub fn prepare(
+        version: &str,
         github: bool,
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(transfer::Progress),
     ) -> Result<Self> {
         ensure!(cfg!(windows), "SR/RR 扩展仅适用于 Windows");
-        let mut sources = prepare_package(package()?, github, cancel, progress)?;
+        let mut sources = prepare_package(package(version)?, github, cancel, progress)?;
         sources.retain(|name, _| MEMBERS.iter().any(|(_, member)| member == name));
         ensure!(sources.len() == MEMBERS.len(), "SR/RR 扩展文件不完整");
         #[cfg(windows)]
@@ -128,7 +136,10 @@ impl Component {
                 "SR/RR 扩展签名不符"
             );
         }
-        Ok(Self(sources))
+        Ok(Self {
+            files: sources,
+            version: version.into(),
+        })
     }
     pub fn install(&self, target: &core::DeploymentTarget) -> Result<()> {
         let t = target.validate(true)?;
@@ -144,13 +155,14 @@ impl Component {
             .as_deref()
             .or(record.payload_version.as_deref())
             .unwrap_or_default();
+        ensure!(version == self.version, "OptiScaler 扩展版本不匹配");
         preflight(&t, version)?;
         if installed(&t)? {
             return Ok(());
         }
-        let members = package()?.files;
+        let members = package(version)?.files;
         let paths = MEMBERS.map(|(part, name)| directory(&t, part).join(name));
-        install_locked_with(&t, KIND, &paths, &self.0, |source, dest| {
+        install_locked_with(&t, KIND, &paths, &self.files, |source, dest| {
             let asset = members
                 .iter()
                 .find(|a| {
@@ -182,7 +194,12 @@ mod tests {
     use super::*;
     #[test]
     fn allow_only_the_paired_four_private_files() -> Result<()> {
-        let p = package()?;
+        for v in ["0.10.11", "0.10.16", VERSION] {
+            let p = package(v)?;
+            assert!(p.urls.iter().all(|url| url.contains(v)));
+        }
+        assert!(package("0.10.10").is_err());
+        let p = package(VERSION)?;
         let names = p
             .files
             .iter()

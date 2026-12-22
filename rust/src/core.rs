@@ -567,7 +567,11 @@ pub(crate) fn deployment_names_for_version(
                 .all(|n| crate::rtxmfg::ENTRIES.contains(&n.as_str())),
             "MFG Unlocker 不提供所选入口"
         );
-        names.push(crate::rtxmfg::CONFIG.into());
+        ensure!(
+            !crate::rtxmfg::single_entry(version) || names.len() == 1,
+            "此版本 MFG 每次只能选择一个加载入口"
+        );
+        names.push(crate::rtxmfg::config_for(version).into());
         return Ok(names);
     }
     ensure!(
@@ -735,6 +739,17 @@ fn default_proxy() -> String {
     "version.dll".into()
 }
 impl Record {
+    pub fn config_name(&self) -> &'static str {
+        if self.backend == crate::rtxmfg::BACKEND {
+            crate::rtxmfg::config_for(
+                self.upstream_version
+                    .as_deref()
+                    .or(self.payload_version.as_deref()),
+            )
+        } else {
+            config_name(&self.backend)
+        }
+    }
     pub fn selected(&self) -> Vec<String> {
         if self.proxies.is_empty() {
             vec![self.proxy.clone()]
@@ -812,6 +827,9 @@ impl Record {
             && self.hashes.contains_key(crate::rtxmfg::NOTICES)
         {
             names.push(crate::rtxmfg::NOTICES.into());
+        }
+        if self.config_name() == crate::rtxmfg::MOD_CONFIG {
+            crate::rtxmfg::scene::validate_private(self, &mut names)?;
         }
         ensure!(
             self.hashes.len() == names.len()
@@ -989,7 +1007,7 @@ pub fn apply_parameters_at(
         status_at(&target).starts_with("已部署"),
         "补丁文件已变化，请刷新后检查"
     );
-    let ini = no_links(&dir.join(config_name(&record.backend)))?;
+    let ini = no_links(&dir.join(record.config_name()))?;
     let before = read_config(&ini)?;
     let after = if record.backend == crate::encore::BACKEND {
         crate::encore::configure_for_version(
@@ -1066,7 +1084,7 @@ pub fn status_at(target: &DeploymentTarget) -> String {
                     return Ok("未完成 / 可清理恢复".into());
                 }
                 if digest(&q)? != *h {
-                    if n == config_name(&r.backend)
+                    if n == r.config_name()
                         || (r.backend == crate::anr::BACKEND && n == "OptiScaler.ini")
                         || (r.backend == crate::optiscaler_nr::BACKEND
                             && crate::optiscaler_nr::owned_sm86_ini(n, &q)?)
@@ -1273,16 +1291,46 @@ fn deploy_prepared_files(
     explicit_overrides: Option<&crate::presets::Values>,
     upstream_version: Option<&str>,
 ) -> Result<DeploymentOutcome> {
-    let config = config_name(backend);
+    let version = upstream_version.or(payload_version);
+    let scene = backend == crate::rtxmfg::BACKEND && crate::rtxmfg::scene_feed(version);
+    let scene_host = scene
+        && proxies == [crate::mfg_plugin::ENTRY]
+        && target.mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY;
+    let config = if scene {
+        let settings = data
+            .remove(crate::rtxmfg::CONFIG)
+            .context("缺少 MFG 配置")?;
+        ensure!(
+            data.insert(crate::rtxmfg::MOD_CONFIG.into(), settings)
+                .is_none(),
+            "MFG 配置重复"
+        );
+        if !scene_host {
+            let template = data
+                .remove("OptiScaler.ini")
+                .context("缺少 1.8.0 配套模板")?;
+            ensure!(
+                hash(&template) == crate::rtxmfg::HOST_INI_HASH,
+                "配套模板校验失败"
+            );
+        }
+        crate::rtxmfg::MOD_CONFIG
+    } else {
+        config_name(backend)
+    };
     let nightly = if backend == crate::rtxmfg::BACKEND
-        && upstream_version.or(payload_version) == Some("1.7.3")
+        && crate::rtxmfg::single_entry(version)
         && proxies == [crate::mfg_plugin::ENTRY]
     {
-        crate::mfg_nightly::take(&mut data)?
+        crate::mfg_nightly::take(&mut data, scene)?
     } else {
         BTreeMap::new()
     };
-    let private_sl = if nightly.is_empty() {
+    ensure!(
+        !scene_host || !nightly.is_empty(),
+        "MFG 1.8 的配套文件不完整"
+    );
+    let private_sl = if nightly.is_empty() || scene {
         None
     } else {
         Some(crate::runtime_files::opti_streamline::Component::take_verified(&mut data)?)
@@ -1302,6 +1350,12 @@ fn deploy_prepared_files(
     }
     if backend == crate::rtxmfg::BACKEND && crate::mfg_plugin::supported(upstream_version) {
         expected.push(crate::rtxmfg::NOTICES.into());
+    }
+    if scene {
+        expected.push(crate::rtxmfg::INTERPOSER.into());
+        if scene_host {
+            expected.extend(crate::rtxmfg::scene::PRIVATE[1..].iter().map(|&n| n.into()));
+        }
     }
     if backend == crate::rtxmfg::BACKEND && data.contains_key(crate::mfg_host::PAYLOAD) {
         ensure!(
@@ -1401,6 +1455,30 @@ fn deploy_prepared_files(
     };
     let selected = normalize_proxies(proxies)?;
     let mfg_plugin = backend == crate::rtxmfg::BACKEND && selected == [crate::mfg_plugin::ENTRY];
+    let route = if scene {
+        crate::rtxmfg::scene::preflight(dir, existing.as_ref())?;
+        let route = crate::rtxmfg::scene::Route::detect(&target)?;
+        if mfg_plugin {
+            ensure!(
+                !existing
+                    .as_ref()
+                    .is_some_and(|r| r.config_name() != crate::rtxmfg::MOD_CONFIG),
+                "MFG 1.8 更换了配套 OptiScaler，请先卸载原插件再安装"
+            );
+            ensure!(
+                !route.uses_feed() || mfg_host.is_some(),
+                "无原生输入时，请选用随 MFG 1.8 提供的 OptiScaler"
+            );
+            if let Some(host) = &mfg_host {
+                route.configure(nightly.get("OptiScaler.ini").context("缺少配套模板")?)?;
+                ensure!(!host.is_empty(), "缺少配套 OptiScaler");
+            }
+        }
+        crate::rtxmfg::scene::prepare(&target, route, mfg_plugin, &mut data, existing.as_ref())?;
+        Some(route)
+    } else {
+        None
+    };
     let bootstrap_host = mfg_plugin
         && target.mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY
         && existing.is_none()
@@ -1577,6 +1655,7 @@ fn deploy_prepared_files(
     // while allowing an already-tested manual package to retain custom INI text.
     if existing.is_none()
         && backend != crate::encore::BACKEND
+        && !scene
         && backend != crate::anr::BACKEND
         && backend != crate::optiscaler_nr::BACKEND
         && !mfg_plugin
@@ -1840,11 +1919,16 @@ fn deploy_prepared_files(
                     &target,
                     nightly,
                     mfg_host.as_deref().context("缺少 OptiScaler 主文件")?,
+                    route,
                 )?;
             } else if let Some(bytes) = &mfg_host {
                 crate::mfg_host::install_locked(&target, bytes)?;
             }
-            crate::mfg_plugin::enable_locked(&target)?;
+            crate::mfg_plugin::enable_for_route_locked(
+                &target,
+                route,
+                data.contains_key(crate::rtxmfg::PLUGIN_INTERPOSER),
+            )?;
             if let Some((_, component)) = &private_sl {
                 component.install_locked(&target)?;
             }

@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-fast-wgpu"
-version = "0.1.23"
+version = "0.1.24"
 authors = ["Longbridge"]
 build = false
 include = [
@@ -31,7 +31,7 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "gpui_renderer_wgpu: GPUI with gpui-fast rendering and layout optimizations"
-documentation = "https://docs.rs/gpui-fast-wgpu/0.1.23/gpui_renderer_wgpu/"
+documentation = "https://docs.rs/gpui-fast-wgpu/0.1.24/gpui_renderer_wgpu/"
 readme = "README.md"
 license = "Apache-2.0"
 repository = "https://github.com/longbridge/gpui-fast"
@@ -77,7 +77,7 @@ default-features = false
 package = "zed-font-kit"
 
 [dependencies.gpui]
-version = "=0.1.23"
+version = "=0.1.24"
 default-features = false
 package = "gpui-fast"
 

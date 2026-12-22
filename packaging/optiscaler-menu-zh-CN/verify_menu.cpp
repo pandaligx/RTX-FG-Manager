@@ -71,6 +71,12 @@ int main()
                 || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "模型分辨率 75%，边缘压缩已关闭"))
                 return 8;
         }
+        if (!MenuZh::Find("Offered to the game: up to %uX").empty())
+        {
+            ImGui::TextDisabled("Offered to the game: up to %uX", 4u);
+            if (!std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "游戏可选倍率最高为 4X"))
+                return 9;
+        }
         if (!MenuZh::Find("NR presets and calibration").empty())
         {
             ImGui::Text("Edit pass: pass %u", 2u);

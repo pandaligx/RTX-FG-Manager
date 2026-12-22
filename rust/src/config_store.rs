@@ -249,7 +249,7 @@ fn config_path(
         core::status_at(target).starts_with("已部署"),
         "补丁文件已变化，请先检查部署记录"
     );
-    let path = core::no_links(&target.directory.join(core::config_name(&record.backend)))?;
+    let path = core::no_links(&target.directory.join(record.config_name()))?;
     Ok((path, record.upstream_version.or(record.payload_version)))
 }
 fn read_settings(bytes: &[u8], protocol: &str, version: Option<&str>) -> Result<Values> {

@@ -1,6 +1,6 @@
 [package]
 name = "rtx-fg-manager"
-version = "4.3.59"
+version = "4.3.60"
 edition = "2024"
 publish = false
 build = "rust/build.rs"
@@ -47,7 +47,7 @@ base64 = "0.22"
 chrono = "0.4"
 # The Kit facade keeps the core, platform, components and assets on one backend.
 # Upgraded from the old Zed/Component snapshots; pin this reviewed source for reproducibility.
-gpui = { package = "gpui-kit", git = "https://github.com/longbridge/gpui-kit", rev = "9c586e3a6ee147841a75aed97a33dcc8f47a870f", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
+gpui = { package = "gpui-kit", git = "https://github.com/longbridge/gpui-kit", rev = "69b14e8f8481e4e675b179c38dfff33e29b304f5", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
 smol = "2"
 flate2 = "1.1"
 image = { version = "0.25", default-features = false, features = ["png", "ico", "jpeg"] }
@@ -59,7 +59,7 @@ regex = "1.12"
 rust-i18n = "=4.2.2"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots", "system-proxy"] }
 rfd = "0.14"
-serde = { version = "1.0", features = ["derive"] }
+serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 semver = "1.0"
 zeroize = "1.8"
@@ -70,7 +70,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
 # Keep the released Windows renderer and APIs; Linux uses the Kit Linux backend.
-gpui_windows = { package = "gpui-fast-windows", version = "=0.1.23", features = ["windows-manifest-provided-by-host"] }
+gpui_windows = { package = "gpui-fast-windows", version = "=0.1.24", features = ["windows-manifest-provided-by-host"] }
 winreg = "0.55"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Gdi", "Win32_Graphics_Dxgi_Common", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_Threading", "Win32_System_RestartManager", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Globalization"] }
 

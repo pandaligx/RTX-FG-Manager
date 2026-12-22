@@ -34,13 +34,13 @@ Structured data: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
 Each entry retains its Wikidata entity ID. Names may vary by region; this is
 not an official platform translation database or a compatibility guarantee.
 
-Manager source and distribution notes (4.3.56)
+Manager source and distribution notes (4.3.60)
 The manager is a Rust native application using GPUI Kit with the GPUI Fast backend.
 It does not bundle a Python interpreter, Tcl/Tk or a PyInstaller bootloader.
-GPUI Kit 1.0.0, including Base, Component and Kit assets:
+GPUI Kit 1.1.0, including Base, Component and Kit assets:
 https://github.com/longbridge/gpui-kit
-Pinned source 9c586e3a6ee147841a75aed97a33dcc8f47a870f (Apache-2.0).
-GPUI Fast 0.1.23 https://github.com/longbridge/gpui-fast (Apache-2.0).
+Pinned source 69b14e8f8481e4e675b179c38dfff33e29b304f5 (Apache-2.0).
+GPUI Fast 0.1.24 https://github.com/longbridge/gpui-fast (Apache-2.0).
 Copyright 2022 - 2025 Zed Industries, Inc.; Copyright 2026 Longbridge.
 The exact released Fast license is retained in rust/assets/licenses/GPUI-FAST-LICENSE.
 GPUI support crates (including gpui_sum_tree and gpui_util 0.3.0)

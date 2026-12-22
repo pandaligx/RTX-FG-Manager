@@ -26,6 +26,7 @@ pub const PROFILES: &[(&str, &str)] = &[
     ("upstream-0.3.5-310-9", crate::upstream040::PROFILE),
     ("upstream-0.3.5-310-9", crate::upstream040::PROFILE_041),
     ("upstream-0.3.5-310-9", crate::upstream040::PROFILE_043),
+    (cloud::STOCK_042, crate::upstream040::PROFILE_041),
     ("rtxfg-0.3.5-dx12-vulkan", "upstream035"),
     (cloud::DELTA_041_SCHEME, crate::upstream040::PROFILE_041),
     (cloud::DELTA_041_SCHEME, crate::upstream040::PROFILE_043),
@@ -45,6 +46,10 @@ pub const PROFILES: &[(&str, &str)] = &[
 pub const MFG_161_COMPAT: &str = "mfg-unlocker-1.6.1-compat";
 
 pub fn validate_scheme_version(scheme: &str, version: &str) -> Result<()> {
+    ensure!(
+        scheme != cloud::STOCK_042 || version == "0.4.2",
+        "原版 0.4.2 备用方案只能使用 0.4.2 参数"
+    );
     ensure!(
         scheme != MFG_161_COMPAT || version == "1.6.1",
         "MFG 1.6.1 兼容方案只能使用 1.6.1 参数"
@@ -143,6 +148,8 @@ pub fn execute_with_options(
     let series = options.series;
     ensure!(!action.is_empty(), "请至少选择一项安装内容");
     let version = recipe.available_version(catalog)?;
+    let selection = catalog.for_release(&recipe.scheme, &version);
+    let catalog = selection.as_ref();
     let entries = recipe.installation_entries(catalog);
     let installing_encore = recipe.completes_encore(&version, action);
     // Older cards had no inventory. New cards replay the actual selected components.
@@ -856,7 +863,9 @@ pub fn contracts() -> Value {
                 } else if let Some((min, max)) = numeric_range(profile, p.key) {
                     rule = json!({"number":true,"min":min,"max":max});
                 }
-                if p.key == "rtx_xemfg_route" {
+                if rtxmfg::is_180_key(p.key) {
+                    rule["since"] = json!("1.8.0");
+                } else if p.key == "rtx_xemfg_route" {
                     rule["since"] = json!("1.7.2");
                 } else if rtxmfg::is_171_key(p.key) {
                     rule["since"] = json!("1.7.1");

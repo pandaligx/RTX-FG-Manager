@@ -885,7 +885,11 @@ impl Manager {
             Command::Proxy(name, yes) => {
                 if !self.c.busy {
                     let mut p = self.c.proxies();
-                    let single = self.c.catalog.selection_limit(&self.c.cloud_scheme()) == 1
+                    let single = self
+                        .c
+                        .selected_catalog(&self.c.cloud_scheme())
+                        .selection_limit(&self.c.cloud_scheme())
+                        == 1
                         || matches!(
                             self.c.parameter_profile().as_str(),
                             rtx_fg_manager::anr::PROFILE | rtx_fg_manager::optiscaler_nr::PROFILE
@@ -995,7 +999,7 @@ impl Manager {
                 .catalog
                 .schemes()
                 .iter()
-                .position(|p| p.scheme_id == self.c.cloud_scheme())
+                .position(|p| p.scheme_id == self.c.catalog.project(&self.c.cloud_scheme()))
                 .unwrap_or(0),
             self.c.cloud_series(),
         )
@@ -1008,12 +1012,13 @@ impl Manager {
         let Some(p) = schemes.get(scheme) else {
             return;
         };
-        let id = p.scheme_id.clone();
+        let id = self.c.project_package(&p.scheme_id).scheme_id.clone();
         if !self.c.catalog.supports_series(&id, series) {
             self.c.notice = Some(self.c.text("此方案不支持当前显卡系列，请选择兼容方案。"));
             return;
         }
-        let allowed = self.c.catalog.proxies(&id);
+        let catalog = self.c.selected_catalog(&id);
+        let allowed = catalog.proxies(&id);
         let proxies = if id == self.c.cloud_scheme() {
             self.c.proxies()
         } else {
@@ -1026,7 +1031,7 @@ impl Manager {
                 .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
                 .filter(|p| {
                     !p.is_empty()
-                        && p.len() <= self.c.catalog.selection_limit(&id)
+                        && p.len() <= catalog.selection_limit(&id)
                         && p.iter().all(|n| allowed.contains(n))
                 })
                 .unwrap_or_else(|| vec!["version.dll".into()])
@@ -2469,7 +2474,8 @@ impl Manager {
                         .filter_map(|n| n.mfg_version.as_deref())
                         .filter_map(|v| semver::Version::parse(v).ok())
                         .min()
-                });
+                })
+                .or_else(|| semver::Version::parse(self.c.current_package().release()).ok());
             if context.profile == rtx_fg_manager::presets::MFG_VULKAN {
                 fields = fields.child(
                     div()
@@ -2483,9 +2489,9 @@ impl Manager {
             if context.delta {
                 common = common.child(div().text_xs().text_color(cx.theme().primary).child(
                     self.t(if context.delta_six {
-                        "三角洲专项：默认4X；DLSS最高6X，XeSS最高4X。"
+                        "小南瓜方案默认 4X，DLSS 最高 6X，XeSS 最高 4X。"
                     } else {
-                        "三角洲专项：默认4X；可选跟随游戏、2X、3X、4X。"
+                        "小南瓜方案默认 4X，可选跟随游戏、2X、3X、4X。"
                     }),
                 ));
             }
@@ -2539,16 +2545,24 @@ impl Manager {
                     let supports =
                         |v: &str| rtx_fg_manager::optiscaler_nr::supports_field(param.key, v);
                     if !installed.map_or_else(
-                        || {
-                            self.c.catalog.packages.iter().any(|p| {
-                                p.scheme_id == context.scheme
-                                    && supports(p.upstream_version.as_deref().unwrap_or(&p.version))
-                            })
-                        },
+                        || supports(self.c.current_package().release()),
                         |versions| versions.iter().all(|v| supports(v)),
                     ) {
                         continue;
                     }
+                }
+                if context.profile == rtx_fg_manager::rtxmfg::PROFILE
+                    && rtx_fg_manager::rtxmfg::is_180_key(param.key)
+                    && (mfg_version
+                        .as_ref()
+                        .is_none_or(|v| *v < semver::Version::new(1, 8, 0))
+                        || self
+                            .c
+                            .proxies()
+                            .iter()
+                            .any(|p| p == rtx_fg_manager::mfg_plugin::ENTRY))
+                {
+                    continue;
                 }
                 let value = &options[param.key];
                 let selected = param
@@ -2737,6 +2751,20 @@ impl Manager {
             .when(self.c.boolean("preset_expanded", false), |d| d.child(fields.flex_shrink_0()))
             .into_any_element()
     }
+    fn inspector_menu_width(&self, cx: &App) -> Pixels {
+        let scale = self.scale();
+        let pane = self
+            .split_state
+            .read(cx)
+            .sizes()
+            .get(1)
+            .copied()
+            .map(f32::from)
+            .unwrap_or(384. * scale)
+            .clamp(288. * scale, 432. * scale);
+        px(pane - 32. * scale)
+    }
+
     fn mfg_install_picker(
         &self,
         key: &'static str,
@@ -2745,7 +2773,9 @@ impl Manager {
         choices: Vec<(&'static str, SharedString)>,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let exe = self.c.focus.clone().unwrap_or_default();
+        let exe = self.c.focus.clone();
+        let release = self.c.current_package().release().to_owned();
+        let width = self.inspector_menu_width(cx);
         let view = cx.entity().downgrade();
         let label = choices
             .iter()
@@ -2760,24 +2790,41 @@ impl Manager {
                 Button::new(key)
                     .small()
                     .w_full()
+                    .focus_ring(crate::ui_focus::visible(cx))
+                    .accessibility_label(format!("{} {label}", self.t(title)))
                     .label(label)
                     .icon(IconName::ChevronDown)
                     .disabled(self.c.busy || self.c.read_only)
                     .dropdown_menu(move |mut menu, _, _| {
+                        menu = menu.min_w(width);
+                        if choices.len() > 8 {
+                            menu = menu.scrollable(true).max_h(px(264.));
+                        }
                         for (value, label) in &choices {
                             let value = *value;
                             let view = view.clone();
                             let exe = exe.clone();
+                            let release = release.clone();
                             menu = menu.item(
                                 PopupMenuItem::new(label.clone())
                                     .checked(current == value)
                                     .on_click(move |_, window, cx| {
                                         let _ = view.update(cx, |this, cx| {
-                                            this.act(
-                                                Command::MfgInstallChoice(exe.clone(), key, value),
-                                                window,
-                                                cx,
-                                            )
+                                            if this.c.focus != exe
+                                                || this.c.parameter_profile()
+                                                    != rtx_fg_manager::rtxmfg::PROFILE
+                                                || this.c.current_package().release() != release
+                                            {
+                                                return;
+                                            }
+                                            let command = if key == "mfg_standalone_entry" {
+                                                Command::Proxy(value.into(), true)
+                                            } else if let Some(exe) = &exe {
+                                                Command::MfgInstallChoice(exe.clone(), key, value)
+                                            } else {
+                                                return;
+                                            };
+                                            this.act(command, window, cx)
                                         });
                                     }),
                             );
@@ -2787,16 +2834,126 @@ impl Manager {
             )
             .into_any_element()
     }
+    /// Legacy releases allow several standalone DLLs, never a mix with the ASI.
+    fn mfg_multi_picker(&self, selected: &[String], checks: Div, cx: &Context<Self>) -> Div {
+        use gpui_component::popover::Popover;
+        let title = self.t("DLL 加载入口（可多选）");
+        let label = mfg_dll_summary(selected);
+        let trigger = Button::new("mfg-multiple-trigger")
+            .small()
+            .w_full()
+            .focus_ring(crate::ui_focus::visible(cx))
+            .accessibility_label(format!("{title} {}", selected.join(", ")))
+            .label(label)
+            .tooltip(selected.join(", "))
+            .icon(IconName::ChevronDown)
+            .disabled(self.c.busy || self.c.read_only);
+        let field = div().v_flex().gap_1().child(div().text_sm().child(title));
+        if self.c.busy || self.c.read_only {
+            return field.child(trigger);
+        }
+        field.child(
+            Popover::new("mfg-multiple")
+                .trigger(trigger)
+                .trigger_style(StyleRefinement::default().w_full())
+                .anchor(Anchor::BottomLeft)
+                .w(self.inspector_menu_width(cx))
+                .p_2()
+                .child(
+                    div()
+                        .id("mfg-multiple-items")
+                        .max_h(rems(20.))
+                        .overflow_y_scroll()
+                        .child(checks),
+                ),
+        )
+    }
+
+    fn mfg_modes(
+        &self,
+        selected: &[String],
+        allowed: &[String],
+        multiple: Option<Div>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        use rtx_fg_manager::{mfg_plugin::ENTRY, rtxmfg::PROXIES};
+        let plugin = selected == [ENTRY];
+        let mut row = div().h_flex().w_full().gap_1p5();
+        for (key, name, entry, active) in [
+            ("mfg-dll", self.t("独立 DLL"), "version.dll", !plugin),
+            (
+                "mfg-asi",
+                SharedString::from("MFGUnlocker.asi"),
+                ENTRY,
+                plugin,
+            ),
+        ] {
+            row = row.child(
+                Button::new(key)
+                    .small()
+                    .flex_1()
+                    .min_w_0()
+                    .focus_ring(crate::ui_focus::visible(cx))
+                    .label(name)
+                    .selected(active)
+                    .toggled(active)
+                    .tooltip(if entry == ENTRY && multiple.is_some() {
+                        self.t("插件模式需要游戏已安装 OptiScaler 10。")
+                    } else if entry == ENTRY {
+                        self.t("搭配 OptiScaler 安装")
+                    } else {
+                        self.t("独立 DLL")
+                    })
+                    .disabled(
+                        self.c.busy || self.c.read_only || !allowed.iter().any(|s| s == entry),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if !active {
+                            this.act(Command::Proxy(entry.into(), true), window, cx);
+                        }
+                    })),
+            );
+        }
+        let panel = div().v_flex().w_full().gap_2().child(row);
+        if plugin {
+            return panel;
+        }
+        if let Some(checks) = multiple {
+            return panel.child(self.mfg_multi_picker(selected, checks, cx));
+        }
+        let entries = PROXIES
+            .into_iter()
+            .filter(|&n| allowed.iter().any(|p| p == n))
+            .map(|name| (name, SharedString::from(name)))
+            .collect();
+        let current = PROXIES
+            .into_iter()
+            .find(|n| selected.iter().any(|s| s == n))
+            .unwrap_or("version.dll");
+        panel.child(self.mfg_install_picker(
+            "mfg_standalone_entry",
+            "DLL 加载入口",
+            current,
+            entries,
+            cx,
+        ))
+    }
     fn proxy_panel(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let proxies = self.c.proxies();
         let mut checks = div().grid().grid_cols(2).gap_2().w_full().min_w_0();
+        let id = self.c.cloud_scheme();
+        let catalog = self.c.selected_catalog(&id);
+        let allowed = catalog.proxies(&id);
+        let single = catalog.selection_limit(&id) == 1;
+        let mfg = self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE;
+        let modern_mfg = mfg
+            && rtx_fg_manager::rtxmfg::scene_feed(
+                self.c.current_package().upstream_version.as_deref(),
+            );
+        let plugin = proxies == [rtx_fg_manager::mfg_plugin::ENTRY];
         for n in core::PROXIES {
-            if !self
-                .c
-                .catalog
-                .proxies(&self.c.cloud_scheme())
-                .iter()
-                .any(|p| p == n)
+            if !allowed.iter().any(|p| p == n)
+                || (mfg && (single || plugin || n == rtx_fg_manager::mfg_plugin::ENTRY))
             {
                 continue;
             }
@@ -2813,11 +2970,7 @@ impl Manager {
                             .min_h(rems(1.5))
                             .min_w_0()
                             .truncate()
-                            .child(if n == rtx_fg_manager::mfg_plugin::ENTRY {
-                                "MFGUnlocker.asi"
-                            } else {
-                                n
-                            }),
+                            .child(n),
                     )
                     .tooltip(n)
                     .checked(proxies.iter().any(|s| s == n))
@@ -2832,8 +2985,41 @@ impl Manager {
                     })),
             );
         }
-        let proxy_hint = if self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE {
-            "MFG 单独使用时选一个 DLL。搭配 OptiScaler 时选 MFGUnlocker.asi。"
+        let proxy_hint = if mfg {
+            if plugin {
+                if !single {
+                    "插件模式需要游戏已安装 OptiScaler 10。"
+                } else if self
+                    .c
+                    .games
+                    .iter()
+                    .find(|g| self.c.focus.as_ref() == Some(&g.exe))
+                    .is_some_and(|g| {
+                        g.mfg_host_entry() == rtx_fg_manager::mfg_nightly::EXISTING_ONLY
+                    })
+                {
+                    "沿用现有 OptiScaler，按 Insert 打开菜单。"
+                } else {
+                    "按 Insert 打开菜单，选择 MFG Unlocker。"
+                }
+            } else if modern_mfg {
+                if self
+                    .c
+                    .focus
+                    .as_ref()
+                    .and_then(|exe| self.c.evidence.get(exe))
+                    .and_then(Option::as_ref)
+                    .is_some_and(|e| e.has_dlss_input())
+                {
+                    "已检测到 DLSS，无需另装 2.14.1。按 Backspace 打开菜单。"
+                } else {
+                    "单独安装选一个 DLL，按 Backspace 打开菜单。RTX 游戏缺少 DLSS 时自动补齐启动组件。"
+                }
+            } else if single {
+                "按 Backspace 打开 MFG Unlocker 菜单。"
+            } else {
+                "优先单选 version.dll；不兼容时卸载后换入口。多选可能冲突。"
+            }
         } else if self.c.parameter_profile() == rtx_fg_manager::encore::PROFILE {
             "Insert 打开菜单。建议单选 DLL；ASI 不能与 DLL 同装。多选可能冲突，Bink 原件须保留为 Hooked 文件。"
         } else if self.c.parameter_profile() == rtx_fg_manager::presets::MFG_VULKAN {
@@ -2845,7 +3031,11 @@ impl Manager {
         } else if self.c.parameter_profile() == rtx_fg_manager::transfusion::PROFILE {
             "单选入口：优先 version.dll，也可选 dinput8 / dxgi / winmm。"
         } else if self.c.cloud_scheme() == rtx_fg_manager::upstream040::PIPO_SCHEME
-            && self.c.catalog.selection_limit(&self.c.cloud_scheme()) == 1
+            && self
+                .c
+                .selected_catalog(&self.c.cloud_scheme())
+                .selection_limit(&self.c.cloud_scheme())
+                == 1
         {
             "默认使用 version.dll。不兼容时可卸载后换一个入口。"
         } else if rtx_fg_manager::upstream040::is_profile(&self.c.parameter_profile()) {
@@ -2860,80 +3050,76 @@ impl Manager {
             .w_full()
             .flex_shrink_0()
             .gap_3()
+            .when(mfg, |panel| panel.gap_2())
             .child(
                 div()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(self.t(
-                        if self.c.catalog.selection_limit(&self.c.cloud_scheme()) == 1 {
-                            "DLL 加载入口（单选）"
-                        } else {
-                            "DLL 加载入口（可多选）"
-                        },
-                    )),
+                    .child(self.t(if mfg {
+                        "安装方式"
+                    } else if single {
+                        "DLL 加载入口（单选）"
+                    } else {
+                        "DLL 加载入口（可多选）"
+                    })),
             )
-            .child(checks)
-            .when(
-                self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE
-                    && self
-                        .c
-                        .catalog
-                        .selected(&self.c.cloud_scheme())
-                        .upstream_version
-                        .as_deref()
-                        == Some("1.7.3"),
-                |mut panel| {
-                    let Some(game) = self
-                        .c
-                        .games
+            .child(if mfg {
+                self.mfg_modes(&proxies, &allowed, (!single).then_some(checks), cx)
+            } else {
+                checks
+            })
+            .when(mfg && single, |mut panel| {
+                let Some(game) = self
+                    .c
+                    .games
+                    .iter()
+                    .find(|g| self.c.focus.as_ref() == Some(&g.exe))
+                else {
+                    return panel;
+                };
+                if plugin {
+                    use rtx_fg_manager::mfg_nightly::{EXISTING_ONLY, HOST_ENTRIES};
+                    let current = game.mfg_host_entry();
+                    let mut choices: Vec<_> = HOST_ENTRIES
                         .iter()
-                        .find(|g| self.c.focus.as_ref() == Some(&g.exe))
-                    else {
-                        return panel;
+                        .map(|&name| (name, name.into()))
+                        .collect();
+                    choices.push((EXISTING_ONLY, self.t("只安装插件，沿用已有 OptiScaler")));
+                    let hint = match current {
+                        EXISTING_ONLY if modern_mfg => {
+                            "需要已有的 OptiScaler 10。游戏没有原生输入时请选择自动配套。"
+                        }
+                        EXISTING_ONLY => "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。",
+                        "OptiScaler.asi" => "OptiScaler.asi 需要游戏已有 ASI 加载器。",
+                        _ => "自动安装配套 DLL，已有 OptiScaler 时沿用原文件名。",
                     };
-                    if proxies == [rtx_fg_manager::mfg_plugin::ENTRY] {
-                        use rtx_fg_manager::mfg_nightly::{EXISTING_ONLY, HOST_ENTRIES};
-                        let current = game.mfg_host_entry();
-                        let mut choices: Vec<_> = HOST_ENTRIES
-                            .iter()
-                            .map(|&name| (name, name.into()))
-                            .collect();
-                        choices.push((EXISTING_ONLY, self.t("只安装插件，沿用已有 OptiScaler")));
-                        let hint = match current {
-                            EXISTING_ONLY => {
-                                "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。"
-                            }
-                            "OptiScaler.asi" => "OptiScaler.asi 需要游戏已有 ASI 加载器。",
-                            _ => "新安装使用所选名称。已有 OptiScaler 时沿用原文件名。",
-                        };
-                        panel = panel
-                            .child(self.mfg_install_picker(
-                                "mfg_host_entry",
-                                "OptiScaler 加载入口",
-                                current,
-                                choices,
-                                cx,
-                            ))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(self.t(hint)),
-                            );
-                    }
-                    panel.child(self.mfg_install_picker(
-                        "mfg_menu_language",
-                        "MFG 菜单语言",
-                        game.mfg_menu_language().unwrap_or("region"),
-                        vec![
-                            ("region", self.t("地区默认")),
-                            ("zh-CN", "简体中文".into()),
-                            ("en", "English".into()),
-                        ],
-                        cx,
-                    ))
-                },
-            )
+                    panel = panel
+                        .child(self.mfg_install_picker(
+                            "mfg_host_entry",
+                            "OptiScaler 加载入口",
+                            current,
+                            choices,
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(self.t(hint)),
+                        );
+                }
+                panel.child(self.mfg_install_picker(
+                    "mfg_menu_language",
+                    "MFG 菜单语言",
+                    game.mfg_menu_language().unwrap_or("region"),
+                    vec![
+                        ("region", self.t("地区默认")),
+                        ("zh-CN", "简体中文".into()),
+                        ("en", "English".into()),
+                    ],
+                    cx,
+                ))
+            })
             .child(
                 div()
                     .text_xs()
@@ -3059,10 +3245,7 @@ impl Manager {
             .flex_shrink_0()
             .gap_3()
             .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
-            .child(
-                self.c
-                    .cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())),
-            )
+            .child(self.c.cloud_label(self.c.current_package()))
             .child(
                 div()
                     .text_xs()
@@ -3174,16 +3357,89 @@ impl Manager {
             .into_any_element()
     }
 
+    fn release_menu(&self, cx: &Context<Self>) -> AnyElement {
+        let current = self.c.current_package();
+        let project = self.c.catalog.project(&current.scheme_id);
+        let exe = self.c.focus.clone();
+        let installed = exe.as_ref().and_then(|e| self.c.deployments.get(e));
+        let items = self
+            .c
+            .catalog
+            .releases(project)
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut label = p.release_label();
+                if installed.is_some_and(|d| {
+                    d.parameter_versions.iter().any(|(id, versions)| {
+                        self.c.catalog.project(id) == project && versions.contains(p.release())
+                    })
+                }) {
+                    label.push_str(&format!("  {}", self.c.text("已安装")));
+                } else if i == 0 {
+                    label.push_str(&format!("  {}", self.c.text("最新版")));
+                }
+                (
+                    if current.release() == p.release() {
+                        current.scheme_id.clone()
+                    } else {
+                        p.scheme_id.clone()
+                    },
+                    p.release().to_owned(),
+                    label,
+                    p.release() == current.release(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let view = cx.entity().downgrade();
+        let label = current.release_label();
+        let width = self.inspector_menu_width(cx);
+        Button::new("patch-release")
+            .focus_ring(crate::ui_focus::visible(cx))
+            .small()
+            .w_full()
+            .accessibility_label(format!("{} {label}", self.t("补丁版本")))
+            .label(label)
+            .icon(IconName::ChevronDown)
+            .tooltip(self.c.cloud_label(current))
+            .disabled(self.c.busy || self.c.read_only || items.len() <= 1)
+            .dropdown_menu(move |mut menu, _, _| {
+                menu = menu.min_w(width);
+                for (id, version, label, checked) in &items {
+                    let (id, version, exe, view) =
+                        (id.clone(), version.clone(), exe.clone(), view.clone());
+                    menu = menu.item(
+                        PopupMenuItem::new(label.clone())
+                            .checked(*checked)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    if this.c.focus == exe {
+                                        this.c.choose_release(id.clone(), version.clone());
+                                        cx.notify();
+                                    }
+                                });
+                            }),
+                    );
+                }
+                menu
+            })
+            .into_any_element()
+    }
     fn scheme_menu(&self, selected: usize, series: usize, cx: &mut Context<Self>) -> AnyElement {
         let schemes = self.c.catalog.schemes();
-        let label = self.c.cloud_label(schemes[selected]);
+        let label = self.c.project_name(&schemes[selected].scheme_id);
         let items = schemes
             .iter()
             .enumerate()
+            .filter(|(_, p)| self.c.catalog.project(&p.scheme_id) == p.scheme_id)
             .map(|(i, p)| {
                 (
                     i,
-                    self.c.cloud_label(p),
+                    format!(
+                        "{} · {}",
+                        self.c.project_name(&p.scheme_id),
+                        self.c.project_package(&p.scheme_id).release_label()
+                    ),
                     self.c.catalog.supports_series(&p.scheme_id, series),
                     p.scheme_id.clone(),
                     self.c
@@ -3196,17 +3452,7 @@ impl Manager {
             .collect::<Vec<_>>();
         let gpu_hint = self.t("查看支持显卡范围");
         let incompatible = self.t("不兼容当前显卡系列");
-        let scale = self.scale();
-        let menu_width = self
-            .split_state
-            .read(cx)
-            .sizes()
-            .get(1)
-            .copied()
-            .map(f32::from)
-            .unwrap_or(384. * scale)
-            .clamp(288. * scale, 432. * scale)
-            - 32. * scale;
+        let menu_width = self.inspector_menu_width(cx);
         let view = cx.entity().downgrade();
         Button::new("scheme-picker")
             .focus_ring(crate::ui_focus::visible(cx))
@@ -3217,7 +3463,7 @@ impl Manager {
             .icon(IconName::ChevronDown)
             .disabled(self.c.busy)
             .dropdown_menu(move |mut menu, _, menu_cx| {
-                menu = menu.min_w(px(menu_width)).max_w(px(menu_width));
+                menu = menu.min_w(menu_width).max_w(menu_width);
                 for (i, label, supported, scheme, url) in &items {
                     let (i, supported) = (*i, *supported);
                     let text = if supported {
@@ -3798,9 +4044,10 @@ impl Manager {
             .child(
                 div()
                     .v_flex()
-                    .gap_2()
+                    .gap_1()
                     .child(div().text_sm().child(self.t("适配方案")))
-                    .child(self.scheme_menu(scheme, series, cx)),
+                    .child(self.scheme_menu(scheme, series, cx))
+                    .child(self.release_menu(cx)),
             );
         if let Some(d) = self
             .c
@@ -4312,7 +4559,7 @@ impl Manager {
         let profile = self.c.parameter_profile();
         let context = self.c.preset_context(self.c.focus.as_deref().unwrap_or(""));
         let mut sections = vec![
-            (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+            (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
             (self.t("倍率上限"),self.t(if context.delta && context.delta_six {"三角洲默认4X；DLSS可选跟随游戏、2X—6X，XeSS最高4X。高倍率会增加显存占用，实际帧数与延迟取决于游戏。"} else if context.delta {"三角洲可选跟随游戏、2X、3X、4X，默认4X。4X不是保证四倍FPS，开启后的延迟需实测；旧组件已加载时会保留原运行时。"} else {"默认最多 4X；上游方案可设 5X/6X，实际倍率由游戏自身插件请求，不会增加游戏菜单。"})),
             (self.t("日志级别"),self.t("默认 1 只记录错误；2 用于诊断；3 记录详细过程。0.2.6 的 Vulkan 桥接日志暂不受此开关控制。")),
             (self.t("怎样生效"),self.t("仅保存当前游戏、当前方案的参数。完全退出游戏后点击安装补丁以应用；已部署相同 DLL 时只更新这些参数，保留其他 INI 内容。恢复默认只重置这里的选项。")),
@@ -4322,30 +4569,38 @@ impl Manager {
                 self.t("使用说明"),
                 self.t(rtx_fg_manager::optiscaler_nr::HELP),
             )];
-            let version = &self.c.catalog.selected(&self.c.cloud_scheme()).version;
-            if matches!(version.as_str(), "0.10.11" | "0.10.16") {
+            let version = &self.c.current_package().version;
+            if matches!(version.as_str(), "0.10.11" | "0.10.16" | "0.10.17") {
                 sections.push((self.t("神经渲染预设"),self.t("按 Insert，在「神经渲染预设与校准」中保存或载入画面设置。DX12 下可校准当前效果。卸载时保留你创建的预设。")));
             }
-            if version == "0.10.16" {
+            if matches!(version.as_str(), "0.10.16" | "0.10.17") {
                 sections.push((self.t("多轮神经渲染"), self.t("选择运行两轮或三轮后可分别设置画质。复用首轮计算需要 DX12 和兼容的神经渲染运行库，请让各轮分辨率设置保持自动。重复上次变化时，该轮不再运行模型。")));
             }
         } else if profile == rtx_fg_manager::anr::PROFILE {
             sections = vec![
-                (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("使用说明"), self.t("ANR FG：Insert（Ins）打开菜单。游戏内开启帧生成；默认最高6X，实际倍率由游戏请求。修改参数后重启游戏。")),
                 (self.t("兼容性"), self.t("支持情况取决于游戏的帧生成输入、显卡和驱动。这是 ANR 帧生成，不是 DLSS 神经渲染；上游 SR/RR 尚未发布。已有 OptiScaler 请使用上游 addon，完整包不会覆盖原安装。")),
                 (self.t("Linux"), self.t("Wine/Proton 需为所选入口设置 DLL override，例如 dxgi=n,b；Vulkan 改用 winmm。")),
             ];
         } else if profile == rtx_fg_manager::transfusion::PROFILE {
             sections = vec![
-                (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("请求倍率"), self.t("Transfusion 使用独立 JSON，默认跟随游戏。固定支持2X—6X，5X/6X为实验；动态默认最高4X，目标0跟随显示器刷新率。")),
                 (self.t("兼容性"), self.t("游戏须已有 Streamline DLSS 帧生成；RTX20及RTX20/30 Vulkan仍待实体测试。Smooth Motion不是普通帧生成功能，本版不提供它的开关。")),
                 (self.t("使用说明"), self.t("仅选 version.dll、dinput8.dll、dxgi.dll、winmm.dll 中一个入口。Ctrl+Alt+2—6切换倍率，Ctrl+Alt+G跟随游戏，Ctrl+Alt+D切换动态，Ctrl+Alt+O显示统计；Vulkan统计需要可选ReShade，本版不捆绑。")),
             ];
+        } else if profile == rtx_fg_manager::rtxmfg::PROFILE
+            && rtx_fg_manager::rtxmfg::scene_feed(Some(self.c.current_package().release()))
+        {
+            sections=vec![
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
+                (self.t("安装方式"), self.t("两种方式选一种。独立 DLL 按 Backspace 打开菜单。选择 MFGUnlocker.asi 会自动搭配 OptiScaler，按 Insert 打开菜单。")),
+                (self.t("兼容性"), self.t("优先使用游戏自带的输入。无原生输入时支持 64 位 DX11 和 DX12 游戏。仅需要时添加 2.14.1，不覆盖游戏自带文件。")),
+            ];
         } else if profile == rtx_fg_manager::rtxmfg::PROFILE {
             sections = vec![
-                (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("使用说明"), self.t("MFG 1.7 支持 NR 与独立 XeSS 多帧生成。运行库可在右侧单独安装；管理器参数需退出游戏后应用。独立 XeMFG 使用时请关闭游戏原生 FSR/XeSS 帧生成。")),
                 (self.t("兼容性"), self.t("普通 MFG 只需一个 DLL；插件需要先安装完整的 OptiScaler 10，管理器会更新配套主文件并安装 MFG 插件。两种模式互斥，功能取决于显卡、驱动和游戏。")),
             ];
@@ -4359,9 +4614,7 @@ impl Manager {
             sections = vec![
                 (
                     self.t("当前方案"),
-                    self.c
-                        .cloud_label(self.c.catalog.selected(&self.c.cloud_scheme()))
-                        .into(),
+                    self.c.cloud_label(self.c.current_package()).into(),
                 ),
                 (
                     self.t("帧生成"),
@@ -4374,14 +4627,14 @@ impl Manager {
             ];
         } else if profile == rtx_fg_manager::upstream040::PROFILE_041 {
             sections = vec![
-                (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("使用说明"), self.t("0.4.1 完整包包含 DLSS / XeSS 后端和超分组件。默认 Optimized=1、Preset=A，超分关闭；升级保留已有设置。")),
                 (self.t("兼容性"), self.t("帧生成需要 R580 或更新驱动；XeSS 最高4X，不需另装 Intel DLL。旧代仅2X的 DLSS-G 接口不受支持，游戏仍须自行兼容。")),
                 (self.t("超分辨率"), self.t("M/L 模式会覆盖全部画质档。旧版 On 无等价迁移，请先明确选择；严格无 HUD 模式可能使缺少输入的游戏退出，建议自动。")),
             ];
         } else if profile == "upstream040" {
             sections = vec![
-                (self.t("当前方案"), self.c.cloud_label(self.c.catalog.selected(&self.c.cloud_scheme())).into()),
+                (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("使用说明"), self.t("首次完整下载 0.4.0 组件，六种代理只安装一个入口。默认 Optimized=2，SR 关闭；升级时保留已有设置。")),
                 (self.t("怎样生效"), self.t("游戏完全退出后安装或应用参数。帧生成、超分与 Runtime 分别设置；选择方案不会增加游戏原本没有的图形接口支持。")),
             ];
@@ -4394,7 +4647,7 @@ impl Manager {
             sections.insert(1,(self.t("初始方案"),self.t("RTX20 使用 SM75 R2，RTX30 使用原始 SM86。只提供补丁开关、倍率上限和日志级别，不支持新版内核档位或 UI 重组。")));
         }
         if context.delta {
-            sections.insert(1, (self.t("三角洲专项"), self.t(if context.delta_six {
+            sections.insert(1, (self.t("小南瓜方案"), self.t(if context.delta_six {
                 "三角洲使用独立缓存中的 Streamline 2.14.16 与配套帧生成运行库，不覆盖游戏原文件。更改后需完全退出游戏并应用参数。"
             } else { "本扩展方案通过同一倍率选项联动三角洲专项：跟随游戏和2X使用原始运行时，3X/4X使用独立缓存中的多帧组件。不会增加游戏菜单或覆盖原游戏组件；更改后退出游戏并点安装应用。" })));
         }
@@ -5563,6 +5816,15 @@ fn fitted_bounds(work: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::centered_at(work.center(), size(width, height))
 }
 
+fn mfg_dll_summary(selected: &[String]) -> String {
+    match selected {
+        [] => "version.dll".into(),
+        [only] => only.clone(),
+        [first, second] => format!("{first}, {second}"),
+        [first, rest @ ..] => format!("{first}  +{}", rest.len()),
+    }
+}
+
 #[cfg(test)]
 fn game_display_name(title: &str, exe: &str) -> String {
     rtx_fg_manager::game_names::original(&rtx_fg_manager::scanner::Game {
@@ -5577,6 +5839,41 @@ mod layout_tests {
     use super::{GameFilter, deployment_label, fitted_bounds, game_display_name};
     use gpui::component::tag::TagVariant;
     use gpui::{Bounds, point, px, size};
+    #[test]
+    fn mfg_picker_keeps_each_releases_own_selection_rules() {
+        use rtx_fg_manager::{cloud, mfg_plugin, rtxmfg, rtxmfg_upgrade};
+        let c = cloud::bundled();
+        for (version, single) in [
+            ("1.6.1", false),
+            ("1.7.0", false),
+            ("1.7.1", false),
+            ("1.7.2", false),
+            ("1.7.3", true),
+            ("1.8.0", true),
+        ] {
+            let package = c
+                .releases(rtxmfg_upgrade::SCHEME)
+                .into_iter()
+                .find(|p| p.release() == version)
+                .expect("MFG release");
+            let id = &package.scheme_id;
+            let selected = c.for_release(id, version);
+            let entries = selected.proxies(id);
+            assert_eq!(selected.selection_limit(id) == 1, single, "{version}");
+            assert!(entries.iter().any(|name| name == mfg_plugin::ENTRY));
+            assert!(
+                rtxmfg::PROXIES
+                    .iter()
+                    .all(|name| entries.iter().any(|entry| entry == name))
+            );
+            assert_eq!(rtxmfg::scene_feed(Some(version)), version == "1.8.0");
+        }
+        let dlls = ["version.dll", "winmm.dll", "dxgi.dll"].map(str::to_owned);
+        assert_eq!(super::mfg_dll_summary(&dlls[..1]), "version.dll");
+        assert_eq!(super::mfg_dll_summary(&dlls[..2]), "version.dll, winmm.dll");
+        assert_eq!(super::mfg_dll_summary(&dlls), "version.dll  +2");
+    }
+
     #[test]
     fn sidebar_starts_collapsed_and_remembers_an_explicit_choice() {
         let mut fresh = serde_json::json!({});

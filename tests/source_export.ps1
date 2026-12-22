@@ -31,7 +31,8 @@ foreach ($inputFile in @('rust/assets/manager.manifest', 'vendor/gpui_fast_windo
                          'recommendations/tests/load.test.mjs')) {
     if (-not (Test-Path -LiteralPath (Join-Path $accepted $inputFile) -PathType Leaf)) { throw "Missing manager or service input: $inputFile" }
 }
-foreach ($menuFile in @('tools/package_mfg_menu.py', 'packaging/optiscaler-menu-zh-CN/mfg-1.7.3-host.patch', 'packaging/optiscaler-menu-zh-CN/mfg-overlay.tsv', 'rust/assets/mfg-optiscaler-menu.json')) {
+foreach ($menuFile in @('tools/package_mfg_menu.py', 'packaging/optiscaler-menu-zh-CN/mfg-1.7.3-host.patch', 'packaging/optiscaler-menu-zh-CN/mfg-overlay.tsv', 'rust/assets/mfg-optiscaler-menu.json',
+                        'tools/package_mfg_180.py', 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.17.patch', 'rust/assets/support/starry-pumpkin.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $accepted $menuFile) -PathType Leaf)) { throw "Missing MFG menu build input: $menuFile" }
 }
 foreach ($relativeFile in @('log/private.json', 'app/main.py', 'rust/native/private.hpp', 'runtime/private.txt', 'AGENTS.md', 'RELEASE_WORKFLOW.md', 'app/tools/aria2c.exe')) {

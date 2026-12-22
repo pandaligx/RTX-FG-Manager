@@ -83,9 +83,11 @@ Add-File 'tools/build_game_names.py'
 Add-File 'tools/package_optiscaler_nr.py'
 Add-File 'tools/package_optiscaler_accel.py'
 Add-File 'tools/package_mfg_menu.py'
+Add-File 'tools/package_mfg_180.py'
 Add-File 'packaging/optiscaler-menu-zh-CN/mfg-1.7.3-host.patch'
 Add-File 'packaging/optiscaler-menu-zh-CN/mfg-overlay.tsv'
 Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch'
+Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.17.patch'
 foreach ($name in @('README.md', 'LICENSE.upstream', 'OFL-Noto.txt', 'MenuZh.h', 'build_menu.py', 'overlay.tsv', 'upstream-zh-CN.txt', 'verify_menu.cpp', 'optiscaler-0.9.97.patch', 'optiscaler-0.9.98.patch', 'optiscaler-0.10.0.patch', 'optiscaler-0.10.10.patch', 'optiscaler-0.10.11.patch')) {
     Add-File "packaging/optiscaler-menu-zh-CN/$name"
 }

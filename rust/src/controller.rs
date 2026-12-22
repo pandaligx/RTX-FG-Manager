@@ -54,6 +54,7 @@ pub enum Event {
         epoch: u64,
         consistent: bool,
     },
+    InstalledRelease(String, String, String),
     PresetApplied(String, String, rtx_fg_manager::presets::Values),
     PresetReadFailed(String, String, bool, u64),
     Devices(Vec<gpu_alias::Device>),
@@ -358,7 +359,9 @@ fn read_json_preset_values(
         rtx_fg_manager::optiscaler_nr::PROFILE => rtx_fg_manager::optiscaler_nr::CONFIG,
         rtx_fg_manager::anr::PROFILE => rtx_fg_manager::anr::CONFIG,
         rtx_fg_manager::encore::PROFILE => rtx_fg_manager::encore::CONFIG,
-        rtx_fg_manager::rtxmfg::PROFILE => rtx_fg_manager::rtxmfg::CONFIG,
+        rtx_fg_manager::rtxmfg::PROFILE => core::record(&target.directory)?
+            .as_ref()
+            .map_or(rtx_fg_manager::rtxmfg::CONFIG, core::Record::config_name),
         rtx_fg_manager::upstream040::PROFILE
         | rtx_fg_manager::upstream040::PROFILE_041
         | rtx_fg_manager::upstream040::PROFILE_043 => core::INI,
@@ -413,6 +416,8 @@ fn display_stamp(target: &core::DeploymentTarget) -> Result<Vec<(u64, u64)>> {
             ".rtx-fg-runtimes/xemfg/ownership.json",
             core::INI,
             rtx_fg_manager::rtxmfg::CONFIG,
+            rtx_fg_manager::rtxmfg::MOD_CONFIG,
+            rtx_fg_manager::rtxmfg::MOD_UI_CONFIG,
             rtx_fg_manager::transfusion::CONFIG,
             rtx_fg_manager::anr::CONFIG,
             "OptiScaler.ini",
@@ -864,13 +869,10 @@ impl Controller {
     pub fn cloud_label(&self, p: &cloud::Package) -> String {
         let name = match p.scheme_id.as_str() {
             "upstream-0.3.5-310-9" => {
-                return format!(
-                    "Dlssg_for_sm86 · {}",
-                    p.upstream_version.as_deref().unwrap_or(&p.version)
-                );
+                return format!("Dlssg_for_sm86 · {}", p.release_label());
             }
-            "rtxfg-0.3.5-dx12-vulkan" => {
-                Some("Dlssg_for_sm86 · 0.3.5 · 额外支持三角洲专用 · DX12/Vulkan")
+            cloud::DELTA_SCHEME | cloud::DELTA_041_SCHEME => {
+                return format!("{} · {}", self.text("小南瓜方案"), p.release_label());
             }
             upstream040::PIPO_SCHEME => {
                 let version = p.upstream_version.as_deref().unwrap_or(&p.version);
@@ -900,6 +902,116 @@ impl Controller {
                 .cloned()
                 .unwrap_or_else(|| self.text(&p.label))
         })
+    }
+    pub fn project_name(&self, id: &str) -> String {
+        let name = match self.catalog.project(id) {
+            upstream040::SCHEME => "Dlssg_for_sm86",
+            cloud::DELTA_041_SCHEME | cloud::DELTA_SCHEME => "小南瓜方案",
+            upstream040::PIPO_SCHEME => "Dlssg_for_sm86-MFG-version",
+            rtx_fg_manager::rtxmfg_upgrade::SCHEME => "MFG Unlocker",
+            rtx_fg_manager::encore::SCHEME => "RTX Encore",
+            rtx_fg_manager::anr::SCHEME => "ANR FG",
+            rtx_fg_manager::optiscaler_nr::SCHEME => "OptiScaler-NR-PreSR-MFG",
+            _ => return self.cloud_label(self.catalog.selected(id)),
+        };
+        self.text(name)
+    }
+    fn release_choice(&self, exe: Option<&str>, id: &str) -> Option<&str> {
+        let game = exe.and_then(|e| self.games.iter().find(|g| g.exe == e));
+        game.and_then(|g| g.extra.get("release_choices"))
+            .or_else(|| exe.is_none().then(|| &self.state["release_choices"]))
+            .and_then(|v| v.get(id))
+            .and_then(Value::as_str)
+    }
+    /// Older receipts in one project may have different scheme IDs.
+    pub fn project_package(&self, id: &str) -> &cloud::Package {
+        let project = self.catalog.project(id);
+        if self.catalog.project(&self.cloud_scheme()) == project {
+            return self.current_package();
+        }
+        let exe = self.focus.as_deref();
+        let saved = self.release_choice(exe, project);
+        if let Some((installed, _, _)) = exe
+            .and_then(|e| self.deployments.get(e))
+            .and_then(|d| d.common.as_ref())
+            && self.catalog.project(installed) == project
+            && self.catalog.is_installable(installed)
+        {
+            let package = self.package_for(exe, installed);
+            if saved.is_none_or(|v| v == package.release()) {
+                return package;
+            }
+        }
+        saved
+            .and_then(|v| {
+                self.catalog
+                    .releases(project)
+                    .into_iter()
+                    .find(|p| p.release() == v)
+            })
+            .unwrap_or_else(|| self.package_for(exe, project))
+    }
+    pub fn package_for(&self, exe: Option<&str>, id: &str) -> &cloud::Package {
+        let saved = self.release_choice(exe, id);
+        let installed = exe
+            .and_then(|e| self.deployments.get(e))
+            .and_then(|d| d.parameter_versions.get(id))
+            .filter(|set| set.len() == 1)
+            .and_then(|set| set.first())
+            .map(String::as_str);
+        saved
+            .into_iter()
+            .chain(installed)
+            .find_map(|version| self.catalog.release_package(id, version))
+            .unwrap_or_else(|| self.catalog.selected(id))
+    }
+    pub fn current_package(&self) -> &cloud::Package {
+        self.package_for(self.focus.as_deref(), &self.cloud_scheme())
+    }
+    pub fn selected_catalog(&self, id: &str) -> std::borrow::Cow<'_, cloud::Catalog> {
+        self.catalog
+            .for_release(id, self.package_for(self.focus.as_deref(), id).release())
+    }
+    pub fn choose_release(&mut self, id: String, version: String) {
+        if self.busy
+            || self.read_only
+            || self.closing
+            || !self.catalog.is_installable(&id)
+            || self.catalog.project(&self.cloud_scheme()) != self.catalog.project(&id)
+            || self.catalog.release_package(&id, &version).is_none()
+        {
+            return;
+        }
+        let series = self.cloud_series();
+        let mut entries = self.proxies();
+        let selected = self.catalog.for_release(&id, &version);
+        let allowed = selected.proxies(&id);
+        entries.retain(|e| allowed.contains(e));
+        if entries.is_empty() || entries.len() > selected.selection_limit(&id) {
+            entries = vec![
+                allowed
+                    .iter()
+                    .find(|s| *s == "version.dll")
+                    .unwrap_or(&allowed[0])
+                    .clone(),
+            ];
+        }
+        let choices = if let Some(exe) = &self.focus {
+            let Some(game) = self.games.iter_mut().find(|g| &g.exe == exe) else {
+                return;
+            };
+            game.extra
+                .entry("release_choices")
+                .or_insert_with(|| json!({}))
+        } else {
+            &mut self.state["release_choices"]
+        };
+        if !choices.is_object() {
+            *choices = json!({});
+        }
+        choices[&id] = json!(version);
+        choices[self.catalog.project(&id)] = json!(version);
+        self.set_selection(id, series, entries);
     }
     pub fn cloud_scheme(&self) -> String {
         self.scheme_for(self.focus.as_deref())
@@ -1034,7 +1146,10 @@ impl Controller {
             .parameter_profile
     }
     fn parameter_policy(&self, exe: &str, scheme: &str) -> cloud::Policy {
-        let mut policy = self.catalog.scheme_policies[scheme].clone();
+        let mut policy = self
+            .catalog
+            .release_policy(scheme, self.package_for(Some(exe), scheme).release())
+            .expect("a selectable scheme has a parameter policy");
         if let Some(installed) = self.deployments.get(exe)
             && installed.schemes.contains(scheme)
             && installed
@@ -1307,8 +1422,8 @@ impl Controller {
                 .unwrap()
                 .extra
                 .insert("delta_clamp_notified".into(), json!(true));
-            self.log("三角洲专项最高支持4X，原5X/6X已调整为4X");
-            self.notice = Some("三角洲专项最高支持4X，原5X/6X已调整为4X".into());
+            self.log("所选旧版最高支持 4X，已将倍率调整为 4X。");
+            self.notice = Some("所选旧版最高支持 4X，已将倍率调整为 4X。".into());
         }
         self.save();
     }
@@ -2434,6 +2549,7 @@ impl Controller {
                     json!([
                         targets,
                         scheme,
+                        self.package_for(Some(&game.exe), &scheme).release(),
                         self.series_for(Some(&game.exe)),
                         self.proxies_for(Some(&game.exe)),
                         self.explicit_preset_values(&game.exe, &scheme),
@@ -2445,23 +2561,16 @@ impl Controller {
         let inputs = json!([self.focus, self.catalog.revision, paths, games]);
         core::hash(inputs.to_string().as_bytes())
     }
-    fn has_patch_options(&self, scheme: &str) -> bool {
-        self.catalog
-            .packages
-            .iter()
-            .filter(|p| p.scheme_id == scheme)
-            .any(|p| {
-                let version = p.upstream_version.as_deref().unwrap_or(&p.version);
-                match scheme {
-                    rtx_fg_manager::optiscaler_nr::SCHEME => true,
-                    rtx_fg_manager::encore::SCHEME => {
-                        rtx_fg_manager::encore::supports_200(Some(version))
-                    }
-                    id if dlssg_native_options(id) => semver::Version::parse(version)
-                        .is_ok_and(|v| v >= semver::Version::new(0, 4, 2)),
-                    _ => false,
-                }
-            })
+    fn has_patch_options(&self, exe: &str, scheme: &str) -> bool {
+        let version = self.package_for(Some(exe), scheme).release();
+        match scheme {
+            rtx_fg_manager::optiscaler_nr::SCHEME => true,
+            rtx_fg_manager::encore::SCHEME => rtx_fg_manager::encore::supports_200(Some(version)),
+            id if dlssg_native_options(id) => {
+                semver::Version::parse(version).is_ok_and(|v| v >= semver::Version::new(0, 4, 2))
+            }
+            _ => false,
+        }
     }
     fn prepare_patch_options(&mut self, paths: BTreeSet<String>) {
         self.selected_native_components.clear();
@@ -2475,8 +2584,8 @@ impl Controller {
             })
             .filter_map(|g| {
                 let scheme = self.scheme_for(Some(&g.exe));
-                self.has_patch_options(&scheme).then(|| {
-                    let package = self.catalog.selected(&scheme);
+                self.has_patch_options(&g.exe, &scheme).then(|| {
+                    let package = self.package_for(Some(&g.exe), &scheme);
                     let miles_patch = rtx_fg_manager::delta::uses_miles_ini(
                         Some(&scheme),
                         package
@@ -2508,26 +2617,6 @@ impl Controller {
                 )
             }) || self.devices.is_empty()
                 && runtime_files::opti_accel::supports_model(&self.gpu));
-        let nis_available = self.catalog.packages.iter().any(|p| {
-            p.scheme_id == rtx_fg_manager::encore::SCHEME
-                && rtx_fg_manager::encore::supports_220(
-                    p.upstream_version.as_deref().or(Some(&p.version)),
-                )
-        });
-        let mwsr_available = self.catalog.packages.iter().any(|p| {
-            p.scheme_id == rtx_fg_manager::encore::SCHEME
-                && rtx_fg_manager::encore::value_available(
-                    "dlssWithoutGameDlssEngine",
-                    "mwsr",
-                    p.upstream_version.as_deref().or(Some(&p.version)),
-                )
-        });
-        let fsr1_available = self.catalog.packages.iter().any(|p| {
-            p.scheme_id == rtx_fg_manager::encore::SCHEME
-                && rtx_fg_manager::encore::supports_230(
-                    p.upstream_version.as_deref().or(Some(&p.version)),
-                )
-        });
         self.begin_work("检查安装内容");
         self.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.cancel.clone();
@@ -2591,9 +2680,14 @@ impl Controller {
                             available,
                         );
                         choice.installed = installed;
-                        choice.nis_available = nis_available;
-                        choice.fsr1_available = fsr1_available;
-                        choice.mwsr_available = mwsr_available;
+                        choice.nis_available = rtx_fg_manager::encore::supports_220(Some(&version));
+                        choice.fsr1_available =
+                            rtx_fg_manager::encore::supports_230(Some(&version));
+                        choice.mwsr_available = rtx_fg_manager::encore::value_available(
+                            "dlssWithoutGameDlssEngine",
+                            "mwsr",
+                            Some(&version),
+                        );
                         if rtx_fg_manager::runtime_files::inspect(&target, "encorefg").managed {
                             choice.native_streamline = false;
                             choice.native_fg = false;
@@ -2771,7 +2865,7 @@ impl Controller {
         self.encore_components.clear();
         if !clean
             && self.games.iter().any(|g| {
-                self.has_patch_options(&self.scheme_for(Some(&g.exe)))
+                self.has_patch_options(&g.exe, &self.scheme_for(Some(&g.exe)))
                     && g.deployment_executables()
                         .iter()
                         .any(|p| targets.contains(p))
@@ -2816,7 +2910,7 @@ impl Controller {
             return self.cleanup_fingerprint();
         }
         core::hash(serde_json::to_string(&json!({"games": self.games, "focus": self.focus,
-            "scheme": self.cloud_scheme(), "catalog":self.catalog.revision,"series": self.cloud_series(), "proxies": self.proxies()})).unwrap_or_default().as_bytes())
+            "scheme": self.cloud_scheme(), "release":self.current_package().release(), "catalog":self.catalog.revision,"series": self.cloud_series(), "proxies": self.proxies()})).unwrap_or_default().as_bytes())
     }
     fn retry_request(&self, action: RetryAction) -> RetryRequest {
         RetryRequest {
@@ -3028,6 +3122,13 @@ impl Controller {
                 &cancel,
                 |p| c.send(Event::PayloadProgress(p)),
             )?;
+            if patch_written {
+                c.send(Event::InstalledRelease(
+                    game.exe.clone(),
+                    recipe.scheme.clone(),
+                    version,
+                ));
+            }
             if action.parameters()
                 && let Some(snapshot) =
                     inspect_game_parameters(&game, &catalog, rtx_fg_manager::presets::inspect_at)?
@@ -3386,6 +3487,9 @@ impl Controller {
                     targets,
                     game.clone(),
                     scheme.clone(),
+                    self.package_for(Some(&game.exe), &scheme)
+                        .release()
+                        .to_owned(),
                     self.series_for(Some(&game.exe)),
                     self.proxies_for(Some(&game.exe)),
                     self.preset_values_for(&game.exe, &scheme),
@@ -3417,7 +3521,7 @@ impl Controller {
         self.channel.operation(move |c| {
             let guards = jobs
                 .iter()
-                .flat_map(|(_, targets, game, _, _, _, _, _)| {
+                .flat_map(|(_, targets, game, _, _, _, _, _, _)| {
                     targets
                         .iter()
                         .map(|p| game.deployment_target(std::path::Path::new(p)))
@@ -3429,7 +3533,8 @@ impl Controller {
             }
             if !clean {
                 let mut queue = Vec::new();
-                for (_, targets, game, scheme, series, proxies, _, _) in &jobs {
+                for (_, targets, game, scheme, version, series, proxies, _, _) in &jobs {
+                    let catalog = catalog.for_release(scheme, version);
                     // Keep invalid destinations out of both downloads and their UI plan.
                     if targets.iter().any(|exe| ensure_directory_outside_data(&game.deployment_target(std::path::Path::new(exe)).directory,&data).is_err()) { continue; }
                     if let Ok(files) = cloud::download_files_for_host(&catalog, scheme, *series, proxies, game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY) {
@@ -3443,7 +3548,7 @@ impl Controller {
                         }
                         if needs_nr { queue.push(rtx_fg_manager::neural_runtime::OptiScalerCompanion::download()?); }
                         if targets.iter().any(|exe| selected_native.opti_accel.contains(exe)) {
-                            queue.push(runtime_files::opti_accel::download_file()?);
+                            queue.push(runtime_files::opti_accel::download_file(version)?);
                         }
                     }
                     if dlssg_native_options(scheme) {
@@ -3464,7 +3569,8 @@ impl Controller {
                 if !queue.is_empty() { c.send(Event::PayloadProgress(cloud::CloudProgress { transfer:rtx_fg_manager::transfer::Progress::plan(queue),proxy:String::new(),package_index:0,package_count:0 })); }
             }
             let mut errors = Vec::new();
-            for (primary, targets, game, scheme, series, proxies, options, overrides) in jobs {
+            for (primary, targets, game, scheme, version, series, proxies, options, overrides) in jobs {
+                let catalog = catalog.for_release(&scheme, &version);
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
@@ -3517,7 +3623,7 @@ impl Controller {
                                 if selected_native.opti_accel.contains(&target.game_exe.display().to_string()) {
                                     runtime_files::opti_accel::preflight(target, &catalog.selected(&scheme).version)?;
                                     if opti_accel.is_none() {
-                                        opti_accel = Some(runtime_files::opti_accel::Component::prepare(catalog.prefer_github, &cancel, &mut runtime_progress)?);
+                                        opti_accel = Some(runtime_files::opti_accel::Component::prepare(&version,catalog.prefer_github, &cancel, &mut runtime_progress)?);
                                     }
                                 }
                             }
@@ -3973,8 +4079,11 @@ impl Controller {
     }
     pub fn proxies_for(&self, exe: Option<&str>) -> Vec<String> {
         let scheme = self.scheme_for(exe);
-        let allowed = self.catalog.proxies(&scheme);
-        let limit = self.catalog.selection_limit(&scheme);
+        let catalog = self
+            .catalog
+            .for_release(&scheme, self.package_for(exe, &scheme).release());
+        let allowed = catalog.proxies(&scheme);
+        let limit = catalog.selection_limit(&scheme);
         let pipo_single = scheme == upstream040::PIPO_SCHEME && limit == 1;
         let saved = exe
             .and_then(|e| self.games.iter().find(|g| g.exe == e))
@@ -4536,7 +4645,7 @@ impl Controller {
                                 if game.extra.get("delta_clamp_notified") != Some(&json!(true)) {
                                     game.extra
                                         .insert("delta_clamp_notified".into(), json!(true));
-                                    self.log("三角洲专项最高支持4X，原5X/6X已调整为4X");
+                                    self.log("所选旧版最高支持 4X，已将倍率调整为 4X。");
                                     self.save();
                                 }
                             }
@@ -4575,6 +4684,20 @@ impl Controller {
                         }
                         self.log(&error);
                         self.warning = Some(error);
+                    }
+                }
+                Event::InstalledRelease(exe, scheme, version) => {
+                    if let Some(game) = self.games.iter_mut().find(|game| game.exe == exe) {
+                        let choices = game
+                            .extra
+                            .entry("release_choices")
+                            .or_insert_with(|| json!({}));
+                        if !choices.is_object() {
+                            *choices = json!({});
+                        }
+                        choices[&scheme] = json!(version);
+                        choices[self.catalog.project(&scheme)] = json!(version);
+                        self.save();
                     }
                 }
                 Event::PresetApplied(exe, scheme, values) => {
@@ -5872,6 +5995,38 @@ mod tests {
             Some(dir.path().join("test.json")),
         );
         (dir, c)
+    }
+
+    #[test]
+    fn version_picker_preserves_legacy_family_and_is_isolated_per_game() {
+        let (_dir, mut c) = controller();
+        let pumpkin = cloud::DELTA_041_SCHEME;
+        let old = cloud::DELTA_SCHEME;
+        let pipo = upstream040::PIPO_SCHEME;
+        for exe in ["A.exe", "B.exe"] {
+            c.games.push(Game {
+                exe: exe.into(),
+                ..Default::default()
+            });
+        }
+        c.focus = Some("A.exe".into());
+        c.set_selection(pumpkin.into(), 1, vec!["version.dll".into()]);
+        c.choose_release(old.into(), "0.3.5".into());
+        assert_eq!(c.current_package().scheme_id, old);
+        c.set_selection(pipo.into(), 1, vec!["dxgi.dll".into()]);
+        assert_eq!(c.project_package(pumpkin).release(), "0.3.5");
+        c.choose_release(pipo.into(), "0.4.2-pipo".into());
+        assert_eq!(c.selected_catalog(pipo).selection_limit(pipo), 6);
+        c.choose_release(pipo.into(), "1.8.0".into());
+        assert_eq!(c.current_package().release(), "0.4.2-pipo");
+        c.focus = Some("B.exe".into());
+        assert_eq!(c.project_package(pumpkin).release(), "0.4.3+rtxfg.1");
+        assert_eq!(c.project_package(pipo).release(), "0.4.5-pipo");
+        c.focus = Some("A.exe".into());
+        let selected = c.project_package(pumpkin).scheme_id.clone();
+        c.set_selection(selected, 1, vec!["version.dll".into()]);
+        assert_eq!(c.current_package().release(), "0.3.5");
+        assert_eq!(c.project_package(pipo).release(), "0.4.2-pipo");
     }
 
     #[test]
@@ -7437,7 +7592,7 @@ mod tests {
         let (_dir, mut c) = controller();
         let scheme = rtx_fg_manager::upstream040::SCHEME;
         let fallback = "dlssg-0.4.2-stock-compat";
-        let suspended = cloud::DELTA_SCHEME;
+        let suspended = "retired-legacy-profile";
         assert!(!c.catalog.scheme_policies.contains_key(suspended));
         let exe = "A.exe";
         let old = rtx_fg_manager::presets::defaults("upstream040", &BTreeMap::new());
@@ -7658,12 +7813,10 @@ mod tests {
     #[test]
     fn legacy_035_settings_migrate_to_040_without_overwriting_scheme_values() {
         let (_dir, mut c) = controller();
-        c.catalog
-            .scheme_policies
-            .get_mut(rtx_fg_manager::upstream040::SCHEME)
-            .unwrap()
-            .parameter_profile = "upstream040".into();
         let scheme = c.catalog.default_scheme.clone();
+        // A real historical download supplies the 0.4.0 INI contract.
+        c.catalog = c.catalog.for_release(&scheme, "0.4.0").into_owned();
+        assert_eq!(c.catalog.selected(&scheme).version, "0.4.0");
         c.games = vec![Game {
             exe: "A.exe".into(),
             extra: [(

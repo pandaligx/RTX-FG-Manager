@@ -482,7 +482,11 @@ impl Snapshot {
             if c.kind == opti_streamline::KIND {
                 files.push(opti_streamline::download_file()?);
             } else if c.kind == opti_accel::KIND {
-                files.push(opti_accel::download_file()?);
+                files.push(opti_accel::download_file(
+                    c.package_version
+                        .as_deref()
+                        .context("OptiScaler 扩展版本不匹配")?,
+                )?);
             } else if c.kind == yanyun::KIND {
                 files.push(yanyun::download_file()?);
             } else if c.source == "managed" {
@@ -879,7 +883,14 @@ impl Snapshot {
                     sl.install(target)?;
                 }
             } else if c.kind == opti_accel::KIND {
-                let ext = opti_accel::Component::prepare(github, cancel, &mut report)?;
+                let ext = opti_accel::Component::prepare(
+                    c.package_version
+                        .as_deref()
+                        .context("OptiScaler 扩展版本不匹配")?,
+                    github,
+                    cancel,
+                    &mut report,
+                )?;
                 for target in &needed {
                     ensure!(
                         !cancel.load(std::sync::atomic::Ordering::Relaxed),

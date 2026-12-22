@@ -1619,7 +1619,12 @@ impl Recommendations {
             .cloned()
             .unwrap_or_else(|| recipe.scheme.clone());
         let base = name.split('·').next().unwrap_or(&name).trim();
-        let displayed_version = if recipe.scheme == rtx_fg_manager::anr::SCHEME {
+        let displayed_version = if let Some(p) = self
+            .catalog
+            .release_package(&recipe.scheme, &recipe.patch_version)
+        {
+            p.release_label()
+        } else if recipe.scheme == rtx_fg_manager::anr::SCHEME {
             rtx_fg_manager::anr::display_version(&recipe.patch_version)
         } else {
             recipe.patch_version.clone()

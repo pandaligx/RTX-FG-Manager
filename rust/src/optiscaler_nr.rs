@@ -496,6 +496,7 @@ pub(crate) fn generated_opti_log(path: &Path) -> Result<bool> {
                 || l.contains("OptiScaler v0.10.10")
                 || l.contains("OptiScaler v0.10.11")
                 || l.contains("OptiScaler v0.10.16")
+                || l.contains("OptiScaler v0.10.17")
                 || l.contains("OptiScaler v10.0.0")
                 || l.contains("OptiScaler working as")
         }))

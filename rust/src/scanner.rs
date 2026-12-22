@@ -781,6 +781,9 @@ pub struct Evidence {
     pub super_resolution: bool,
     /// Streamline SR wrapper alone is a clue, not a complete SR runtime.
     pub super_resolution_plugin: bool,
+    /// Alternative frame/upscaling inputs for MFG. Not evidence of NVIDIA FG.
+    pub mfg_fsr_frame_input: bool,
+    pub mfg_other_upscaler: bool,
     pub component_paths: Vec<PathBuf>,
     /// Display-only: a game folder contains both the Streamline NR plugin and its runtime.
     pub native_neural_runtimes: Vec<PathBuf>,
@@ -812,6 +815,19 @@ impl Evidence {
                 })
             })
     }
+    /// MFG's optional RTX scene-feed loader is only for games without DLSS.
+    /// An interposer by itself can belong to e.g. Reflex and is insufficient.
+    pub fn has_dlss_input(&self) -> bool {
+        self.neural_input()
+            || self.super_resolution_plugin
+            || self.frame_generation
+            || self.frame_integration_paths.iter().any(|p| {
+                p.file_name().is_some_and(|n| {
+                    n.eq_ignore_ascii_case("sl.dlss_g.dll")
+                        || n.eq_ignore_ascii_case("nvngx_dlssg.dll")
+                })
+            })
+    }
     pub fn neural_input(&self) -> bool {
         self.super_resolution
             || self.component_paths.iter().any(|p| {
@@ -826,6 +842,8 @@ pub(crate) fn patch_runtime_directory(name: &str) -> bool {
         "dlssg_sm86",
         "rtx-encore-runtimes",
         "rtxmfg-xess",
+        "rtxmfg-streamline",
+        "mfg-unlocker",
         "optiscaler",
         ".rtx-fg-nr",
         ".rtx-fg-runtimes",
@@ -915,6 +933,14 @@ fn inspect_with_limits(
                 match name.as_str() {
                     "sl.dlss_nr.dll" => has_nr_plugin = true,
                     "nvngx_dlssnr.dll" => nr_runtime = Some(row.path()),
+                    "amd_fidelityfx_framegeneration_dx12.dll"
+                    | "amd_fidelityfx_framegeneration_vk.dll"
+                    | "ffx_fsr3frameinterpolation_x64.dll" => result.mfg_fsr_frame_input = true,
+                    "libxess.dll"
+                    | "libxess_dx11.dll"
+                    | "ffx_fsr3upscaler_x64.dll"
+                    | "amd_fidelityfx_upscaler_dx12.dll"
+                    | "amd_fidelityfx_upscaler_vk.dll" => result.mfg_other_upscaler = true,
                     _ => {}
                 }
                 if [

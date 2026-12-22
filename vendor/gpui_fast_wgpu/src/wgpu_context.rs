@@ -486,6 +486,8 @@ impl WgpuContext {
         let required_limits = base_limits
             .using_resolution(adapter.limits())
             .using_alignment(adapter.limits());
+        let required_limits =
+            crate::fast::limits::clamp_unused_limits(required_limits, &adapter.limits());
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {

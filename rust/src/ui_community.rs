@@ -674,7 +674,8 @@ impl CommunityView {
             .upgrade()
             .map(|o| {
                 let c = &o.read(cx).c;
-                let p = c.catalog.selected(&profile.scheme);
+                let p = c.catalog.release_package(&profile.scheme, &profile.content.patch_version)
+                    .unwrap_or_else(||c.catalog.selected(&profile.scheme));
                 p.upstream_version
                     .as_deref()
                     .unwrap_or(&p.version)
@@ -687,7 +688,7 @@ impl CommunityView {
                 profile.content.entry.as_deref().unwrap_or("未提供加载入口")))
             .child(format!("管理器当前提供版本：{current}。版本不同请参考玩家备注，不能保证效果相同。"))
             .child(self.t("先退出游戏；已有不同补丁时先卸载，再安装此方案。安装后重新打开玩家推荐方案，预览并应用参数。"))
-            .child(self.t("ASI 需要已有加载器；MFG 插件需要已有 OptiScaler 10。入口只决定加载方式，不增加图形 API 支持。"))
+            .child(self.t("MFG 的 ASI 模式可以自动安装配套 OptiScaler。其他 ASI 需要已有加载器。"))
             .child(Button::new("community-setup-select").primary().label(self.t("选用此方案，返回安装"))
                 .disabled(self.busy || profile.game != self.game_id(cx) || profile.content.entry.is_none())
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -703,6 +704,10 @@ impl CommunityView {
                             && owner.c.catalog.proxies(&profile.scheme).contains(&entry), "当前资源清单不提供此方案或入口");
                         owner.c.focus = Some(exe);
                         let series = owner.c.cloud_series();
+                        if owner.c.catalog.release_package(&profile.scheme,&profile.content.patch_version).is_some() {
+                            owner.c.set_selection(profile.scheme.clone(), series, vec![entry.clone()]);
+                            owner.c.choose_release(profile.scheme.clone(),profile.content.patch_version.clone());
+                        }
                         owner.c.set_selection(profile.scheme.clone(), series, vec![entry]);
                         owner.c.notice = Some("已为此游戏选好方案与入口；请按正常流程卸载旧补丁并安装，再返回玩家推荐方案应用参数。".into());
                         cx.notify();

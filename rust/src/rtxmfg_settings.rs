@@ -28,6 +28,16 @@ struct Journal {
 }
 
 fn path(target: &core::DeploymentTarget, name: &str) -> Result<PathBuf> {
+    let modern =
+        core::record(&target.directory)?.is_some_and(|r| r.config_name() == rtxmfg::MOD_CONFIG);
+    if modern {
+        let relative = match name {
+            rtxmfg::CONFIG => rtxmfg::MOD_CONFIG,
+            rtxmfg::UI_CONFIG => rtxmfg::MOD_UI_CONFIG,
+            _ => anyhow::bail!("MFG 参数恢复记录的文件范围无效"),
+        };
+        return core::no_links(&target.directory.join(relative));
+    }
     let directory = match name {
         rtxmfg::CONFIG => &target.directory,
         rtxmfg::UI_CONFIG => target.game_exe.parent().context("游戏目录无效")?,
@@ -104,6 +114,19 @@ fn ui_edit(
     let mut after = rtxmfg::configure_ui(before.as_deref().unwrap_or_default(), values)?;
     if init_locale {
         after = with_menu_language(after, &crate::win::region(), target.mfg_menu_language)?;
+        if let Some(record) = core::record(&target.directory)?
+            && record.config_name() == rtxmfg::MOD_CONFIG
+            && record
+                .hashes
+                .get(rtxmfg::PLUGIN_INTERPOSER)
+                .is_some_and(|h| h == rtxmfg::INTERPOSER_HASH)
+        {
+            let (text, _) = crate::diagnostics::decode_ini(&after)?;
+            if crate::diagnostics::ini_value(&text, "SceneFeed", "OptiDlssMode")?.is_none() {
+                after =
+                    crate::diagnostics::edit_ini(&after, "SceneFeed", "OptiDlssMode", "quality")?;
+            }
+        }
     }
     ensure!(after.len() <= LIMIT, "MFG 配置文件过大");
     Ok((before.as_deref() != Some(&after)).then(|| Edit {

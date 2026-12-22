@@ -1,9 +1,11 @@
 # Windows manager compatibility patch
 
-For 4.3.56 the Fast 0.1.23 backend clears a queued frame request even if the
-window is still hidden or minimized. Showing or restoring it schedules a new
-frame. This keeps asynchronously loaded content visible on first open and
-after restoring the window, without polling or requiring mouse input.
+Fast 0.1.24 keeps pending frame requests across visibility changes and
+wakes deferred draws on show or restore. The upstream VSync and teardown
+fixes apply alongside the manager's opaque HWND path.
+The old local workaround that consumed requests before checking visibility
+has been removed. The upstream worker must defer a pending draw before it
+can be consumed, including when DWM silently uncloaks the window.
 
 For manager 4.3.29, `WindowsPlatform::without_direct_composition` explicitly
 selects the existing opaque HWND swap-chain path before any app window opens.
@@ -16,11 +18,11 @@ implementation remain intact. No global environment variable or GamePP
 setting is changed. This app policy does not support transparent backdrops or
 native composition surfaces; revisit it if such a feature is introduced.
 
-Baseline: the published `gpui-fast-windows` **0.1.23** crate from crates.io
-(`gpui-fast-windows-0.1.23.crate` SHA-256
-`990758fb623aff96f8d097d103cd41e6ad1c6538ae9399c8d3346b0b99a703ab`).
+Baseline: the published `gpui-fast-windows` **0.1.24** crate from crates.io
+(`gpui-fast-windows-0.1.24.crate` SHA-256
+`43c0ec15494d9264a6e012b932775a330b58fa58b16bcd85e4c615f3b3037e6e`).
 The crate's Apache-2.0 `LICENSE`, README and original manifest are retained.
-The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.23`
+The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.24`
 and sets `publish = false`.
 
 The manager previously applied equivalent compatibility changes to Zed commit

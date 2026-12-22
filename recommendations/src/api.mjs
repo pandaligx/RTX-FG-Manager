@@ -91,7 +91,7 @@ export function createApi(db, options) {
     }
     if (method==='GET' && route==='/v1/discover') return discover(url,t);
     if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
-    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, opti01017:1, mfg180:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'POST' && route === '/v1/auth/code') return auth.request(body,ip);
     if (method === 'POST' && route === '/v1/auth/verify') return auth.verify(body,ip);
@@ -133,8 +133,12 @@ export function createApi(db, options) {
     const supportsEncore270=headers['x-rtxfg-encore270']==='1';
     const pipo045 = accepted.includes('application/vnd.rtxfg.pipo045+json');
     const opti01016 = accepted.includes('application/vnd.rtxfg.opti01016+json');
+    const opti01017 = accepted.includes('application/vnd.rtxfg.opti01017+json');
+    const mfg180 = accepted.includes('application/vnd.rtxfg.mfg180+json');
     const unsupportedPreset = content => content.presets && (
-      content.scheme==='pipo-sm86-10' && headers['x-rtxfg-pipo042']!=='1'
+      content.scheme==='rtx40mfg-1.3.3-hf2' && !mfg180
+        && ['rtx_dynamic_max','rtx_xemfg_block_hudless'].some(key=>Object.hasOwn(content.presets.values,key))
+      || content.scheme==='pipo-sm86-10' && headers['x-rtxfg-pipo042']!=='1'
       || content.scheme==='pipo-sm86-10' && !pipo045 && content.presets.profile==='upstream043'
       || content.scheme==='optiscaler-nr-presr-mfg' && headers['x-rtxfg-optiscaler-nr']!=='1'
       || content.scheme==='optiscaler-nr-presr-mfg' && !opti01016
@@ -159,7 +163,8 @@ export function createApi(db, options) {
     const optiAccel = accepted.includes('application/vnd.rtxfg.opti-accel-v1+json');
     const gameIconsV1 = accepted.includes('application/vnd.rtxfg.game-icons-v1+json');
     const visibleSL = c => (c.kind!=='streamline' || nativeSL) && (c.kind!=='optiscaler-sl' || privateSL)
-      && (c.kind!=='optiscaler-srrr' || optiAccel && (c.packageVersion==='0.10.11' || opti01016));
+      && (c.kind!=='optiscaler-srrr' || optiAccel && (c.packageVersion==='0.10.11'
+          || c.packageVersion==='0.10.16' && opti01016 || c.packageVersion==='0.10.17' && opti01017));
     const addedFg=r=>r?.components.some(c=>c.kind==='encorefg');
     const crossStore=['4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback);
     const context=url.searchParams.get('game');

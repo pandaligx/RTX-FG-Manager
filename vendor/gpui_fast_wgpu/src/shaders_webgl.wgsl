@@ -1,3 +1,4 @@
+// Modified by Longbridge for gpui-fast.
 @group(1) @binding(0) var t_instances: texture_2d<u32>;
 
 // Each texel of `t_instances` packs four 32-bit words of instance data. Most
@@ -42,7 +43,13 @@ fn read_word(cursor: ptr<function, InstanceCursor>) -> u32 {
         (*cursor).texel_index = texel_index;
     }
     (*cursor).word_index = word_index + 1u;
-    return (*cursor).texel[word_index % 4u];
+    let texel = (*cursor).texel;
+    let lane = word_index % 4u;
+    return select(
+        select(texel.z, texel.w, lane == 3u),
+        select(texel.x, texel.y, lane == 1u),
+        lane < 2u,
+    );
 }
 
 fn read_f32(cursor: ptr<function, InstanceCursor>) -> f32 {

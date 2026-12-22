@@ -14,7 +14,7 @@ export function runtimeSnapshot(input){
     need(Array.isArray(c.versions) && c.versions.length>0 && c.versions.length<=8
       && c.versions.every(version) && new Set(c.versions).size===c.versions.length,'invalid_runtime_version');
     need(c.source!=='managed' || ['xess_fg','xell','encorefg','streamline','optiscaler-sl','optiscaler-srrr','yanyun-nr'].includes(c.kind),'invalid_runtime_source');
-    if(c.kind==='optiscaler-srrr') need(c.source==='managed' && ['0.10.11','0.10.16'].includes(c.packageVersion) &&
+    if(c.kind==='optiscaler-srrr') need(c.source==='managed' && ['0.10.11','0.10.16','0.10.17'].includes(c.packageVersion) &&
       c.versions.length===1 && c.versions[0]===c.packageVersion,'invalid_optiscaler_extension');
     need(c.packageVersion===undefined || c.source==='managed' && version(c.packageVersion) && c.packageVersion!=='unknown','invalid_runtime_package');
     if (c.kind==='yanyun-nr') {

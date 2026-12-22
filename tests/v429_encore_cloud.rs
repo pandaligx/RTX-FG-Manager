@@ -51,6 +51,7 @@ fn fixture(config: &[u8]) -> Result<(cloud::Catalog, Vec<u8>)> {
     };
     let mut catalog = cloud::bundled();
     catalog.packages = vec![package];
+    catalog.history.clear();
     catalog.default_scheme = encore::SCHEME.into();
     catalog.scheme_policies = BTreeMap::from([(
         encore::SCHEME.into(),

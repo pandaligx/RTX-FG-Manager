@@ -39,15 +39,24 @@ pub(crate) fn menu_package() -> &'static cloud::Package {
 }
 
 pub(crate) fn matches(scheme: &str, version: Option<&str>, entry: &str) -> bool {
-    scheme == package().scheme_id && entry == crate::mfg_plugin::ENTRY && version == Some("1.7.3")
+    scheme == package().scheme_id
+        && entry == crate::mfg_plugin::ENTRY
+        && crate::rtxmfg::single_entry(version)
 }
 
-pub(crate) fn take(files: &mut BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>> {
+pub(crate) fn take(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    scene: bool,
+) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut out = BTreeMap::new();
     for file in &package().files {
         if let Some(bytes) = files.remove(&file.name) {
             ensure!(
-                bytes.len() as u64 == file.bytes && core::hash(&bytes) == file.sha256,
+                if scene && file.name == CONFIG {
+                    core::hash(&bytes) == crate::rtxmfg::HOST_INI_HASH
+                } else {
+                    bytes.len() as u64 == file.bytes && core::hash(&bytes) == file.sha256
+                },
                 "OptiScaler nightly 文件校验失败：{}",
                 file.name
             );
@@ -134,11 +143,15 @@ pub(crate) fn install_locked(
     target: &core::DeploymentTarget,
     mut files: BTreeMap<String, Vec<u8>>,
     host: &[u8],
+    scene: Option<crate::rtxmfg::scene::Route>,
 ) -> Result<()> {
     preflight(target)?;
     let dir = &target.directory;
     if dir.join(CONFIG).try_exists()? {
         files.remove(CONFIG);
+    } else if let Some(route) = scene {
+        let bytes = files.get(CONFIG).context("缺少 OptiScaler.ini")?;
+        files.insert(CONFIG.into(), route.configure(bytes)?);
     } else {
         let config = diagnostics::edit_ini(
             files.get(CONFIG).context("缺少 OptiScaler.ini")?,
@@ -277,7 +290,8 @@ mod tests {
     #[test]
     #[ignore = "uses staged signed MFG and verified nightly archives"]
     fn signed_plugin_installs_and_restores_clean_and_existing_hosts() -> Result<()> {
-        let catalog = cloud::bundled();
+        let baseline = cloud::bundled();
+        let catalog = baseline.for_release(&package().scheme_id, "1.7.3");
         let pkg = catalog.selected(&package().scheme_id);
         let mfg = fs::read(std::env::var("RTXFG_TEST_MFG_ZIP")?)?;
         let stock = fs::read(std::env::var("RTXFG_TEST_STOCK_OPTI")?)?;

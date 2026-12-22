@@ -47,6 +47,7 @@ export const schemes = {
   'rtx40mfg-1.3.3-hf2': [...universal, 'OptiScaler/plugins/MFGUnlocker.asi'],
   'mfg-unlocker-1.6.1-compat': [...universal, 'OptiScaler/plugins/MFGUnlocker.asi'],
   'upstream-0.3.5-310-9': ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll'],
+  'dlssg-0.4.2-stock-compat': ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll'],
   'rtxfg-0.3.5-dx12-vulkan': ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll'],
   'rtxfg-0.4.1-dx12-vulkan': ['version.dll','winmm.dll','dbghelp.dll','dinput8.dll','dxgi.dll','d3d12.dll'],
   'pipotoufik-mfg-vulkan-sm86-7': ['version.dll'],
@@ -109,12 +110,16 @@ export function recipe(input) {
     && input.entries.every(e => schemes[input.scheme].includes(e)), 'invalid_entries');
   need(!input.entries.some(e => e.endsWith('.asi')) || input.entries.length === 1, 'plugin_proxy_conflict');
   need(!['anr-fg','optiscaler-nr-presr-mfg'].includes(input.scheme) || input.entries.length === 1, 'invalid_entries');
+  if (input.scheme==='rtx40mfg-1.3.3-hf2' && /^1\.8\./.test(input.patchVersion)) {
+    need(input.entries.length===1,'invalid_entries');
+  }
   if (input.scheme === 'pipo-sm86-10' && input.patchVersion === '0.4.5-pipo') {
     need(input.entries.length === 1, 'invalid_entries');
   }
   need(typeof input.patchVersion === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(input.patchVersion)
     && input.patchVersion.length <= 40, 'invalid_patch_version');
   need(['dx12','vulkan','dx11','unknown'].includes(input.renderer), 'invalid_renderer');
+  if (input.scheme==='dlssg-0.4.2-stock-compat') need(input.patchVersion==='0.4.2','invalid_patch_version');
   need(['unchanged','rtx4060','rtx5090','unknown'].includes(input.gpuAlias) || gpuModels.has(input.gpuAlias), 'invalid_gpu_alias');
   need(['none','310.9.16','unknown'].includes(input.neuralRuntime), 'invalid_neural_runtime');
   need(input.platform===undefined || ['unknown','steam','epic','ea','gog','ubisoft','xbox','battlenet','wegame','hoyo','cube','sonkwo','standalone'].includes(input.platform),'invalid_platform');

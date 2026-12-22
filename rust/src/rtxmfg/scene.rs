@@ -1,0 +1,359 @@
+//! MFG 1.8 scene feed. Game evidence is collected before any files are written.
+//! The game's Streamline installation is never a deployment target.
+use super::{INTERPOSER, INTERPOSER_HASH, PLUGIN_INTERPOSER};
+use crate::{core, diagnostics, mfg_nightly, mfg_plugin, runtime_files, scanner};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, path::Path};
+
+pub(crate) const PRIVATE: [&str; 7] = [
+    INTERPOSER,
+    PLUGIN_INTERPOSER,
+    "OptiScaler/streamline/nvngx_dlssg.dll",
+    "OptiScaler/streamline/sl.common.dll",
+    "OptiScaler/streamline/sl.dlss_g.dll",
+    "OptiScaler/streamline/sl.reflex.dll",
+    "OptiScaler/streamline/sl.pcl.dll",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Input {
+    Dlss,
+    Nvngx,
+    Fsr,
+    Xe,
+    Upscaler,
+    Plugin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Route {
+    input: Input,
+    rtx: bool,
+    vulkan: bool,
+    native_dlss: bool,
+}
+fn has_rtx() -> bool {
+    // CUDA names are independent of the display name chosen in the manager.
+    let is_rtx = |s: &str| {
+        s.to_ascii_uppercase()
+            .split_whitespace()
+            .any(|w| w == "RTX")
+    };
+    if let Ok(gpus) = crate::win::gpu_names()
+        && !gpus.is_empty()
+    {
+        return gpus.iter().any(|(name, _)| is_rtx(name));
+    }
+    crate::gpu_alias::enumerate().is_ok_and(|devices| {
+        devices
+            .iter()
+            .any(|d| is_rtx(d.original_name.as_deref().unwrap_or(&d.name)))
+    })
+}
+
+impl Route {
+    fn choose(e: &scanner::Evidence, rtx: bool, vulkan: bool) -> Result<Self> {
+        ensure!(
+            !e.limited,
+            "无法确认游戏的原生组件，未改动游戏文件。请刷新后重试。"
+        );
+        let has = |name: &str| {
+            e.frame_integration_paths.iter().any(|path| {
+                path.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+            })
+        };
+        let native_dlss = e.has_dlss_input();
+        let input = if has("sl.dlss_g.dll") {
+            Input::Dlss
+        } else if has("nvngx_dlssg.dll") || e.frame_generation {
+            Input::Nvngx
+        } else if has("libxess_fg.dll") {
+            Input::Xe
+        } else if e.mfg_fsr_frame_input
+            || [
+                "amd_fidelityfx_dx12.dll",
+                "amd_fidelityfx_vk.dll",
+                "ffx_fsr3_x64.dll",
+                "ffx_fsr3frameinterpolation_x64.dll",
+            ]
+            .iter()
+            .any(|n| has(n))
+        {
+            Input::Fsr
+        } else if native_dlss || e.mfg_other_upscaler || has("ffx_fsr3upscaler_x64.dll") {
+            Input::Upscaler
+        } else {
+            Input::Plugin
+        };
+        Ok(Self {
+            input,
+            rtx,
+            vulkan,
+            native_dlss,
+        })
+    }
+    pub(crate) fn detect(target: &core::DeploymentTarget) -> Result<Self> {
+        ensure!(!target.is_custom(), "MFG 1.8 请安装到游戏主程序所在目录");
+        let e = scanner::inspect_for_installation(&target.game_exe);
+        let vulkan = target
+            .game_exe
+            .file_stem()
+            .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().contains("vulkan"))
+            || e.frame_integration_paths.iter().any(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("amd_fidelityfx_vk.dll"))
+            }) && !e.frame_integration_paths.iter().any(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("amd_fidelityfx_dx12.dll"))
+            });
+        Self::choose(&e, has_rtx(), vulkan)
+    }
+
+    fn companion(self, plugin: bool) -> Option<&'static str> {
+        if !self.rtx || self.native_dlss || self.vulkan {
+            return None;
+        }
+        if plugin {
+            (self.input == Input::Plugin).then_some(PLUGIN_INTERPOSER)
+        } else {
+            Some(INTERPOSER)
+        }
+    }
+    pub(crate) fn uses_feed(self) -> bool {
+        self.input == Input::Plugin && !self.vulkan
+    }
+
+    pub(crate) fn edits(self) -> Vec<(&'static str, &'static str)> {
+        let mut edits = vec![(
+            "FGInput",
+            match self.input {
+                Input::Dlss => "DLSSG",
+                Input::Nvngx => "NvngxFG",
+                Input::Fsr => "FSRFG",
+                Input::Xe => "XeFG",
+                Input::Upscaler => "Upscaler",
+                Input::Plugin => "Plugin",
+            },
+        )];
+        if self.input == Input::Plugin {
+            edits.push(("CustomFGInput", "MFGUnlocker"));
+            edits.push(("Enabled", "true"));
+        }
+        edits.push((
+            "FGOutput",
+            if self.rtx || self.vulkan {
+                "DLSSG"
+            } else {
+                "XeFG"
+            },
+        ));
+        if !self.rtx && self.vulkan {
+            edits.push(("FGNvngxReplacement", "MFGUnlocker"));
+        }
+        edits
+    }
+    pub(crate) fn configure(self, bytes: &[u8]) -> Result<Vec<u8>> {
+        ensure!(
+            !self.vulkan || self.input != Input::Plugin,
+            "无原生输入的游戏请使用 DX11 或 DX12，Vulkan 不支持场景输入"
+        );
+        let (text, _) = diagnostics::decode_ini(bytes)?;
+        let mut out = bytes.to_vec();
+        for (key, value) in self.edits() {
+            let old = diagnostics::ini_value(&text, "FrameGen", key)?.unwrap_or_default();
+            if self.vulkan && key == "FGOutput" && old.eq_ignore_ascii_case("XeFG") {
+                out = diagnostics::edit_ini(&out, "FrameGen", "FGNvngxReplacement", "MFGUnlocker")?;
+            }
+            out = diagnostics::edit_ini(&out, "FrameGen", key, value)?;
+        }
+        Ok(out)
+    }
+}
+
+/// Recognise only NVIDIA files already pinned in the manager plus the single
+/// interposer published with MFG. Never trust a deletion path from a game INI.
+pub(crate) fn validate_private(record: &core::Record, names: &mut Vec<String>) -> Result<()> {
+    let plugin = record.proxy == mfg_plugin::ENTRY;
+    let assets = runtime_files::bundled_package("encorefg")?.files;
+    for path in PRIVATE {
+        let Some(hash) = record.hashes.get(path) else {
+            continue;
+        };
+        let trusted = match path {
+            INTERPOSER => !plugin && hash == INTERPOSER_HASH,
+            PLUGIN_INTERPOSER if hash == INTERPOSER_HASH => plugin,
+            _ => {
+                plugin
+                    && assets.iter().any(|a| {
+                        path.strip_prefix("OptiScaler/streamline/") == Some(&a.name)
+                            && a.sha256 == *hash
+                    })
+            }
+        };
+        ensure!(trusted, "MFG 配套组件与部署记录不符");
+        names.push(path.into());
+    }
+    Ok(())
+}
+
+fn check_interposer(bytes: &[u8]) -> Result<()> {
+    ensure!(
+        core::hash(bytes) == INTERPOSER_HASH,
+        "MFG 2.14.1 配套组件校验失败"
+    );
+    #[cfg(windows)]
+    {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("sl.interposer.dll");
+        fs::write(&path, bytes)?;
+        ensure!(
+            crate::win::authenticode_thumbprint(&path)?
+                == "B66776FC8E70C58ED98199E8391264C827AAC534",
+            "MFG 2.14.1 的 NVIDIA 签名无效"
+        );
+    }
+    Ok(())
+}
+
+/// Use the host's private output binaries only for DLSSG output. The dedicated
+/// 2.14.1 launcher is selected for RTX scene feed, never copied to the game root.
+pub(crate) fn prepare(
+    target: &core::DeploymentTarget,
+    route: Route,
+    plugin: bool,
+    data: &mut BTreeMap<String, Vec<u8>>,
+    existing: Option<&core::Record>,
+) -> Result<()> {
+    let owned = |name: &str| existing.is_some_and(|r| r.hashes.contains_key(name));
+    let interposer = data.remove(INTERPOSER).context("缺少 MFG 2.14.1 组件")?;
+    check_interposer(&interposer)?;
+    let host = plugin && target.mfg_host_entry != mfg_nightly::EXISTING_ONLY;
+    if host {
+        runtime_files::opti_streamline::verify_bundle_members(data)?;
+        if !route.rtx && !route.vulkan {
+            for path in &PRIVATE[1..] {
+                data.remove(*path);
+            }
+        }
+    }
+    if let Some(path) = route.companion(plugin) {
+        data.insert(path.into(), interposer);
+    }
+    for name in PRIVATE {
+        if !data.contains_key(name) || owned(name) {
+            continue;
+        }
+        let dst = core::no_links(&target.directory.join(name))?;
+        if dst.try_exists()? {
+            ensure!(
+                dst.is_file() && core::digest(&dst)? == core::hash(&data[name]),
+                "已有不同版本的 {name}，未覆盖。请先还原原来的补丁。"
+            );
+            // An identical external dependency can be used without claiming ownership.
+            data.remove(name);
+        }
+    }
+    Ok(())
+}
+
+/// On first launch MFG consumes files left beside the EXE. Refuse an
+/// unowned earlier install instead of letting it clobber the new settings.
+pub(crate) fn preflight(dir: &Path, existing: Option<&core::Record>) -> Result<()> {
+    if let Some(r) = existing
+        && r.backend == super::BACKEND
+        && r.config_name() == super::MOD_CONFIG
+    {
+        return Ok(());
+    }
+    let folder = core::no_links(&dir.join(super::MOD_FOLDER))?;
+    ensure!(
+        !folder.try_exists()? || (folder.is_dir() && fs::read_dir(&folder)?.next().is_none()),
+        "已有 MFG-Unlocker 配置，请先备份并移走原目录"
+    );
+    if existing.is_none() {
+        for name in super::folder_sidecars().chain([super::CONFIG]) {
+            ensure!(
+                !core::no_links(&dir.join(name))?.try_exists()?,
+                "已有 {name}，请先备份并移走旧版 MFG 文件"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_inputs_win_and_the_interposer_is_rtx_only() -> Result<()> {
+        for (name, input) in [
+            ("sl.dlss_g.dll", "DLSSG"),
+            ("nvngx_dlssg.dll", "NvngxFG"),
+            ("libxess_fg.dll", "XeFG"),
+            ("ffx_fsr3_x64.dll", "FSRFG"),
+            ("sl.dlss.dll", "Upscaler"),
+            ("nvngx_dlss.dll", "Upscaler"),
+            ("", "Plugin"),
+        ] {
+            let e = scanner::Evidence {
+                super_resolution: name == "nvngx_dlss.dll",
+                super_resolution_plugin: name == "sl.dlss.dll",
+                frame_integration_paths: vec![name.into()],
+                ..Default::default()
+            };
+            for rtx in [true, false] {
+                let r = Route::choose(&e, rtx, false)?;
+                assert_eq!(r.edits()[0].1, input);
+                assert_eq!(r.companion(true).is_some(), rtx && name.is_empty());
+                assert_eq!(r.companion(false).is_some(), rtx && !r.native_dlss);
+                assert_eq!(r.uses_feed(), name.is_empty());
+                let data = r.configure(b"[FrameGen]\r\nFGInput=auto\r\nFGOutput=auto\r\n")?;
+                let text = std::str::from_utf8(&data)?;
+                assert_eq!(
+                    diagnostics::ini_value(text, "FrameGen", "FGOutput")?.as_deref(),
+                    Some(if rtx { "DLSSG" } else { "XeFG" })
+                );
+                assert_eq!(text.contains("CustomFGInput=MFGUnlocker"), name.is_empty());
+            }
+        }
+        assert!(
+            Route::choose(
+                &scanner::Evidence {
+                    limited: true,
+                    ..Default::default()
+                },
+                true,
+                false
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+    #[test]
+    fn vulkan_does_not_use_scene_feed_or_the_old_xefg_output() -> Result<()> {
+        assert!(
+            Route::choose(&Default::default(), true, true)?
+                .configure(b"")
+                .is_err()
+        );
+        let e = scanner::Evidence {
+            super_resolution: true,
+            ..Default::default()
+        };
+        let route = Route::choose(&e, true, true)?;
+        let bytes = route.configure(b"[FrameGen]\nFGOutput=XeFG\n")?;
+        let text = std::str::from_utf8(&bytes)?;
+        assert_eq!(
+            diagnostics::ini_value(text, "FrameGen", "FGOutput")?.as_deref(),
+            Some("DLSSG")
+        );
+        assert_eq!(
+            diagnostics::ini_value(text, "FrameGen", "FGNvngxReplacement")?.as_deref(),
+            Some("MFGUnlocker")
+        );
+        Ok(())
+    }
+}

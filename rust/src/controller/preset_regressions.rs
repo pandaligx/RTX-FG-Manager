@@ -300,22 +300,22 @@ fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
     let (_data, mut c) = controller();
     // Exercise both implementations even when the offline menu hides Delta.
     c.catalog = cloud::bundled();
-    assert!(c.has_patch_options(upstream040::SCHEME));
-    assert!(c.has_patch_options(cloud::DELTA_041_SCHEME));
+    assert!(c.has_patch_options("", upstream040::SCHEME));
+    assert!(c.has_patch_options("", cloud::DELTA_041_SCHEME));
     for other in [
         upstream040::PIPO_SCHEME,
         cloud::DELTA_SCHEME,
         rtx_fg_manager::anr::SCHEME,
     ] {
-        assert!(!c.has_patch_options(other));
+        assert!(!c.has_patch_options("", other));
     }
     for p in &mut c.catalog.packages {
         if dlssg_native_options(&p.scheme_id) {
             p.upstream_version = Some("0.4.1".into());
         }
     }
-    assert!(!c.has_patch_options(upstream040::SCHEME));
-    assert!(!c.has_patch_options(cloud::DELTA_041_SCHEME));
+    assert!(!c.has_patch_options("", upstream040::SCHEME));
+    assert!(!c.has_patch_options("", cloud::DELTA_041_SCHEME));
     let path = "without-native-plugins.exe".to_owned();
     let paths = BTreeSet::from([path.clone()]);
     c.patch_install_plan = Some(PatchInstallPlan {

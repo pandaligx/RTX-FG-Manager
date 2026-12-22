@@ -2,7 +2,9 @@
 //! Network requests run only in controller workers, never in cleanup or rendering.
 use crate::{assets, core};
 mod opti_distribution;
+mod releases;
 use anyhow::{Context, Result, bail, ensure};
+pub(crate) use releases::STOCK_042;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -111,6 +113,8 @@ pub struct Catalog {
     pub default_scheme: String,
     pub sources: BTreeMap<String, Source>,
     pub packages: Vec<Package>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub history: BTreeMap<String, Vec<std::sync::Arc<Vec<Package>>>>,
     pub scheme_policies: BTreeMap<String, Policy>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub skipped_schemes: BTreeMap<String, String>,
@@ -156,8 +160,16 @@ pub struct CompactScheme {
     pub release: Option<CompactRelease>,
     #[serde(default)]
     pub releases: Vec<CompactRelease>,
+    /// Optional choices only. Never use a previous archive to choose the default.
+    #[serde(default)]
+    pub history: Vec<ArchivedRelease>,
     #[serde(default)]
     pub capabilities: BTreeSet<String>,
+}
+#[derive(Deserialize)]
+pub struct ArchivedRelease {
+    pub min_manager_version: String,
+    pub archive: String,
 }
 /// Pre-4.3.37 clients read the base archive list. A newer file layout is
 /// advertised separately so those clients can still install their known version.
@@ -199,6 +211,7 @@ impl CompactCatalog {
         );
         let mut packages = Vec::new();
         let mut policies = BTreeMap::new();
+        let mut history = BTreeMap::new();
         let mut skipped_schemes = BTreeMap::new();
         let mut scheme_ids = BTreeSet::new();
         for mut s in self.schemes {
@@ -229,6 +242,37 @@ impl CompactCatalog {
                 s.archives = release.archives;
                 s.name = release.name;
                 s.names = release.names;
+            }
+            if manager_version >= [4, 3, 60] {
+                ensure!(s.history.len() <= 64, "Too many archived releases");
+                let mut choices = Vec::new();
+                let mut seen = BTreeSet::new();
+                for release in &s.history {
+                    let minimum = crate::updater::version(&release.min_manager_version)?;
+                    if minimum > manager_version {
+                        continue;
+                    }
+                    let archive = &release.archive;
+                    ensure!(
+                        minimum >= [4, 3, 60]
+                            && seen.insert(archive)
+                            && !s.archives.contains(archive),
+                        "Invalid previous release: {archive}"
+                    );
+                    let group: Vec<_> = index
+                        .packages
+                        .iter()
+                        .filter(|p| &p.archive == archive)
+                        .collect();
+                    ensure!(
+                        !group.is_empty() && group.iter().all(|p| p.scheme_id == s.id),
+                        "Missing or ambiguous previous release: {archive}"
+                    );
+                    choices.push(std::sync::Arc::new(group.into_iter().cloned().collect()));
+                }
+                if !choices.is_empty() {
+                    history.insert(s.id.clone(), choices);
+                }
             }
             crate::presets::validate(&s.profile, &s.defaults)?;
             ensure!(
@@ -322,6 +366,7 @@ impl CompactCatalog {
             default_scheme,
             sources: self.sources,
             packages,
+            history,
             scheme_policies: policies,
             skipped_schemes,
         };
@@ -340,6 +385,10 @@ impl Catalog {
         retain_newer_baseline(self, &bundled());
     }
     pub fn validate(&self) -> Result<()> {
+        self.validate_current()?;
+        self.validate_history()
+    }
+    fn validate_current(&self) -> Result<()> {
         ensure!(
             matches!(self.schema, 2 | 3) && !self.packages.is_empty() && self.packages.len() <= 256,
             "Unsupported cloud catalog"
@@ -541,6 +590,7 @@ impl Catalog {
                     .as_ref()
                     .and_then(|v| semver::Version::parse(v).ok())
                     .is_some_and(|v| v >= semver::Version::new(1, 7, 1));
+            let scene_feed = mfg_host && crate::rtxmfg::scene_feed(p.upstream_version.as_deref());
             ensure!(
                 core::PROXIES.contains(&p.proxy.as_str())
                     && p.files.len()
@@ -554,6 +604,8 @@ impl Catalog {
                                 + 2
                         } else if intel {
                             7
+                        } else if scene_feed {
+                            6
                         } else if mfg_host {
                             4
                         } else if encore || mfg_notice {
@@ -615,6 +667,15 @@ impl Catalog {
             }
             if mfg_host {
                 expected_entries.insert(crate::mfg_host::PAYLOAD);
+            }
+            if scene_feed {
+                for (file, digest) in crate::rtxmfg::SCENE_FILES {
+                    ensure!(
+                        p.files.iter().any(|f| f.name == file && f.sha256 == digest),
+                        "Missing or mismatched MFG companion: {file}"
+                    );
+                    expected_entries.insert(file);
+                }
             }
             ensure!(
                 p.files
@@ -837,7 +898,7 @@ impl Catalog {
             return 0;
         };
         if (policy.parameter_profile == crate::rtxmfg::PROFILE
-            && self.selected(id).upstream_version.as_deref() == Some("1.7.3"))
+            && crate::rtxmfg::single_entry(self.selected(id).upstream_version.as_deref()))
             || (id == crate::upstream040::PIPO_SCHEME
                 && self.selected(id).upstream_version.as_deref()
                     == Some(crate::upstream040::PIPO_045))
@@ -961,11 +1022,16 @@ fn package_supports_entry(p: &Package, policy: &Policy, name: &str) -> bool {
     false
 }
 pub fn bundled() -> Catalog {
-    let mut c: Catalog = serde_json::from_str(include_str!("../cloud-catalog.json"))
-        .expect("built-in cloud catalog");
-    c.enable_legacy_delta_sm89();
-    c.validate().expect("valid built-in cloud catalog");
-    c
+    static BUNDLED: std::sync::OnceLock<Catalog> = std::sync::OnceLock::new();
+    BUNDLED
+        .get_or_init(|| {
+            let mut c: Catalog = serde_json::from_str(include_str!("../cloud-catalog.json"))
+                .expect("built-in cloud catalog");
+            c.enable_legacy_delta_sm89();
+            c.validate().expect("valid built-in cloud catalog");
+            c
+        })
+        .clone()
 }
 /// A stale mirror/cache must not downgrade a scheme below the build's reviewed
 /// baseline. A removed scheme stays removed; newer remote releases still win.
@@ -1005,15 +1071,6 @@ fn retain_newer_baseline(catalog: &mut Catalog, baseline: &Catalog) {
                 "b2af64e2d6142d0226e77a9317c038bdf89e0b531e7642f58a1e6450dc821c8d",
             );
         if latest(baseline).is_some_and(|version| version > current) || known_hotfix {
-            // These two schemes were withdrawn before the stock hotfix shipped.
-            // A newer index may explicitly offer them again.
-            if scheme == crate::upstream040::SCHEME
-                && current
-                    < semver::Version::parse(crate::upstream040::BUGFIX2)
-                        .expect("stock hotfix version")
-            {
-                hide_suspended_delta(catalog);
-            }
             let position = catalog
                 .packages
                 .iter()
@@ -1033,11 +1090,20 @@ fn retain_newer_baseline(catalog: &mut Catalog, baseline: &Catalog) {
                 .insert(scheme.clone(), policy.clone());
         }
     }
+    catalog.retain_history(baseline);
 }
 /// A known predecessor cannot advertise the new schemes. Later removals and
 /// explicit minimum-client exclusions are authoritative.
 fn retain_newly_introduced(catalog: &mut Catalog, baseline: &Catalog) {
     let added: &[&str] = match catalog.revision.as_str() {
+        // These six published indexes span the temporary withdrawal. A user
+        // can upgrade directly from any of them with an offline, valid cache.
+        "bundles-e4589e5388127c311383"
+        | "bundles-c12e8d1dd8b3befe7984"
+        | "bundles-bab17980901b8a28f199"
+        | "bundles-f149f96804a5f52a6e63"
+        | "bundles-66da1a091c99af835c7e"
+        | "bundles-d80413eb14ebb0718d16" => &[DELTA_041_SCHEME, DELTA_SCHEME],
         "bundles-331fa0797a23b5e1e2d2" => &[crate::optiscaler_nr::SCHEME],
         "bundles-6ae5a179dcf09ec348b7" => &[crate::anr::SCHEME, crate::upstream040::PIPO_SCHEME],
         "bundles-fd7e2a6355153be0583d" => &[crate::upstream040::PIPO_SCHEME],
@@ -1071,24 +1137,15 @@ pub fn cached() -> Catalog {
         .map(|r| cached_at(&r))
         .unwrap_or_else(offline_catalog)
 }
-// Keep historical package identities for repair, but never offer the suspended
-// Delta schemes on first launch or from a known pre-withdrawal cached catalog.
-fn hide_suspended_delta(c: &mut Catalog) {
-    for id in [DELTA_SCHEME, DELTA_041_SCHEME] {
-        c.scheme_policies.remove(id);
-        c.packages.retain(|p| p.scheme_id != id);
-    }
-}
-
 pub fn offline_catalog() -> Catalog {
-    let mut c = bundled();
-    hide_suspended_delta(&mut c);
-    c
+    bundled()
 }
 
 fn cached_at(root: &Path) -> Catalog {
     // Keep schema-2 clients and their offline cache independent of this upgrade.
-    core::read_json(&root.join("cloud-catalog-bundles.json"), 1024 * 1024)
+    // Allow for pretty-printed metadata and embedded backups after the merge.
+    // The size limit for a downloaded index remains 1 MiB.
+    core::read_json(&root.join("cloud-catalog-bundles.json"), 4 * 1024 * 1024)
         .ok()
         .and_then(|v| serde_json::from_value::<Catalog>(v).ok())
         .map(|mut c| {
@@ -1105,7 +1162,13 @@ fn cached_at(root: &Path) -> Catalog {
             c.enable_legacy_delta_sm89();
             retain_newer_baseline(&mut c, &baseline);
             if c.revision == baseline.revision {
-                hide_suspended_delta(&mut c);
+                // A pre-4.3.60 client cached its own filtered view of this same release.
+                for id in [DELTA_041_SCHEME, DELTA_SCHEME] {
+                    if c.skipped_schemes.remove(id).is_some() {
+                        add_missing_bundled_scheme(&mut c, &baseline, id);
+                    }
+                }
+                c.retain_history(&baseline);
             }
             c
         })
@@ -1506,7 +1569,9 @@ pub fn download_files_for_host(
             && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
         {
             files.push(crate::mfg_nightly::package().download_file());
-            files.push(crate::mfg_nightly::menu_package().download_file());
+            if !crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
+                files.push(crate::mfg_nightly::menu_package().download_file());
+            }
             files.push(crate::runtime_files::opti_streamline::download_file()?);
         }
     }
@@ -1666,7 +1731,17 @@ pub fn prepare_for_host(
                 cancel,
                 &mut package_progress,
             )? {
+                // Eleven common libraries are identical to nightly-20261219.
+                // Keep the newer template and the matching signed 1.8 host.
+                if name == "OptiScaler.ini"
+                    && crate::rtxmfg::scene_feed(p.upstream_version.as_deref())
+                {
+                    continue;
+                }
                 ensure!(out.insert(name, bytes).is_none(), "OptiScaler 配套文件重复");
+            }
+            if crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
+                continue;
             }
             let mut menu = base_archive(
                 c,
@@ -1787,6 +1862,81 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn archived_cloud_patch_never_competes_with_the_active_or_legacy_default() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("cloud/bundles");
+        let raw = fs::read(dir.join("catalog.json"))?;
+        let parse = || serde_json::from_slice::<CompactCatalog>(&raw);
+        let bytes = fs::read(
+            dir.join("indexes")
+                .join(format!("{}.json", parse()?.revision)),
+        )?;
+        let id = crate::rtxmfg_upgrade::SCHEME;
+        let archive = |min: &str, name: &str| ArchivedRelease {
+            min_manager_version: min.into(),
+            archive: name.into(),
+        };
+        let previous = bundled()
+            .release_package(id, "1.7.3")
+            .unwrap()
+            .archive
+            .clone();
+        let with = |items| {
+            let mut doc = parse().unwrap();
+            doc.schemes.iter_mut().find(|s| s.id == id).unwrap().history = items;
+            doc
+        };
+        let valid = || with(vec![archive("4.3.60", &previous)]);
+        let old = valid().expand_for_manager_version(&bytes, "4.3.59")?;
+        assert!(old.history.is_empty());
+        assert_eq!(old.selected(id).release(), "1.7.3");
+        let mut live = valid().expand_for_manager_version(&bytes, "4.3.60")?;
+        assert_eq!(live.selected(id).release(), "1.8.0");
+        assert_eq!(live.for_release(id, "1.7.3").selected(id).archive, previous);
+        let mut snap = bundled();
+        snap.history.remove(id);
+        live.retain_history(&snap);
+        live.validate()?;
+        assert!(live.release_package(id, "1.7.3").is_some());
+        live.retain_history(&bundled());
+        live.validate()?;
+        assert_eq!(
+            live.releases(id)
+                .iter()
+                .filter(|p| p.release() == "1.7.3")
+                .count(),
+            1
+        );
+        let cache = tempfile::tempdir()?;
+        core::atomic_json(&cache.path().join("cloud-catalog-bundles.json"), &live)?;
+        assert_eq!(
+            cached_at(cache.path()).releases(id).len(),
+            live.releases(id).len()
+        );
+        assert!(
+            with(vec![archive("4.3.61", &previous)])
+                .expand_for_manager_version(&bytes, "4.3.60")?
+                .history
+                .is_empty()
+        );
+        for bad in [
+            vec![archive("4.3.60", "missing.zip")],
+            vec![archive("4.3.60", &live.selected(id).archive)],
+            vec![archive(
+                "4.3.60",
+                &live.selected(crate::optiscaler_nr::SCHEME).archive,
+            )],
+            vec![archive("4.3.60", &previous), archive("4.3.60", &previous)],
+        ] {
+            assert!(
+                with(bad)
+                    .expand_for_manager_version(&bytes, "4.3.60")
+                    .is_err()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn old_managers_can_install_their_last_compatible_patches() -> anyhow::Result<()> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("cloud/bundles");
         let raw = fs::read(dir.join("catalog.json"))?;
@@ -1851,8 +2001,9 @@ mod tests {
             last.scheme_policies[pipo].parameter_profile,
             crate::upstream040::PROFILE_041
         );
-        for active in [&current, &selected, &offline_catalog()] {
-            assert_eq!(active.selected(opti).version, "0.10.16");
+        assert_eq!(selected.selected(opti).version, "0.10.16");
+        for active in [&current, &offline_catalog()] {
+            assert_eq!(active.selected(opti).version, "0.10.17");
             assert_eq!(
                 active.selected(pipo).upstream_version.as_deref(),
                 Some("0.4.5-pipo")
@@ -1894,9 +2045,18 @@ mod tests {
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;
         assert_eq!(hf1.selected(crate::rtxmfg_upgrade::SCHEME).version, "1.7.1");
         assert_eq!(
-            current.selected(crate::rtxmfg_upgrade::SCHEME).version,
+            selected.selected(crate::rtxmfg_upgrade::SCHEME).version,
             "1.7.3"
         );
+        for catalog in [&current, &offline_catalog()] {
+            assert_eq!(
+                catalog.selected(crate::rtxmfg_upgrade::SCHEME).version,
+                "1.8.0"
+            );
+            for restored in [DELTA_SCHEME, DELTA_041_SCHEME] {
+                assert!(catalog.is_installable(restored));
+            }
+        }
         for catalog in [
             &old,
             &last,
@@ -1905,8 +2065,6 @@ mod tests {
             &hf1,
             &previous,
             &before_270,
-            &current,
-            &offline_catalog(),
         ] {
             for suspended in [DELTA_SCHEME, DELTA_041_SCHEME] {
                 assert!(!catalog.is_installable(suspended));
@@ -1940,6 +2098,36 @@ mod tests {
         core::atomic_json(&cache_file, &predecessor)?;
         let offline = cached_at(cache.path());
         assert!(offline.is_installable(crate::upstream040::PIPO_SCHEME));
+        // Unknown omissions from a previous index stay withdrawn. A 4.3.59 cache
+        // and the filtered view of the current index are both known predecessors.
+        let mut pre_4360 = selected.clone();
+        core::atomic_json(&cache_file, &pre_4360)?;
+        for id in [DELTA_041_SCHEME, DELTA_SCHEME] {
+            assert!(cached_at(cache.path()).is_installable(id));
+            pre_4360.skipped_schemes.remove(id);
+        }
+        for revision in [
+            "bundles-e4589e5388127c311383",
+            "bundles-c12e8d1dd8b3befe7984",
+            "bundles-bab17980901b8a28f199",
+            "bundles-f149f96804a5f52a6e63",
+            "bundles-66da1a091c99af835c7e",
+            "bundles-d80413eb14ebb0718d16",
+        ] {
+            pre_4360.revision = revision.into();
+            core::atomic_json(&cache_file, &pre_4360)?;
+            let migrated = cached_at(cache.path());
+            assert_eq!(migrated.revision, revision, "cache rejected");
+            assert_eq!(migrated.releases(DELTA_041_SCHEME).len(), 4);
+            assert_eq!(migrated.selected(opti).version, "0.10.17");
+        }
+        pre_4360.revision = "future-reviewed-catalog".into();
+        core::atomic_json(&cache_file, &pre_4360)?;
+        assert!(
+            cached_at(cache.path())
+                .releases(DELTA_041_SCHEME)
+                .is_empty()
+        );
         assert!(!offline.is_installable(crate::upstream040::PIPO_VULKAN_SCHEME));
         assert!(!offline.is_installable(fallback));
         assert_eq!(
@@ -1951,7 +2139,8 @@ mod tests {
             current
                 .schemes()
                 .iter()
-                .filter(|p| p.scheme_id != fallback)
+                .filter(|p| p.scheme_id != fallback
+                    && !matches!(p.scheme_id.as_str(), DELTA_SCHEME | DELTA_041_SCHEME))
                 .map(|p| &p.scheme_id)
                 .collect::<Vec<_>>()
         );
@@ -2036,7 +2225,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_catalog_retains_reviewed_versions_without_reviving_removed_schemes() {
+    fn stale_catalog_retains_reviewed_versions_and_reintroduced_schemes() {
         let baseline = bundled();
         let scheme = crate::upstream040::SCHEME;
         let mut stale = baseline.clone();
@@ -2057,7 +2246,7 @@ mod tests {
             serde_json::to_value(&offline_catalog().packages).unwrap()
         );
         for id in [DELTA_SCHEME, DELTA_041_SCHEME] {
-            assert!(!stale.is_installable(id));
+            assert!(stale.is_installable(id));
         }
         assert_eq!(
             stale.scheme_policies[scheme].parameter_profile,
@@ -2297,6 +2486,7 @@ mod tests {
         // exercising the immutable legacy protocol with its published index.
         let mut c = bundled();
         let id = "dlssg-transfusion-1.4.5.3";
+        c.history.remove(id);
         let historical: serde_json::Value = serde_json::from_str(include_str!(
             "../../cloud/indexes/payload-index-r-27e17f68f3e68de7a12c.json"
         ))

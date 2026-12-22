@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 281867,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-d80413eb14ebb0718d16.json",
-    "sha256": "76ff5aa2d2c48d0549021412395e3349cd76ac550187cdcbf6556c5c54295e58",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-d80413eb14ebb0718d16.json"
+    "bytes": 323120,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-5029dd24b020cbaa19ed.json",
+    "sha256": "644790f4958465de002c2666064ebc117332c7e91566015e16228fe98e8dcfe2",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-5029dd24b020cbaa19ed.json"
   },
-  "revision": "bundles-d80413eb14ebb0718d16",
+  "revision": "bundles-5029dd24b020cbaa19ed",
   "schema": 3,
   "schemes": [
     {
@@ -145,6 +145,20 @@
             "ko": "MFG Unlocker · 1.7.3",
             "ru": "MFG Unlocker · 1.7.3",
             "zh": "MFG Unlocker · 1.7.3"
+          }
+        },
+        {
+          "archives": [
+            "mfg-unlocker-1.8.0-complete-4b72ff40745a.zip"
+          ],
+          "min_manager_version": "4.3.60",
+          "name": "MFG Unlocker · 1.8.0",
+          "names": {
+            "en": "MFG Unlocker · 1.8.0",
+            "ja": "MFG Unlocker · 1.8.0",
+            "ko": "MFG Unlocker · 1.8.0",
+            "ru": "MFG Unlocker · 1.8.0",
+            "zh": "MFG Unlocker · 1.8.0"
           }
         }
       ],
@@ -537,8 +551,69 @@
             "ru": "OptiScaler-NR-PreSR-MFG · 0.10.16",
             "zh": "OptiScaler-NR-PreSR-MFG · 0.10.16"
           }
+        },
+        {
+          "archives": [
+            "optiscaler-nr-0.10.17-base-de3ab6b64930.zip"
+          ],
+          "min_manager_version": "4.3.60",
+          "name": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+          "names": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.17"
+          }
         }
       ]
+    },
+    {
+      "archives": [
+        "rtxfg-0.4.3-dx12-vulkan-r1-complete-4e1f08533932.zip"
+      ],
+      "capabilities": [
+        "delta_force_mfg_v1",
+        "delta_force_mfg_6x_v1"
+      ],
+      "defaults": {},
+      "id": "rtxfg-0.4.1-dx12-vulkan",
+      "min_manager_version": "4.3.60",
+      "name": "小南瓜方案 · 0.4.3 R1",
+      "names": {
+        "en": "Pumpkin · 0.4.3 R1",
+        "ja": "かぼちゃ · 0.4.3 R1",
+        "ko": "호박 · 0.4.3 R1",
+        "ru": "Тыква · 0.4.3 R1",
+        "zh": "小南瓜方案 · 0.4.3 R1"
+      },
+      "profile": "upstream043"
+    },
+    {
+      "archives": [
+        "rtxfg-0.3.5-dx12-vulkan-complete-e67e9e65c7d4.zip"
+      ],
+      "capabilities": [
+        "delta_force_mfg_v1"
+      ],
+      "defaults": {
+        "enabled": "1",
+        "logging_level": "1",
+        "max_generated_frames": "3",
+        "optimized": "1",
+        "preset": "Auto"
+      },
+      "id": "rtxfg-0.3.5-dx12-vulkan",
+      "min_manager_version": "4.3.60",
+      "name": "小南瓜方案 · 0.3.5",
+      "names": {
+        "en": "Pumpkin · 0.3.5",
+        "ja": "かぼちゃ · 0.3.5",
+        "ko": "호박 · 0.3.5",
+        "ru": "Тыква · 0.3.5",
+        "zh": "小南瓜方案 · 0.3.5"
+      },
+      "profile": "upstream035"
     }
   ],
   "sources": {
