@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.60 — 2026-12-22
+
+- Choose a project and a version separately. Each game remembers its selection. The Little Pumpkin profile is back with 0.4.3 R1, 0.4.2 R3, 0.4.1 R2 and 0.3.5.
+- MFG Unlocker 1.8.0 can install its matching OptiScaler build in plugin mode. Choose the DLL name and let the manager add the files your game needs. Uninstall preserves existing settings and other plugins.
+- OptiScaler 0.10.17 includes a Simplified Chinese menu. The Super Resolution and Ray Reconstruction acceleration pack is optional. Shared presets support new settings and earlier versions.
+- MFG releases share one layout, with multiple DLL selection retained for older releases. The support dialog follows the app theme and opens and closes more smoothly.
+
 ## 4.3.59 — 2026-12-20
 
 - In Silver Palace, stock Dlssg 0.4.3-bugfix2 now updates the game settings for XeSS frame generation. If you used native XeSS or FSR, reapply your preset. Switching back to DLSS or uninstalling restores the original settings.
