@@ -2912,6 +2912,23 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn linux_login_unavailable_before_any_verification_request() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let mut client = Client::new(data.path())?;
+        client.http_factory = Some(Arc::new(|_| panic!("login must not contact the server")));
+        let error = client.send_code("test@example.com").err().unwrap();
+        assert_eq!(error.to_string(), LOGIN_UNAVAILABLE);
+        assert_eq!(code_retry_delay(&error), None);
+        assert_eq!(
+            client.verify("mock", "000000").unwrap_err().to_string(),
+            LOGIN_UNAVAILABLE
+        );
+        assert!(!client.logged_in());
+        Ok(())
+    }
+
+    #[test]
     fn code_cooldown_and_queue_errors_are_not_retried_as_outages() -> Result<()> {
         let data = tempfile::tempdir()?;
         let (origin, server) = mock_service(vec![
@@ -2920,7 +2937,21 @@ mod tests {
             (503, json!({"error":"mail_unavailable"})),
         ]);
         let client = online_test_client(data.path(), origin);
-        let send = || client.send_code("test@example.com").err().unwrap();
+        // Linux blocks login locally. Exercise the same HTTP response handling
+        // against the loopback fixture without enabling login on that platform.
+        let send = || {
+            let result = if cfg!(target_os = "linux") {
+                client.request::<Challenge>(
+                    Method::POST,
+                    "/v1/auth/code",
+                    Some(json!({"email":"test@example.com"})),
+                    false,
+                )
+            } else {
+                client.send_code("test@example.com")
+            };
+            result.err().unwrap()
+        };
         assert_eq!(code_retry_delay(&send()), Some(Duration::from_secs(60)));
         assert_eq!(send().to_string(), "发送验证码的人较多，请稍后再试");
         assert_eq!(send().to_string(), "验证码暂时无法发送，请稍后再试");
