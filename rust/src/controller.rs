@@ -54,7 +54,6 @@ pub enum Event {
         epoch: u64,
         consistent: bool,
     },
-    InstalledRelease(String, String, String),
     PresetApplied(String, String, rtx_fg_manager::presets::Values),
     PresetReadFailed(String, String, bool, u64),
     Devices(Vec<gpu_alias::Device>),
@@ -996,6 +995,15 @@ impl Controller {
                     .clone(),
             ];
         }
+        self.set_release_selection(id, version, series, entries);
+    }
+    fn set_release_selection(
+        &mut self,
+        id: String,
+        version: String,
+        series: usize,
+        entries: Vec<String>,
+    ) {
         let choices = if let Some(exe) = &self.focus {
             let Some(game) = self.games.iter_mut().find(|g| &g.exe == exe) else {
                 return;
@@ -2909,7 +2917,24 @@ impl Controller {
         if matches!(action, RetryAction::DeleteCleanup(_)) {
             return self.cleanup_fingerprint();
         }
+        // A catalog refresh may replace a companion archive without changing
+        // the main package version. Never retry an unconfirmed combination.
+        let release = if let RetryAction::Recommendation(recipe, _, _) = action {
+            let view = self
+                .catalog
+                .for_release(&recipe.scheme, &recipe.patch_version);
+            Some(
+                view.packages
+                    .iter()
+                    .filter(|p| p.scheme_id == recipe.scheme)
+                    .map(|p| json!([p.id, p.proxy, p.release(), p.sha256, p.bytes]))
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            None
+        };
         core::hash(serde_json::to_string(&json!({"games": self.games, "focus": self.focus,
+            "recipe_archives": release,
             "scheme": self.cloud_scheme(), "release":self.current_package().release(), "catalog":self.catalog.revision,"series": self.cloud_series(), "proxies": self.proxies()})).unwrap_or_default().as_bytes())
     }
     fn retry_request(&self, action: RetryAction) -> RetryRequest {
@@ -3032,20 +3057,22 @@ impl Controller {
             Ok(())
         });
     }
-    pub fn use_recommendation(
+    /// Keep the exact version and entries together, also when opening the
+    /// required GPU settings before a restart or applying parameters only.
+    pub fn select_recommendation(
         &mut self,
-        recipe: rtx_fg_manager::recommendations::Recipe,
-        card_id: Option<uuid::Uuid>,
+        exe: &str,
+        recipe: &rtx_fg_manager::recommendations::Recipe,
         action: rtx_fg_manager::recommendation_presets::Action,
-    ) -> Result<()> {
+    ) -> Result<Game> {
         anyhow::ensure!(
             !self.busy && !self.closing && !self.read_only,
             "当前正在处理游戏，请稍后再试"
         );
         let game = self
-            .focus
-            .as_ref()
-            .and_then(|e| self.games.iter().find(|g| &g.exe == e))
+            .games
+            .iter()
+            .find(|g| g.exe == exe)
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("请选择游戏"))?;
         anyhow::ensure!(
@@ -3056,23 +3083,25 @@ impl Controller {
             ),
             "推荐不属于当前游戏"
         );
-        let version = recipe.available_version(&self.catalog)?;
-        if action.parameters() {
-            recipe
-                .presets
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("此分享未附带参数，请选择仅安装方案"))?
-                .for_version(&recipe.scheme, &recipe.patch_version, &version)?;
-        }
+        recipe.validate(&self.catalog)?;
+        anyhow::ensure!(
+            !action.installs()
+                || self
+                    .catalog
+                    .release_package(&recipe.scheme, &recipe.patch_version)
+                    .is_some(),
+            "此版本暂不可用，请选择其他版本。"
+        );
         anyhow::ensure!(
             self.first_pending_preset().is_none(),
             "请先应用或放弃本机未应用的参数"
         );
-        self.set_selection(
-            recipe.scheme.clone(),
-            self.cloud_series(),
-            recipe.installation_entries(&self.catalog).to_vec(),
+        let series = self.series_for(Some(exe));
+        anyhow::ensure!(
+            self.catalog.supports_series(&recipe.scheme, series),
+            "当前方案不支持所选显卡系列"
         );
+        self.focus = Some(game.exe.clone());
         self.selected.clear();
         self.selected.insert(game.exe.clone());
         if let Some(g) = self.games.iter_mut().find(|g| g.exe == game.exe) {
@@ -3085,7 +3114,30 @@ impl Controller {
                 g.extra.remove("recommendation_gpu");
             }
         }
-        self.save();
+        if action.installs() {
+            self.set_release_selection(
+                recipe.scheme.clone(),
+                recipe.patch_version.clone(),
+                series,
+                recipe.entries.clone(),
+            );
+        }
+        Ok(game)
+    }
+    pub fn use_recommendation(
+        &mut self,
+        recipe: rtx_fg_manager::recommendations::Recipe,
+        card_id: Option<uuid::Uuid>,
+        action: rtx_fg_manager::recommendation_presets::Action,
+    ) -> Result<()> {
+        if action.parameters() {
+            anyhow::ensure!(
+                recipe.presets.is_some(),
+                "此分享未附带参数，请选择仅安装方案"
+            );
+        }
+        let exe = self.focus.clone().context("请选择游戏")?;
+        let game = self.select_recommendation(&exe, &recipe, action)?;
         self.status_epoch += 1;
         self.begin_work("安装玩家方案");
         self.critical = true;
@@ -3097,6 +3149,9 @@ impl Controller {
         catalog.prefer_github = self.choice("download_source", "domestic") == "github";
         let series = self.cloud_series();
         let language = self.tr.language.clone();
+        // UI smoke fixtures use local sample IDs. They are never download
+        // receipts, including when a previously blocked install is retried.
+        let card_id = card_id.filter(|_| self.smoke.is_none());
         let retry = self.retry_request(RetryAction::Recommendation(
             Box::new(recipe.clone()),
             card_id,
@@ -3122,13 +3177,6 @@ impl Controller {
                 &cancel,
                 |p| c.send(Event::PayloadProgress(p)),
             )?;
-            if patch_written {
-                c.send(Event::InstalledRelease(
-                    game.exe.clone(),
-                    recipe.scheme.clone(),
-                    version,
-                ));
-            }
             if action.parameters()
                 && let Some(snapshot) =
                     inspect_game_parameters(&game, &catalog, rtx_fg_manager::presets::inspect_at)?
@@ -4686,20 +4734,6 @@ impl Controller {
                         self.warning = Some(error);
                     }
                 }
-                Event::InstalledRelease(exe, scheme, version) => {
-                    if let Some(game) = self.games.iter_mut().find(|game| game.exe == exe) {
-                        let choices = game
-                            .extra
-                            .entry("release_choices")
-                            .or_insert_with(|| json!({}));
-                        if !choices.is_object() {
-                            *choices = json!({});
-                        }
-                        choices[&scheme] = json!(version);
-                        choices[self.catalog.project(&scheme)] = json!(version);
-                        self.save();
-                    }
-                }
                 Event::PresetApplied(exe, scheme, values) => {
                     self.preset_baselines.remove(&(exe.clone(), scheme.clone()));
                     self.disk_presets
@@ -5995,6 +6029,56 @@ mod tests {
             Some(dir.path().join("test.json")),
         );
         (dir, c)
+    }
+
+    #[test]
+    fn selecting_a_share_uses_its_exact_version_and_allows_its_original_entries() {
+        let (_dir, mut c) = controller();
+        let scheme = rtx_fg_manager::rtxmfg_upgrade::SCHEME;
+        let identity = json!({"id":"steam:292030","name":"The Witcher 3"});
+        let exe = "A.exe";
+        let mut game = Game {
+            exe: exe.into(),
+            ..Default::default()
+        };
+        game.extra
+            .insert("recommendation_game".into(), identity.clone());
+        c.games.push(game);
+        c.focus = Some(exe.into());
+        c.set_selection(scheme.into(), 1, vec!["version.dll".into()]);
+        let mut share: rtx_fg_manager::recommendations::Recipe = serde_json::from_value(json!({
+            "schema":1,"game":identity,"title":"Working setup","notes":"DX12","scheme":scheme,
+            "patchVersion":"1.7.2","entries":["version.dll","dxgi.dll"],"renderer":"dx12",
+            "gpuModel":"RTX 3060","driver":"621.24","gpuAlias":"unchanged","neuralRuntime":"none"
+        }))
+        .unwrap();
+        let install = rtx_fg_manager::recommendation_presets::Action::InstallOnly;
+        c.select_recommendation(exe, &share, install).unwrap();
+        assert_eq!(c.current_package().release(), "1.7.2");
+        assert_eq!(c.proxies(), share.entries);
+        share.patch_version = "1.8.1".into();
+        share.entries = vec!["version.dll".into()];
+        c.select_recommendation(exe, &share, install).unwrap();
+        assert_eq!(c.current_package().release(), "1.8.1");
+        assert_eq!(c.proxies(), share.entries);
+        let pending = c.retry_request(RetryAction::Recommendation(
+            Box::new(share.clone()),
+            None,
+            install,
+        ));
+        let package = c
+            .catalog
+            .packages
+            .iter_mut()
+            .find(|p| p.scheme_id == scheme && !p.component)
+            .unwrap();
+        package.bytes += 1;
+        c.retry_operation(pending);
+        assert!(!c.busy);
+        assert!(c.warning.as_deref().is_some_and(|w| w.contains("已变化")));
+        share.patch_version = "8.8.8".into();
+        assert!(c.select_recommendation(exe, &share, install).is_err());
+        assert_eq!(c.current_package().release(), "1.8.1");
     }
 
     #[test]

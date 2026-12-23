@@ -139,6 +139,15 @@ enum Command {
     Open(String),
 }
 
+fn gpu_choice(c: &Controller, action: &str) -> Option<(gpu_alias::Device, Option<&'static str>)> {
+    let name = match action {
+        "alias" => Some(*gpu_alias::NAMES.get(c.alias_index)?),
+        "restore" => None,
+        _ => return None,
+    };
+    Some((c.devices.get(c.device_index)?.clone(), name))
+}
+
 /// Resolve utility commands against their displayed game, not the library's
 /// independently changing selection. Missing games must never fall through.
 fn bind_runtime_game(c: &mut Controller, command: &Command, shown: Option<&str>) -> Result<()> {
@@ -1059,8 +1068,7 @@ impl Manager {
                 if self.c.busy {
                     return;
                 }
-                if let Some(target) = self.c.devices.get(self.c.device_index).cloned() {
-                    let name = (action == "alias").then_some(gpu_alias::NAMES[self.c.alias_index]);
+                if let Some((target, name)) = gpu_choice(&self.c, action) {
                     self.c.busy = true;
                     self.c.critical = true;
                     self.c.channel.operation(move |c| {
@@ -2663,14 +2671,20 @@ impl Manager {
                         },
                     )
                     .when(context.profile == rtx_fg_manager::rtxmfg::PROFILE, |d| {
-                        d.when_some(rtx_fg_manager::rtxmfg::help(param.key), |d, help| {
-                            d.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(self.t(help)),
-                            )
-                        })
+                        d.when_some(
+                            rtx_fg_manager::rtxmfg::help_for_version(
+                                param.key,
+                                mfg_version.as_ref(),
+                            ),
+                            |d, help| {
+                                d.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(self.t(help)),
+                                )
+                            },
+                        )
                     });
                 let optiscaler_quick_setting = context.profile
                     == rtx_fg_manager::optiscaler_nr::PROFILE
@@ -4596,7 +4610,11 @@ impl Manager {
             sections=vec![
                 (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
                 (self.t("安装方式"), self.t("两种方式选一种。独立 DLL 按 Backspace 打开菜单。选择 MFGUnlocker.asi 会自动搭配 OptiScaler，按 Insert 打开菜单。")),
-                (self.t("兼容性"), self.t("优先使用游戏自带的输入。无原生输入时支持 64 位 DX11 和 DX12 游戏。仅需要时添加 2.14.1，不覆盖游戏自带文件。")),
+                (self.t("兼容性"), self.t(if rtx_fg_manager::rtxmfg::vulkan_feed(Some(self.c.current_package().release())) {
+                    "支持 64 位 DX11、DX12 和 Vulkan。Vulkan 优先选 winmm.dll，独立模式也可选 dinput8.dll。无 DLSS 时建议使用 621.24 或更新的 NVIDIA 驱动。"
+                } else {
+                    "优先使用游戏自带的输入。无原生输入时支持 64 位 DX11 和 DX12 游戏。仅需要时添加 2.14.1，不覆盖游戏自带文件。"
+                })),
             ];
         } else if profile == rtx_fg_manager::rtxmfg::PROFILE {
             sections = vec![
@@ -4938,6 +4956,9 @@ impl Manager {
         let (title, text, action, status_icon) = if let Some(a) = self.c.confirm.take() {
             let text = match a.as_str() {
                 "deploy_batch" => "确认向以下游戏安装补丁？请先完全退出这些游戏。",
+                "end_processes" if self.c.blocked.as_ref().is_some_and(|b| !b.can_terminate()) => {
+                    "列表中有受保护或无法确认身份的进程。请正常退出游戏，等待文件释放后点击“重新检测并重试”。"
+                }
                 "end_processes" => {
                     "以下进程仍在运行或占用补丁文件。结束进程可能丢失未保存的内容；确认后仅结束列出的进程，并自动重试。系统服务和身份无法核实的进程不会结束。"
                 }
@@ -4971,14 +4992,8 @@ impl Manager {
                         .display()
                 ));
             }
-            if matches!(a.as_str(), "alias" | "restore")
-                && let Some(device) = self.c.devices.get(self.c.device_index)
-            {
-                let target = if a == "alias" {
-                    gpu_alias::NAMES[self.c.alias_index].to_owned()
-                } else {
-                    self.c.text("还原原始名称")
-                };
+            if let Some((device, alias)) = gpu_choice(&self.c, &a) {
+                let target = alias.map_or_else(|| self.c.text("还原原始名称"), str::to_owned);
                 message.push_str(&format!("\n\n{} → {}", device.name, target));
             }
             if a == "delete_cleanup" {
@@ -5102,8 +5117,10 @@ impl Manager {
             .ok_variant(ok_variant);
         let width = (window.viewport_size().width - px(90.)).min(px(600.));
         let height = (window.viewport_size().height - px(240.)).max(px(120.));
+        let shown_gpu = action.as_deref().and_then(|a| gpu_choice(&self.c, a));
         window.open_alert_dialog(cx, move |dialog, _, cx| {
             let ok_view = view.clone();
+            let shown_gpu = shown_gpu.clone();
             let cancel_view = view.clone();
             let action = action.clone();
             let recheck_view = view.clone();
@@ -5225,6 +5242,16 @@ impl Manager {
                         if removal_dialog {
                             this.c.forget(&removal_paths);
                             this.filter();
+                        } else if let Some(action) = &action
+                            && matches!(action.as_str(), "alias" | "restore")
+                            && (shown_gpu.is_none() || gpu_choice(&this.c, action) != shown_gpu)
+                        {
+                            tasks::notify(
+                                tasks::FeedbackKind::Info,
+                                this.c.text("显卡或所选型号已变化，请重新确认。"),
+                                window,
+                                cx,
+                            );
                         } else if let Some(action) = &action {
                             this.act(Command::Commit(action.clone()), window, cx)
                         }
@@ -5850,6 +5877,7 @@ mod layout_tests {
             ("1.7.2", false),
             ("1.7.3", true),
             ("1.8.0", true),
+            ("1.8.1", true),
         ] {
             let package = c
                 .releases(rtxmfg_upgrade::SCHEME)
@@ -5866,7 +5894,11 @@ mod layout_tests {
                     .iter()
                     .all(|name| entries.iter().any(|entry| entry == name))
             );
-            assert_eq!(rtxmfg::scene_feed(Some(version)), version == "1.8.0");
+            assert_eq!(
+                rtxmfg::scene_feed(Some(version)),
+                version.starts_with("1.8.")
+            );
+            assert_eq!(rtxmfg::vulkan_feed(Some(version)), version == "1.8.1");
         }
         let dlls = ["version.dll", "winmm.dll", "dxgi.dll"].map(str::to_owned);
         assert_eq!(super::mfg_dll_summary(&dlls[..1]), "version.dll");
@@ -5917,6 +5949,41 @@ mod layout_tests {
             }
         }
     }
+    #[test]
+    fn gpu_confirmation_is_bound_to_the_device_driver_and_requested_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = crate::controller::Controller::new(
+            dir.path().into(),
+            serde_json::json!({"games":[], "auto_update":false}),
+            None,
+            Some(dir.path().join("smoke.json")),
+        );
+        c.devices = ["A", "B"]
+            .map(|instance| super::gpu_alias::Device {
+                instance: instance.to_owned(),
+                driver: "0000".into(),
+                version: "v1".into(),
+                inf: "driver.inf".into(),
+                name: "RTX 3070".into(),
+                original_name: None,
+                modified_name: None,
+            })
+            .into();
+        c.device_index = 0;
+        c.alias_index = 0;
+        let alias = super::gpu_choice(&c, "alias").unwrap();
+        let restore = super::gpu_choice(&c, "restore").unwrap();
+        c.alias_index = 1;
+        assert_ne!(alias, super::gpu_choice(&c, "alias").unwrap());
+        assert_eq!(restore, super::gpu_choice(&c, "restore").unwrap());
+        c.devices[0].version = "v2".into();
+        assert_ne!(restore, super::gpu_choice(&c, "restore").unwrap());
+        c.devices.remove(0);
+        assert_ne!(restore, super::gpu_choice(&c, "restore").unwrap());
+        c.devices.clear();
+        assert!(super::gpu_choice(&c, "restore").is_none());
+    }
+
     #[test]
     fn runtime_commands_keep_the_displayed_game_after_library_selection_changes() {
         let dir = tempfile::tempdir().unwrap();

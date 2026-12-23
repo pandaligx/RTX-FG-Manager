@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import shutil
 
 CHANNEL = 'update-linux.json'
 
@@ -48,7 +47,7 @@ def prepare(image, version, notes, output):
     raw = (json.dumps(m, ensure_ascii=False, indent=2) + '\n').encode()
     checked(raw)
     output.mkdir(parents=True)
-    shutil.copyfile(image, output / m['file'])
+    (output / m['file']).write_bytes(data)
     (output / m['file']).chmod(0o755)
     (output / CHANNEL).write_bytes(raw)
     (output / 'SHA256SUMS-linux.txt').write_text(f"{m['sha256']}  {m['file']}\n", encoding='ascii')

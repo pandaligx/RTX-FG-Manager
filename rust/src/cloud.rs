@@ -1834,6 +1834,15 @@ pub fn known_image(image: &str) -> bool {
         .and_then(|v| serde_json::from_value::<BTreeSet<String>>(v).ok())
         .is_some_and(|h| h.contains(image))
 }
+/// The offline fixture manifest pins the 4.2.2 archive names, not current
+/// release aliases. Never resolve these historical tests against live metadata.
+#[cfg(feature = "fixture-tests")]
+pub fn fixture_catalog_422() -> Result<Catalog> {
+    let compact: CompactCatalog =
+        serde_json::from_str(include_str!("../../tests/fixtures/catalog422/catalog.json"))?;
+    compact.expand(include_bytes!("../../tests/fixtures/catalog422/index.json"))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2048,10 +2057,17 @@ mod tests {
             selected.selected(crate::rtxmfg_upgrade::SCHEME).version,
             "1.7.3"
         );
+        let previous_manager = parse()?.expand_for_manager_version(&index, "4.3.60")?;
+        assert_eq!(
+            previous_manager
+                .selected(crate::rtxmfg_upgrade::SCHEME)
+                .version,
+            "1.8.0"
+        );
         for catalog in [&current, &offline_catalog()] {
             assert_eq!(
                 catalog.selected(crate::rtxmfg_upgrade::SCHEME).version,
-                "1.8.0"
+                "1.8.1"
             );
             for restored in [DELTA_SCHEME, DELTA_041_SCHEME] {
                 assert!(catalog.is_installable(restored));
@@ -2548,15 +2564,37 @@ mod tests {
     #[test]
     #[cfg(feature = "fixture-tests")]
     fn all_prepared_packages_match_and_keep_route_configuration() {
-        let c = bundled();
-        for p in &c.packages {
+        #[derive(Deserialize)]
+        struct HistoricalIndex {
+            packages: Vec<Package>,
+        }
+        let c = fixture_catalog_422().unwrap();
+        let mut packages = c.packages.clone();
+        for index in [
+            include_str!("../../tests/fixtures/catalog425/index.json"),
+            include_str!("../../cloud/indexes/payload-index-r-27e17f68f3e68de7a12c.json"),
+        ] {
+            let index: HistoricalIndex = serde_json::from_str(index).unwrap();
+            packages.extend(index.packages.into_iter().filter(|p| {
+                matches!(
+                    p.scheme_id.as_str(),
+                    "rtx40mfg-1.3.3-hf2" | "dlssg-transfusion-1.4.5.3"
+                )
+            }));
+        }
+        assert_eq!(packages.len(), 26);
+        for p in &packages {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/runtime/packages")
                 .join(&p.archive);
-            let mut files = unpack(p, &std::fs::read(path).unwrap()).unwrap();
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let mut files = unpack(p, &bytes).unwrap();
             for backend in &p.backends {
                 let original = files[&p.proxy].clone();
-                if c.scheme_policies[&p.scheme_id].parameter_profile == crate::presets::MFG_VULKAN {
+                if c.scheme_policies
+                    .get(&p.scheme_id)
+                    .is_some_and(|policy| policy.parameter_profile == crate::presets::MFG_VULKAN)
+                {
                     let values =
                         crate::presets::defaults(crate::presets::MFG_VULKAN, &BTreeMap::new());
                     assert_eq!(

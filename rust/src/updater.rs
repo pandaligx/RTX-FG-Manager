@@ -15,7 +15,7 @@ use std::{
 };
 #[cfg(target_os = "linux")]
 #[path = "linux/updater.rs"]
-mod linux;
+pub(crate) mod linux;
 pub const LINUX_SCHEMA: u32 = 3;
 pub const LINUX_METADATA: &str = "update-linux.json";
 const ACTIVE_SCHEMA: u32 = if cfg!(target_os = "linux") {

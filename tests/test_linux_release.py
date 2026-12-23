@@ -56,6 +56,27 @@ class LinuxReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 release.transition(raw, json.dumps({**m, 'sha256': 'b'*64}))
 
+    def test_linux_channel_and_image_use_the_same_build_if_input_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = root / 'input.AppImage'
+            data = bytearray(1048576)
+            data[:6], data[8:11], data[18:20] = b'\x7fELF\x02\x01', b'AI\x02', b'\x3e\0'
+            first = bytes(data)
+            image.write_bytes(first)
+            checked = release.checked
+
+            def finish_second_build(raw):
+                result = checked(raw)
+                data[-1] = 1
+                image.write_bytes(data)
+                return result
+
+            with patch.object(release, 'checked', finish_second_build):
+                metadata = release.prepare(image, '4.3.32', {'en': 'Test'}, root / 'out')
+            self.assertNotEqual(image.read_bytes(), first)
+            self.assertEqual((root / 'out' / metadata['file']).read_bytes(), first)
+
     def test_windows_elf_and_wrong_architecture_are_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

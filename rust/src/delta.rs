@@ -82,8 +82,8 @@ pub fn cache_id(exe: &Path) -> String {
     core::hash(core::key(exe).as_bytes())[..32].into()
 }
 pub fn root() -> Result<PathBuf> {
-    let local = std::env::var_os("LOCALAPPDATA").context("无法定位当前用户的组件缓存目录")?;
-    core::no_links(&PathBuf::from(local).join("RTXFG-Delta4X"))
+    let local = crate::preferences::local_app_data().context("无法定位当前用户的组件缓存目录")?;
+    core::no_links(&local.join("RTXFG-Delta4X"))
 }
 #[derive(Serialize, Deserialize)]
 struct Owner {
@@ -181,6 +181,7 @@ fn clean_revision(folder: &Path, files: &BTreeMap<String, String>) -> Report {
             // GENERIC_READ | DELETE; no write sharing. Files cannot change
             // between identity verification and removal while these handles live.
             let file = OpenOptions::new()
+                .read(true)
                 .access_mode(0x8001_0000)
                 .share_mode(0x5)
                 .open(&path)
@@ -264,6 +265,11 @@ pub fn clean_game(exe: &Path, ids: &[String], legacy: bool) -> Result<Report> {
     Ok(clean_at(&root()?, exe, ids, legacy))
 }
 pub fn clear_available() -> Result<Report> {
+    // No Windows-local cache was registered in a native Linux installation.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("LOCALAPPDATA").is_none() {
+        return Ok(Report::default());
+    }
     let root = root()?;
     let games = core::no_links(&root.join("games"))?;
     let mut report = Report::default();

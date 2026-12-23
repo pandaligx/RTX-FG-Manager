@@ -123,8 +123,17 @@ fn ui_edit(
         {
             let (text, _) = crate::diagnostics::decode_ini(&after)?;
             if crate::diagnostics::ini_value(&text, "SceneFeed", "OptiDlssMode")?.is_none() {
-                after =
-                    crate::diagnostics::edit_ini(&after, "SceneFeed", "OptiDlssMode", "quality")?;
+                let mode = if rtxmfg::vulkan_feed(
+                    record
+                        .upstream_version
+                        .as_deref()
+                        .or(record.payload_version.as_deref()),
+                ) {
+                    "performance"
+                } else {
+                    "quality"
+                };
+                after = crate::diagnostics::edit_ini(&after, "SceneFeed", "OptiDlssMode", mode)?;
             }
         }
     }
@@ -165,8 +174,8 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<()> {
     let j: Journal = serde_json::from_slice(&raw)?;
     ensure!(
         j.schema == 1
-            && j.exe == target.game_exe.to_string_lossy()
-            && j.directory == target.directory.to_string_lossy()
+            && target.matches_exe(&j.exe)
+            && core::key(std::path::Path::new(&j.directory)) == core::key(&target.directory)
             && (1..=2).contains(&j.edits.len()),
         "MFG 参数恢复记录不属于当前游戏"
     );

@@ -90,6 +90,32 @@ fn zip_keeps_tail_and_records_missing_files() -> Result<()> {
 }
 
 #[test]
+fn commented_headers_are_boundaries_for_read_write_and_removal() -> Result<()> {
+    for suffix in ["", " ; 中文", "# note"] {
+        for nl in ["\n", "\r\n"] {
+            let header = format!("[Logging]{nl}Directory=logs{nl}");
+            let other = format!("[Graphics]{suffix}{nl}Level=7{nl}");
+            let source = format!("{header}{other}");
+            assert_eq!(diagnostics::ini_value(&source, "Logging", "Level")?, None);
+            assert_eq!(
+                diagnostics::ini_value(&source, "Graphics", "Level")?.as_deref(),
+                Some("7")
+            );
+            let next = edit_ini(source.as_bytes(), "Logging", "Level", "2")?;
+            assert_eq!(next, format!("{header}Level=2{nl}{other}").into_bytes());
+            assert_eq!(
+                diagnostics::remove_ini_key(&next, "Logging", "Level")?,
+                source.as_bytes()
+            );
+        }
+    }
+    let damaged = b"[Logging]\n[Broken\nLevel=7";
+    assert!(edit_ini(damaged, "Logging", "Level", "2").is_err());
+    assert!(diagnostics::remove_ini_key(damaged, "Logging", "Level").is_err());
+    Ok(())
+}
+
+#[test]
 fn ini_preserves_other_settings_comments_and_encodings() -> Result<()> {
     let source = "; 参数\r\n[Logging]\r\nLevel = 1 ; keep\r\nDirectory=logs\r\n[Runtime]\r\nKernelImage=ptx\r\n";
     let edited = edit_ini(source.as_bytes(), "Logging", "Level", "3")?;

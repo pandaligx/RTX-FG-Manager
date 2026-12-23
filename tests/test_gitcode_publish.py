@@ -327,7 +327,7 @@ class PublicationTests(unittest.TestCase):
         receipt={'schema':1,'scope':'immutable-resource-readback',
                  'verified_at':datetime.now(timezone.utc).isoformat(),
                  'metadata_sha256':['b'*64],'assets':{url:{'bytes':size,'sha256':digest}}}
-        with patch.dict(os.environ,{'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
+        with patch.object(os, 'environ', {**os.environ, 'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
             pub.verify_metadata_artifact(url,size,digest,'b'*64)
             verify.assert_not_called()
         with patch.object(pub,'open_public',side_effect=RuntimeError('download reached')):
@@ -355,7 +355,7 @@ class PublicationTests(unittest.TestCase):
         receipt = {'schema':1, 'scope':'immutable-resource-readback',
                    'verified_at':datetime.now(timezone.utc).isoformat(),
                    'metadata_sha256':['b'*64], 'assets':{url:{'bytes':10,'sha256':digest}}}
-        with patch.dict(os.environ, {'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
+        with patch.object(os, 'environ', {**os.environ, 'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
             pub.verify_metadata_artifact(url,10,digest,'b'*64)
             verify.assert_not_called()
             pub.verify_metadata_artifact(url,10,digest,'c'*64)
@@ -363,7 +363,7 @@ class PublicationTests(unittest.TestCase):
             pub.verify_metadata_artifact(url,10,'d'*64,'b'*64)
             self.assertEqual(verify.call_count,3)
         receipt['verified_at']=(datetime.now(timezone.utc)-timedelta(days=8)).isoformat()
-        with patch.dict(os.environ, {'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
+        with patch.object(os, 'environ', {**os.environ, 'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
             pub.verify_metadata_artifact(url,10,digest,'b'*64)
             verify.assert_called_once()
 
@@ -373,16 +373,16 @@ class PublicationTests(unittest.TestCase):
             receipt={'schema':1,'scope':'immutable-resource-readback',
                      'verified_at':datetime.now(timezone.utc).isoformat(),
                      'metadata_sha256':['b'*64],'assets':{url:{'bytes':10,'sha256':'a'*64}}}
-            with patch.dict(os.environ,{'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
+            with patch.object(os, 'environ', {**os.environ, 'RTXFG_RESOURCE_RECEIPTS':json.dumps(receipt)}), patch.object(pub,'verify') as verify:
                 pub.verify_metadata_artifact(url,10,'a'*64,'b'*64)
                 verify.assert_called_once()
-        with patch.dict(os.environ,{'RTXFG_RESOURCE_RECEIPTS':'{}'}), self.assertRaisesRegex(RuntimeError,'Invalid publisher'):
+        with patch.object(os, 'environ', {**os.environ, 'RTXFG_RESOURCE_RECEIPTS':'{}'}), self.assertRaisesRegex(RuntimeError,'Invalid publisher'):
             pub.verify_metadata_artifact(url,10,'a'*64,'b'*64)
 
     def test_ci_cannot_upload_exe_even_with_override(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'RTXManager-v4.3.0-x64.exe';p.write_bytes(b'unsigned fixture')
-            with patch.dict(os.environ,{'GITHUB_ACTIONS':'true'}), self.assertRaisesRegex(RuntimeError,'publisher machine'):
+            with patch.object(os, 'environ', {**os.environ, 'GITHUB_ACTIONS':'true'}), self.assertRaisesRegex(RuntimeError,'publisher machine'):
                 pub.upload(pub.GC_REPO,'v4.3.0',p,True)
 
     def test_update_waits_for_both_exact_executables(self):

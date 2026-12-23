@@ -29,9 +29,7 @@ pub fn cache_root() -> Result<PathBuf> {
         Ok(crate::preferences::directory().join("runtime-rust"))
     }
     #[cfg(windows)]
-    Ok(
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?)
-            .join("RTXFGManager")
-            .join("runtime-rust"),
-    )
+    Ok(crate::preferences::local_app_data()?
+        .join("RTXFGManager")
+        .join("runtime-rust"))
 }

@@ -135,6 +135,9 @@ export function createApi(db, options) {
     const opti01016 = accepted.includes('application/vnd.rtxfg.opti01016+json');
     const opti01017 = accepted.includes('application/vnd.rtxfg.opti01017+json');
     const mfg180 = accepted.includes('application/vnd.rtxfg.mfg180+json');
+    const maxOffset = accepted.includes('application/vnd.rtxfg.long-feed+json') ? 1_000_000 : 10_000;
+    const unsupportedSm86 = presets => !['9','10','11','12','13','14','15','16'].includes(feedback)
+      && ['upstream041','upstream043'].includes(presets?.profile);
     const unsupportedPreset = content => content.presets && (
       content.scheme==='rtx40mfg-1.3.3-hf2' && !mfg180
         && ['rtx_dynamic_max','rtx_xemfg_block_hudless'].some(key=>Object.hasOwn(content.presets.values,key))
@@ -182,11 +185,13 @@ export function createApi(db, options) {
       if (hideAlias(result.content.gpuAlias)) result.content.gpuAlias = 'unknown';
       if(!['6','7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.presets;
       if(!['7','8','9','10','11','12','13','14','15','16'].includes(feedback)) delete result.content.runtimes;
-      if(result.content.runtimes){
+      // An explicit empty inventory means the author chose no runtimes.
+      // Omission has different semantics for old Encore cards (auto-complete).
+      if(result.content.runtimes?.components.length){
         result.content.runtimes.components=result.content.runtimes.components.filter(visibleSL);
         if(!result.content.runtimes.components.length)delete result.content.runtimes;
       }
-      if(!['9','10','11','12','13','14','15','16'].includes(feedback) && result.content.presets?.profile==='upstream041') delete result.content.presets;
+      if(unsupportedSm86(result.content.presets)) delete result.content.presets;
       if(!['10','11','12','13','14','15','16'].includes(feedback) && result.content.scheme==='mfg-unlocker-1.6.1-compat') delete result.content.presets;
       if(!['11','12','13','14','15','16'].includes(feedback) && newEncore(result.content.presets)) delete result.content.presets;
       if(!['12','13','14','15','16'].includes(feedback) && encore153(result.content.presets)) delete result.content.presets;
@@ -252,7 +257,7 @@ export function createApi(db, options) {
     if (method === 'GET' && route === '/v1/recipes') {
       const game = gameId(url.searchParams.get('game'));
       const offset = Number(url.searchParams.get('offset') || 0);
-      need(Number.isSafeInteger(offset) && offset>=0 && offset<=10000, 'invalid_page');
+      need(Number.isSafeInteger(offset) && offset>=0 && offset<=maxOffset, 'invalid_page');
       const mine = url.searchParams.get('mine')==='1';
       const reported=url.searchParams.get('reported')==='1';
       need(!(mine && reported),'invalid_filter');
@@ -260,7 +265,8 @@ export function createApi(db, options) {
       const group=crossStore?games.ids(game):[game];
       const sort = url.searchParams.get('sort') || 'likes';
       const {rows,total,nextOffset}=feed({game,canonical:games.resolve(game),group,sort,offset,mine,reported,user,supportsKit,crossStore,t});
-      return { items: rows.map(row=>card(row,game)), total,nextOffset,
+      // Do not advertise a cursor which that client would reject on receipt.
+      return { items: rows.map(row=>card(row,game)), total,nextOffset:nextOffset>maxOffset ? null : nextOffset,
         ...(cardsV2 && crossStore && offset===0 && group.length<=512 ? {groupKeys:group} : {}),
         ...(linksV1 && user && offset===0 ? {myProfiles:profiles(user.id)} : {}),
         ...(cardsV2 && user ? {myAvatar:avatarOf.get(user.id)?.avatar ?? 0} : {}) };
@@ -422,7 +428,7 @@ export function createApi(db, options) {
       // Legacy editors never saw this extension. Preserve it for metadata-only
       // edits; a change of patch/project drops it instead of mixing protocols.
       if(!['6','7','8','9','10','11','12','13','14','15','16'].includes(feedback) && original.presets && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.presets=original.presets;
-      if(!['9','10','11','12','13','14','15','16'].includes(feedback) && original.presets?.profile==='upstream041' && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.presets=original.presets;
+      if(unsupportedSm86(original.presets) && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.presets=original.presets;
       if(!['10','11','12','13','14','15','16'].includes(feedback) && original.scheme==='mfg-unlocker-1.6.1-compat' && original.presets && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.presets=original.presets;
       if(!['7','8','9','10','11','12','13','14','15','16'].includes(feedback) && original.runtimes && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.runtimes=original.runtimes;
       if(!['11','12','13','14','15','16'].includes(feedback) && newEncore(original.presets) && original.scheme===content.scheme && original.patchVersion===content.patchVersion)content.presets=original.presets;
@@ -439,6 +445,8 @@ export function createApi(db, options) {
         if(hidden?.length){
           const components=(content.runtimes?.components || []).filter(visibleSL);
           content.runtimes={schema:1,components:[...components,...hidden]};
+        } else if(!content.runtimes && original.runtimes?.components.length === 0) {
+          content.runtimes=original.runtimes;
         }
       }
       if(!crossStore)for(const field of ['platform','edition'])if(original[field])content[field]=original[field];
@@ -467,7 +475,9 @@ export function createApi(db, options) {
         const rows=db.prepare(`SELECT r.*,h.links linkedProfiles,COUNT(p.user) reports FROM recipes r JOIN reports p ON p.recipe=r.id
           LEFT JOIN user_links h ON h.user=r.author
           JOIN users u ON u.id=p.user WHERE r.status!='deleted' AND p.active=1 AND u.blocked=0 GROUP BY r.id ORDER BY MAX(p.created) DESC LIMIT 100`).all();
-        return { items:rows.map(r=>({...publicRecipe(db,r,user),reports:Number(r.reports),reasons:db.prepare('SELECT reason FROM reports WHERE recipe=? AND active=1').all(r.id).map(v=>v.reason)})) };
+        const reasons=db.prepare('SELECT p.reason FROM reports p JOIN users u ON u.id=p.user '+
+          'WHERE p.recipe=? AND p.active=1 AND u.blocked=0 ORDER BY p.created DESC');
+        return { items:rows.map(r=>({...publicRecipe(db,r,user),reports:Number(r.reports),reasons:reasons.all(r.id).map(v=>v.reason)})) };
       }
       if(method==='POST' && route==='/v1/admin/moderate') {
         exact(body,['id','action','revision']); need(uuid(body.id),'invalid_id');

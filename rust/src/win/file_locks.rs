@@ -20,6 +20,18 @@ use windows::{
 };
 
 struct Session(u32);
+// Restart Manager can report Windows Search alongside the program that
+// actually prevents deletion. Never offer to end an indexing process.
+pub(super) fn search_reader(name: &str) -> bool {
+    [
+        "SearchProtocolHost.exe",
+        "SearchFilterHost.exe",
+        "SearchIndexer.exe",
+    ]
+    .iter()
+    .any(|image| name.eq_ignore_ascii_case(image))
+}
+
 fn protected_process(pid: u32, info: &RM_PROCESS_INFO) -> bool {
     [0, 4, std::process::id()].contains(&pid)
         || [RmService, RmCritical, RmExplorer].contains(&info.ApplicationType)
@@ -39,6 +51,53 @@ impl Drop for Session {
 /// Services, Explorer and critical/unidentified processes are never terminable.
 /// Errors retain the caller's recovery records instead of assuming no blockers.
 pub fn processes_holding_files(paths: &[PathBuf]) -> Result<Vec<BlockingProcess>> {
+    let processes = lock_snapshot(paths)?;
+    if processes.iter().any(|p| search_reader(&p.name)) {
+        // Restart Manager lists readers as well as blockers. Refresh both
+        // DELETE access and process identities once, outside the RM session.
+        // A persistent reader remains visible and protected.
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        return lock_snapshot(paths);
+    }
+    Ok(processes)
+}
+
+// Request DELETE access without setting a delete disposition. This succeeds
+// for readers sharing deletion. OPEN_REPARSE_POINT does not follow links.
+fn probe_removal(path: &std::path::Path) -> std::io::Result<()> {
+    match OpenOptions::new()
+        .access_mode(0x10080)
+        .share_mode(7)
+        .custom_flags(0x00200000)
+        .open(path)
+    {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+fn confirm_released(files: &[PathBuf]) -> Result<()> {
+    for file in files {
+        let path = crate::core::no_links(file)?;
+        if let Err(error) = probe_removal(&path) {
+            let reason = match error.raw_os_error() {
+                Some(5) => format!(
+                    "没有权限移除这个文件，请检查文件权限后重试：{0}",
+                    path.display()
+                ),
+                Some(32 | 33) => {
+                    format!("文件仍在使用中，请关闭相关程序后重试：{0}", path.display())
+                }
+                _ => format!("无法检查占用：{0}", path.display()),
+            };
+            return Err(error).context(reason);
+        }
+    }
+    Ok(())
+}
+
+fn lock_snapshot(paths: &[PathBuf]) -> Result<Vec<BlockingProcess>> {
     if paths.is_empty() {
         return Ok(Vec::new());
     }
@@ -53,17 +112,8 @@ pub fn processes_holding_files(paths: &[PathBuf]) -> Result<Vec<BlockingProcess>
     );
     let mut files = Vec::new();
     for path in paths {
-        // Request DELETE access without setting any delete disposition. Readers
-        // sharing deletion need not be stopped, and normal uninstalls avoid RM's
-        // expensive registration entirely. OPEN_REPARSE_POINT does not follow links.
-        match OpenOptions::new()
-            .access_mode(0x10080)
-            .share_mode(7)
-            .custom_flags(0x00200000)
-            .open(&path)
-        {
-            Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        match probe_removal(&path) {
+            Ok(()) => {}
             Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => files.push(path),
             Err(e) => return Err(e).with_context(|| format!("无法检查占用：{}", path.display())),
         }
@@ -112,6 +162,12 @@ pub fn processes_holding_files(paths: &[PathBuf]) -> Result<Vec<BlockingProcess>
             "占用检查结果无效"
         );
         entries.truncate(count as usize);
+        if entries.is_empty() {
+            // An empty Restart Manager report does not establish that the
+            // original access denial or sharing violation is gone.
+            confirm_released(&files)?;
+            return Ok(Vec::new());
+        }
         let mut processes = BTreeMap::new();
         for info in entries {
             let pid = info.Process.dwProcessId;
@@ -163,6 +219,50 @@ pub fn processes_holding_files(paths: &[PathBuf]) -> Result<Vec<BlockingProcess>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn no_named_holder_does_not_clear_an_unreleased_lock() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("test.log");
+        std::fs::write(&file, b"unchanged")?;
+        let paths = std::slice::from_ref(&file);
+        let held = OpenOptions::new().read(true).share_mode(3).open(&file)?;
+        let error = confirm_released(paths).unwrap_err();
+        assert_eq!(
+            error
+                .downcast_ref::<std::io::Error>()
+                .unwrap()
+                .raw_os_error(),
+            Some(32)
+        );
+        drop(held);
+        confirm_released(paths)?;
+        assert_eq!(std::fs::read(&file)?, b"unchanged");
+        std::fs::remove_file(&file)?;
+        confirm_released(paths)
+    }
+
+    #[test]
+    fn indexing_helpers_cannot_be_ended_even_with_a_verified_identity() {
+        let mut process = BlockingProcess {
+            pid: 10001,
+            name: "game.exe".into(),
+            path: Some(PathBuf::from(r"C:\test\game.exe")),
+            created: Some(1),
+            locked_files: vec![PathBuf::from(r"C:\test\game.log")],
+            protected: false,
+        };
+        assert!(process.can_terminate());
+        for name in [
+            "SearchProtocolHost.exe",
+            "SEARCHFILTERHOST.EXE",
+            "searchindexer.exe",
+        ] {
+            process.name = name.into();
+            process.path = Some(PathBuf::from(r"C:\Windows\System32").join(name));
+            assert!(!process.can_terminate());
+        }
+    }
+
     #[test]
     fn services_shell_critical_and_self_are_never_terminable() {
         let mut info = RM_PROCESS_INFO::default();

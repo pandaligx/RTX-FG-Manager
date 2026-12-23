@@ -3,6 +3,41 @@ use anyhow::Result;
 use rtx_fg_manager::{anr, cleanup, cloud, core, deployment, scanner::Game};
 use std::fs;
 
+#[test]
+fn switching_from_anr_accepts_only_empty_or_confirmed_residue() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path().join("Call of Duty Modern Warfare II");
+    let provider = dir.join(anr::PROVIDER_DIR);
+    fs::create_dir_all(&provider)?;
+    let exe = dir.join("cod22-cod.exe");
+    fs::write(&exe, b"game")?;
+    let target = core::DeploymentTarget::for_game(&exe);
+    let check = || rtx_fg_manager::optiscaler_nr::preflight(&target, false);
+    check()?;
+    let plugins = dir.join("OptiScaler/plugins");
+    fs::create_dir(&plugins)?;
+    check()?;
+    let loader = provider.join("anr-vkloader.dll");
+    let bytes = vulkan_fixture();
+    fs::write(&loader, &bytes)?;
+    check()?;
+    assert_eq!(fs::read(&loader)?, bytes, "preview must not remove files");
+    for path in [
+        plugins.join("another.asi"),
+        provider.join("unknown.bin"),
+        dir.join("OptiScaler.ini"),
+    ] {
+        fs::write(&path, b"do not touch")?;
+        assert!(check().is_err());
+        assert_eq!(fs::read(&path)?, b"do not touch");
+        fs::remove_file(path)?;
+    }
+    fs::write(&loader, b"not a loader")?;
+    assert!(check().is_err());
+    assert_eq!(fs::read(&loader)?, b"not a loader");
+    Ok(())
+}
+
 fn vulkan_fixture() -> Vec<u8> {
     // One PE32+ section, with a module name and the two Vulkan dispatch exports.
     let mut bytes = vec![0; 0x600];

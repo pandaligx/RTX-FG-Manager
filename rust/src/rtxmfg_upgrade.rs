@@ -162,7 +162,16 @@ fn transaction_files(j: &Journal) -> BTreeMap<String, String> {
 // MFG 1.8 normally moves these on the first launch. The manager needs them
 // before that launch (presets, sharing and an immediate uninstall). Move only
 // known names after commit. Replaying a partially completed move is safe.
+fn needs_provider_migration(j: &Journal) -> bool {
+    j.old.selected() == [crate::mfg_plugin::ENTRY]
+        && j.old.upstream_version.as_deref() == Some("1.8.0")
+        && rtxmfg::vulkan_feed(j.new.upstream_version.as_deref())
+}
+
 fn move_legacy_settings(target: &core::DeploymentTarget, j: &Journal) -> Result<()> {
+    if needs_provider_migration(j) {
+        return crate::mfg_plugin::migrate_auto_provider(target, true);
+    }
     if j.old.config_name() != rtxmfg::CONFIG || j.new.config_name() != rtxmfg::MOD_CONFIG {
         return Ok(());
     }
@@ -407,6 +416,9 @@ pub fn upgrade_locked(
         ..j
     };
     validate_journal(target, &j)?;
+    if needs_provider_migration(&j) {
+        crate::mfg_plugin::migrate_auto_provider(target, false)?;
+    }
     for name in &core::PROXIES {
         if !old.hashes.contains_key(*name) {
             let path = core::no_links(&dir.join(name))?;

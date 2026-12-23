@@ -406,7 +406,9 @@ fn public_text(value: &str, max: usize, empty: bool) -> Result<()> {
     Ok(())
 }
 mod creator_links;
+mod release;
 pub use creator_links::{CreatorLinks, extract_share_url};
+pub use release::PatchPlan;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -646,9 +648,9 @@ impl Recipe {
             self.scheme.len() <= 80 && SCHEME.is_match(&self.scheme),
             "推荐方案标识无效"
         );
+        ensure!(self.entries.len() <= 6, "每条分享最多包含 6 个 DLL 入口。");
         ensure!(
             !self.entries.is_empty()
-                && self.entries.len() <= 6
                 && (self.scheme != crate::rtxmfg_upgrade::SCHEME
                     || !crate::rtxmfg::scene_feed(Some(&self.patch_version))
                     || self.entries.len() == 1)
@@ -772,6 +774,15 @@ pub fn installed_recipe(
         };
         let mut current = current;
         current.title = current.suggested_title();
+        // MFG's installer manages the ASI host. Its private Streamline receipt
+        // is not a standalone OptiScaler NR runtime for the recipient.
+        if current.scheme == crate::rtxmfg_upgrade::SCHEME
+            && let Some(runtimes) = &mut current.runtimes
+        {
+            runtimes
+                .components
+                .retain(|c| c.kind != crate::runtime_files::opti_streamline::KIND);
+        }
         if current.scheme == crate::recommendation_presets::MFG_161_COMPAT {
             // Unrelated runtime files can remain after switching patches. They
             // must not become an installation requirement for this older MFG.
@@ -952,7 +963,7 @@ impl Page {
         ensure!(
             self.items.len() <= 24
                 && self.total <= 1000000
-                && self.next_offset.is_none_or(|v| v <= 10000)
+                && self.next_offset.is_none_or(|v| v <= 1_000_000)
                 && self.group_keys.len() <= 512
                 && self.group_keys.iter().all(|key| key.len() <= 190),
             "推荐列表格式无效"
@@ -1465,7 +1476,8 @@ impl Client {
                     "application/vnd.rtxfg.pascal-v1+json, application/vnd.rtxfg.opti-accel-v1+json, ",
                     "application/vnd.rtxfg.game-icons-v1+json, ",
                     "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json, ",
-                    "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json"
+                    "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json, ",
+                    "application/vnd.rtxfg.long-feed+json"
                 ),
             )
             .header("Cache-Control", "no-cache");
@@ -1678,6 +1690,7 @@ impl Client {
         Some(p)
     }
     pub fn send_code(&self, email: &str) -> Result<Challenge> {
+        ensure!(!cfg!(target_os = "linux"), LOGIN_UNAVAILABLE);
         self.request(
             Method::POST,
             "/v1/auth/code",
@@ -1686,6 +1699,7 @@ impl Client {
         )
     }
     pub fn verify(&mut self, challenge: &str, code: &str) -> Result<()> {
+        ensure!(!cfg!(target_os = "linux"), LOGIN_UNAVAILABLE);
         let s: Session = self.request(
             Method::POST,
             "/v1/auth/verify",
@@ -1987,9 +2001,10 @@ fn error_message(code: &str) -> &'static str {
         _ => "推荐服务暂时不可用，请稍后再试",
     }
 }
+pub const LOGIN_UNAVAILABLE: &str = "Linux 暂不支持保存登录凭据，仍可匿名浏览分享方案。";
 #[cfg(target_os = "linux")]
 fn unseal(_input: &[u8], _protect: bool) -> Result<Zeroizing<Vec<u8>>> {
-    anyhow::bail!("Linux 暂不支持保存登录凭据；仍可匿名浏览推荐方案")
+    anyhow::bail!(LOGIN_UNAVAILABLE)
 }
 #[cfg(windows)]
 fn unseal(input: &[u8], protect: bool) -> Result<Zeroizing<Vec<u8>>> {

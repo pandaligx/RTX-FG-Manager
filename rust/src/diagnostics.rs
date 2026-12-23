@@ -69,95 +69,143 @@ pub(crate) fn encode_ini(text: &str, encoding: Encoding) -> Vec<u8> {
         }
     }
 }
+// A section header always ends the previous section. If the header is
+// ambiguous, stop before writing a key to the wrong section.
+pub(crate) fn section_name(line: &str) -> Result<Option<&str>> {
+    let Some(rest) = line.strip_prefix('[') else {
+        return Ok(None);
+    };
+    let (name, suffix) = rest.split_once(']').context("INI 分节格式无效，未修改")?;
+    let suffix = suffix.trim_start();
+    ensure!(
+        !name.trim().is_empty() && (suffix.is_empty() || suffix.starts_with([';', '#'])),
+        "INI 分节格式无效，未修改"
+    );
+    Ok(Some(name.trim()))
+}
+
 pub fn edit_ini(bytes: &[u8], section: &str, key: &str, value: &str) -> Result<Vec<u8>> {
-    ensure!(!value.contains(['\r', '\n']), "INI 参数无效");
-    let (text, encoding) = decode_ini(bytes)?;
-    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut lines = text
-        .split_inclusive('\n')
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let mut inside = false;
-    let mut found_section = 0;
-    let mut location = None;
-    let mut insertion = lines.len();
-    for (i, line) in lines.iter().enumerate() {
-        let s = line.trim();
-        if s.starts_with('[') && s.ends_with(']') {
-            if inside {
-                insertion = i;
-            }
-            inside = s[1..s.len() - 1].trim().eq_ignore_ascii_case(section);
-            if inside {
-                found_section += 1;
-                insertion = lines.len();
-            }
-        } else if inside
-            && !s.starts_with([';', '#'])
-            && let Some((k, _)) = s.split_once('=')
-            && k.trim().eq_ignore_ascii_case(key)
-        {
-            ensure!(location.is_none(), "INI 存在重复参数，未修改");
-            location = Some(i);
+    IniSyntax::Current.edit(bytes, section, key, value)
+}
+
+/// The old parser is only used to reproduce bytes from pre-4.3.61 receipts.
+/// New writes must use the current syntax.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IniSyntax {
+    Current,
+    LegacyReceipt,
+}
+impl IniSyntax {
+    pub(crate) fn section(self, line: &str) -> Result<Option<&str>> {
+        match self {
+            Self::Current => section_name(line),
+            Self::LegacyReceipt => Ok(line
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .map(str::trim)),
         }
     }
-    ensure!(found_section <= 1, "INI 存在重复分节，未修改");
-    if let Some(i) = location {
-        let line = &lines[i];
-        let eq = line.find('=').unwrap();
-        let ending = if line.ends_with("\r\n") {
-            "\r\n"
-        } else if line.ends_with('\n') {
-            "\n"
-        } else {
-            ""
-        };
-        let rest = line[eq + 1..].trim_end_matches(['\r', '\n']);
-        let split = rest.find([';', '#']);
-        let comment = split.map(|n| &rest[n..]).unwrap_or("");
-        lines[i] = format!(
-            "{}={}{}{}{}",
-            &line[..eq],
-            value,
-            if comment.is_empty() { "" } else { " " },
-            comment,
-            ending
-        );
-    } else {
-        if insertion == lines.len()
-            && let Some(last) = lines.last_mut()
-            && !last.ends_with('\n')
-        {
-            last.push_str(newline)
+    pub(crate) fn edit(
+        self,
+        bytes: &[u8],
+        section: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<Vec<u8>> {
+        ensure!(!value.contains(['\r', '\n']), "INI 参数无效");
+        let (text, encoding) = decode_ini(bytes)?;
+        let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        let mut lines = text
+            .split_inclusive('\n')
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let mut inside = false;
+        let mut found_section = 0;
+        let mut location = None;
+        let mut insertion = lines.len();
+        for (i, line) in lines.iter().enumerate() {
+            let s = line.trim();
+            if let Some(name) = self.section(s)? {
+                if inside {
+                    insertion = i;
+                }
+                inside = name.eq_ignore_ascii_case(section);
+                if inside {
+                    found_section += 1;
+                    insertion = lines.len();
+                }
+            } else if inside
+                && !s.starts_with([';', '#'])
+                && let Some((k, _)) = s.split_once('=')
+                && k.trim().eq_ignore_ascii_case(key)
+            {
+                ensure!(location.is_none(), "INI 存在重复参数，未修改");
+                location = Some(i);
+            }
         }
-        if found_section == 0 {
-            lines.push(format!("[{section}]{newline}{key}={value}{newline}"));
+        ensure!(found_section <= 1, "INI 存在重复分节，未修改");
+        if let Some(i) = location {
+            let line = &lines[i];
+            let eq = line.find('=').unwrap();
+            let ending = if line.ends_with("\r\n") {
+                "\r\n"
+            } else if line.ends_with('\n') {
+                "\n"
+            } else {
+                ""
+            };
+            let rest = line[eq + 1..].trim_end_matches(['\r', '\n']);
+            let split = rest.find([';', '#']);
+            let comment = split.map(|n| &rest[n..]).unwrap_or("");
+            lines[i] = format!(
+                "{}={}{}{}{}",
+                &line[..eq],
+                value,
+                if comment.is_empty() { "" } else { " " },
+                comment,
+                ending
+            );
         } else {
-            lines.insert(insertion, format!("{key}={value}{newline}"));
+            if insertion == lines.len()
+                && let Some(last) = lines.last_mut()
+                && !last.ends_with('\n')
+            {
+                last.push_str(newline)
+            }
+            if found_section == 0 {
+                lines.push(format!("[{section}]{newline}{key}={value}{newline}"));
+            } else {
+                lines.insert(insertion, format!("{key}={value}{newline}"));
+            }
         }
+        Ok(encode_ini(&lines.concat(), encoding))
     }
-    Ok(encode_ini(&lines.concat(), encoding))
 }
 /// Remove exactly one key without rewriting unrelated lines or changing encoding.
 pub fn remove_ini_key(bytes: &[u8], section: &str, key: &str) -> Result<Vec<u8>> {
-    let (text, encoding) = decode_ini(bytes)?;
-    ini_value(&text, section, key)?; // Reject ambiguous duplicate sections/keys.
-    let mut inside = false;
-    let mut result = String::new();
-    for line in text.split_inclusive('\n') {
-        let s = line.trim();
-        if s.starts_with('[') && s.ends_with(']') {
-            inside = s[1..s.len() - 1].trim().eq_ignore_ascii_case(section);
-        } else if inside
-            && !s.starts_with([';', '#'])
-            && s.split_once('=')
-                .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
-        {
-            continue;
+    IniSyntax::Current.remove(bytes, section, key)
+}
+impl IniSyntax {
+    pub(crate) fn remove(self, bytes: &[u8], section: &str, key: &str) -> Result<Vec<u8>> {
+        let (text, encoding) = decode_ini(bytes)?;
+        self.value(&text, section, key)?; // Reject ambiguous duplicate sections/keys.
+        let mut inside = false;
+        let mut result = String::new();
+        for line in text.split_inclusive('\n') {
+            let s = line.trim();
+            if let Some(name) = self.section(s)? {
+                inside = name.eq_ignore_ascii_case(section);
+            } else if inside
+                && !s.starts_with([';', '#'])
+                && s.split_once('=')
+                    .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+            {
+                continue;
+            }
+            result.push_str(line);
         }
-        result.push_str(line);
+        Ok(encode_ini(&result, encoding))
     }
-    Ok(encode_ini(&result, encoding))
 }
 pub fn game_level(exe: &Path) -> Result<Option<u8>> {
     let path = core::location(exe, false)?
@@ -185,33 +233,38 @@ pub fn game_level(exe: &Path) -> Result<Option<u8>> {
     Ok(Some(level))
 }
 pub fn ini_value(text: &str, section: &str, key: &str) -> Result<Option<String>> {
-    let mut active = false;
-    let mut count = 0;
-    let mut value = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') && line.ends_with(']') {
-            active = line[1..line.len() - 1].trim().eq_ignore_ascii_case(section);
-            if active {
-                count += 1;
-                ensure!(count == 1, "INI 存在重复分节，未修改");
+    IniSyntax::Current.value(text, section, key)
+}
+impl IniSyntax {
+    pub(crate) fn value(self, text: &str, section: &str, key: &str) -> Result<Option<String>> {
+        let mut active = false;
+        let mut count = 0;
+        let mut value = None;
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(name) = self.section(line)? {
+                active = name.eq_ignore_ascii_case(section);
+                if active {
+                    count += 1;
+                    ensure!(count == 1, "INI 存在重复分节，未修改");
+                }
+            } else if active
+                && !line.starts_with([';', '#'])
+                && let Some((k, v)) = line.split_once('=')
+                && k.trim().eq_ignore_ascii_case(key)
+            {
+                ensure!(value.is_none(), "INI 存在重复参数，未修改");
+                value = Some(
+                    v.split([';', '#'])
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                );
             }
-        } else if active
-            && !line.starts_with([';', '#'])
-            && let Some((k, v)) = line.split_once('=')
-            && k.trim().eq_ignore_ascii_case(key)
-        {
-            ensure!(value.is_none(), "INI 存在重复参数，未修改");
-            value = Some(
-                v.split([';', '#'])
-                    .next()
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string(),
-            );
         }
+        Ok(value)
     }
-    Ok(value)
 }
 pub fn apply_level(exe: &Path, level: u8) -> Result<bool> {
     ensure!(level <= 3, "日志级别无效");

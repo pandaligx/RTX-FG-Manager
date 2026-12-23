@@ -377,7 +377,10 @@ fn preview_bytes(
     })
 }
 pub fn history_root(target: &core::DeploymentTarget) -> Result<PathBuf> {
-    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?)
+    #[cfg(target_os = "linux")]
+    let base = crate::preferences::directory().join("configuration-history");
+    #[cfg(windows)]
+    let base = crate::preferences::local_app_data()?
         .join("RTXFGManager")
         .join("configuration-history");
     let identity = core::hash(

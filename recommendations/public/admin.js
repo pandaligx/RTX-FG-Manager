@@ -57,6 +57,13 @@ async function mailStatus(){
 }
 function clearAdmin(){
   token='';$('review').hidden=true;$('login').hidden=false;$('logout').hidden=true;
+  items=[];selectedId=null;offset=0;nextOffset=null;
+  challenge='';$('code').value='';$('query').value='';$('game-query').value='';
+  $('filter').value=activeView==='reports'?'reported':'all';
+  for(const id of ['game-history','game-plan-text','count'])$(id).textContent='';
+  for(const id of ['game-undo','previous','next'])$(id).disabled=true;
+  $('cards').replaceChildren();$('detail').replaceChildren();$('recipe-workspace').classList.remove('show-detail');
+  gameSource=gameTarget=gamePlan=null;gameRevision=0;$('game-results').replaceChildren();gameSelection();
   $('mail-status').title='';$('mail-status').textContent='正在检查验证码服务…';
   void mailStatus();
 }
@@ -70,11 +77,18 @@ $('email').onblur=()=>{$('email').value=address();previewEmail();};
 $('domain').onchange=()=>{const value=$('email').value.trim();if($('domain').value && value.includes('@'))$('email').value=value.split('@')[0];previewEmail();};
 async function api(path,method='GET',body){
   const response=await fetch('/v1/'+path,{method,headers:{'X-RTXFG-Feedback':'11',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
-  const value=await response.json();if(!response.ok){if(response.status===401)clearAdmin();throw new Error(errors[value.error]||'操作失败，请稍后重试');}return value;
+  const value=await response.json();if(!response.ok){if(response.status===401 && token)clearAdmin();throw new Error(errors[value.error]||'操作失败，请稍后重试');}return value;
 }
 async function run(action){if(busy)return;busy=true;$('status').textContent='处理中…';$('review').setAttribute('aria-busy','true');try{await action();$('status').textContent='';}catch(error){$('status').textContent=error.message;}finally{busy=false;$('review').setAttribute('aria-busy','false');}}
 $('send').onclick=()=>run(async()=>{$('email').value=address();previewEmail();$('send').disabled=true;try{const r=await api('auth/code','POST',{email:address()});challenge=r.challenge;$('send').textContent='已发送，60 秒后可重发';setTimeout(()=>{$('send').disabled=false;$('send').textContent='发送验证码';},60000);}catch(e){$('send').disabled=false;throw e;}});
-$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await api('auth/verify','POST',{challenge,code:$('code').value});token=r.token;$('code').value='';if(!r.user.admin){await api('auth/logout','POST',{});token='';throw new Error('此邮箱没有管理员权限');}$('login').hidden=true;$('review').hidden=false;$('logout').hidden=false;void mailStatus();offset=0;await refresh();});};
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{
+  const r=await api('auth/verify','POST',{challenge,code:$('code').value});
+  token=r.token;challenge='';$('code').value='';
+  if(!r.user.admin){await api('auth/logout','POST',{});token='';throw new Error('此邮箱没有管理员权限');}
+  $('login').hidden=true;$('review').hidden=false;$('logout').hidden=false;
+  void mailStatus();offset=0;
+  if(activeView==='games')await loadGames();else await refresh();
+});};
 function element(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
 function ask(message){return new Promise(resolve=>{
   const dialog=element('dialog','','confirm-dialog'),title=element('h2','确认审核操作'),copy=element('p',message),actions=element('div','','confirm-actions');
@@ -100,7 +114,9 @@ function presetDetails(snapshot,scheme){
   const table=element('div','','visual-comparison'),head=element('div','','comparison-head');
   for(const text of ['参数','默认值','','玩家设置'])head.append(element('span',text));table.append(head);
   for(const [key,value] of changed){
-    const field=(snapshot.profile==='upstream041'?metadata[scheme]?.from_041:metadata[scheme])?.fields?.[key]||{},before=snapshot.defaults[key],row=element('div','','comparison-row');
+    const base=metadata[scheme];
+    const model=[base?.from_043,base?.from_041,base].find(item=>item?.profile===snapshot.profile);
+    const field=model?.fields?.[key]||{},before=snapshot.defaults[key],row=element('div','','comparison-row');
     row.append(element('span',field.label||key,'comparison-label'));
     const numeric=field.number && Number.isFinite(field.min) && Number.isFinite(field.max) && field.min<field.max
       && [before,value].every(v=>v.trim() && Number.isFinite(Number(v)) && Number(v)>=field.min && Number(v)<=field.max);
@@ -195,7 +211,7 @@ $('filter').onchange=()=>run(async()=>{offset=0;await refresh();});
 $('refresh').onclick=()=>{if(token)run(activeView==='games'?loadGames:refresh);else void mailStatus();};
 $('previous').onclick=()=>run(async()=>{offset=Math.max(0,offset-24);await refresh();});
 $('next').onclick=()=>run(async()=>{if(nextOffset!==null){offset=nextOffset;await refresh();}});
-$('logout').onclick=()=>run(async()=>{await api('auth/logout','POST',{});clearAdmin();$('cards').replaceChildren();gameSource=gameTarget=gamePlan=null;$('game-results').replaceChildren();gameSelection();});
+$('logout').onclick=()=>run(async()=>{await api('auth/logout','POST',{});clearAdmin();});
 function gameSelection(){
   gamePlan=null;$('game-plan').hidden=true;
   $('game-selection').textContent='待归类：'+(gameSource?.name||'未选择')+' → 正确游戏：'+(gameTarget?.name||'未选择');

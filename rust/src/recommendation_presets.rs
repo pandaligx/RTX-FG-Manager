@@ -147,7 +147,14 @@ pub fn execute_with_options(
     use std::sync::atomic::Ordering;
     let series = options.series;
     ensure!(!action.is_empty(), "请至少选择一项安装内容");
-    let version = recipe.available_version(catalog)?;
+    // Applying settings alone does not need a downloadable archive. An older
+    // installed release can still accept a card for that exact release.
+    let version = if action.installs() {
+        recipe.available_version(catalog)?
+    } else {
+        recipe.validate(catalog)?;
+        recipe.patch_version.clone()
+    };
     let selection = catalog.for_release(&recipe.scheme, &version);
     let catalog = selection.as_ref();
     let entries = recipe.installation_entries(catalog);
@@ -250,8 +257,8 @@ pub fn execute_with_options(
                 .or(record.payload_version.as_deref())
                 .context("无法确认已安装补丁版本")?;
             ensure!(
-                installed == version || !crate::upstream040::is_profile(&policy.parameter_profile),
-                "已安装的 dlssg 版本不同，请先安装当前版本，或在参数窗口编辑原版本"
+                installed == version,
+                "已安装的版本不同，请勾选补丁方案或选择已安装的版本。"
             );
             if let Some(settings) = settings {
                 settings.validate(&recipe.scheme, installed)?;
@@ -611,6 +618,12 @@ impl Snapshot {
     /// modes remain a visible error; they are never silently dropped.
     pub fn for_version(&self, scheme: &str, from: &str, to: &str) -> Result<Self> {
         self.validate(scheme, from)?;
+        self.convert_to(scheme, from, to)
+    }
+
+    /// The caller has validated the source with its own scheme. The destination
+    /// can be a compatibility alias with a separate, version-bound policy.
+    pub(crate) fn convert_to(&self, scheme: &str, from: &str, to: &str) -> Result<Self> {
         if self.profile == encore::PROFILE
             && semver::Version::parse(to)? >= semver::Version::parse(from)?
         {

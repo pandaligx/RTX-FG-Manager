@@ -38,7 +38,7 @@ fn image_from_context(image: &Path, appdir: &Path, exe: &Path) -> Result<PathBuf
     Ok(image)
 }
 
-fn current_image() -> Result<PathBuf> {
+pub(crate) fn current_image() -> Result<PathBuf> {
     let image = std::env::var_os("APPIMAGE")
         .context("当前为解包版或手动安装版，请下载新版 AppImage 后手动替换")?;
     let appdir = std::env::var_os("APPDIR").context("缺少 AppImage 运行目录")?;
@@ -50,8 +50,8 @@ fn current_image() -> Result<PathBuf> {
 }
 
 /// A child AppImage must not retain paths inside the parent's temporary mount.
-fn command(path: &Path) -> Result<Command> {
-    let mut command = Command::new(path);
+pub(crate) fn command(path: &Path) -> Result<Command> {
+    let mut command = crate::executable_name::command(path);
     command.current_dir(path.parent().context("AppImage 路径无效")?);
     if let Some(appdir) = std::env::var_os("APPDIR") {
         let mount = Path::new(&appdir);
@@ -60,6 +60,7 @@ fn command(path: &Path) -> Result<Command> {
             "LD_LIBRARY_PATH",
             "XDG_DATA_DIRS",
             "GSETTINGS_SCHEMA_DIR",
+            "XKB_CONFIG_ROOT",
         ] {
             if let Some(value) = std::env::var_os(key) {
                 let paths = std::env::split_paths(&value)
@@ -73,7 +74,7 @@ fn command(path: &Path) -> Result<Command> {
             }
         }
     }
-    for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD", "RTXFG_UPDATE_READY"] {
+    for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
         command.env_remove(key);
     }
     Ok(command)
@@ -93,7 +94,7 @@ fn copy_executable(source: &Path, target: &Path) -> Result<()> {
 
 // AppImage runtimes may keep a launcher process while AppRun runs in a child.
 // Accept readiness only from that child tree, never from an unrelated PID.
-fn ready_process(value: &serde_json::Value, launched: u32) -> bool {
+pub(crate) fn ready_process(value: &serde_json::Value, launched: u32) -> bool {
     let Some(mut pid) = value.as_u64().and_then(|n| u32::try_from(n).ok()) else {
         return false;
     };
@@ -146,7 +147,7 @@ pub(super) fn install(path: &Path, manifest: &Manifest, data: &Path) -> Result<(
         manifest,
         parent: std::process::id(),
         data_dir: data,
-        wine_prefix: win::prefix().ok(),
+        wine_prefix: win::prefix().ok().map(std::path::absolute).transpose()?,
     };
     let out = folder.join("install-linux.json");
     core::write_new(&out, &serde_json::to_vec(&ticket)?)?;

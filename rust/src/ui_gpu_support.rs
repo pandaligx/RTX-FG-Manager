@@ -72,6 +72,15 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "小南瓜方案默认 4X，实际倍率取决于游戏和驱动。",
             source: "https://github.com/pandaligx/RTX-FG-Manager",
         },
+        ("rtx40mfg-1.3.3-hf2", "1.8.1") => Guide {
+            columns: &["显卡", "DLSS 多帧生成", "XeMFG", "无原生 DLSS"],
+            rows: &[
+                ("RTX 20 / 30 / 40 / 50", &["2–6X", "最高 6X", "支持"]),
+                ("AMD / Intel", &["不支持", "需兼容 XeSS", "需搭配插件"]),
+            ],
+            note: "Vulkan 保留游戏超分，仅添加帧生成。DX11 / DX12 可补充超分。AMD 和 Intel 需要 OptiScaler 才能添加 FSR 或 XeSS 超分。",
+            source: "https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/scene-feed.md",
+        },
         ("rtx40mfg-1.3.3-hf2", "1.8.0") => Guide {
             columns: &["显卡", "DLSS 多帧生成", "XeMFG", "无原生 DLSS"],
             rows: &[

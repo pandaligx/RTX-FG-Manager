@@ -1543,7 +1543,7 @@ class OfflineTests(unittest.TestCase):
             self.assertEqual(opener.calls, 3)
 
     def test_runtime_error_diagnostic_redacts_tokens_and_queries(self):
-        with patch.dict(os.environ, {"GITEE_TOKEN": "test-token"}):
+        with patch.object(os, 'environ', {**os.environ, "GITEE_TOKEN": "test-token"}):
             result = safe_exception(RuntimeError("test-token https://gitee.com/path?signature=private"))
         self.assertNotIn("test-token", result)
         self.assertNotIn("signature=", result)

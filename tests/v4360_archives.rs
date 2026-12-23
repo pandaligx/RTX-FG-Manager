@@ -3,8 +3,12 @@
 #![cfg(windows)]
 use anyhow::{Context, Result, ensure};
 use rtx_fg_manager::{
-    cleanup, cloud, core, delta, mfg_plugin, optiscaler_nr, presets, recommendation_presets,
-    rtxmfg, rtxmfg_upgrade, runtime_files::opti_accel, transfer,
+    anr, cleanup, cloud, core, delta, mfg_plugin, optiscaler_nr, presets, recommendation_presets,
+    recommendations::{self, GameIdentity, PatchPlan, Recipe},
+    rtxmfg, rtxmfg_upgrade,
+    runtime_files::opti_accel,
+    scanner::Game,
+    transfer,
 };
 use std::{
     fs,
@@ -89,6 +93,119 @@ fn clean(t: &core::DeploymentTarget, additional: usize) -> Result<()> {
     Ok(())
 }
 
+fn game(t: &core::DeploymentTarget) -> Game {
+    Game {
+        exe: t.game_exe.to_string_lossy().into_owned(),
+        title: "Fixture".into(),
+        ..Default::default()
+    }
+}
+
+fn share(c: &cloud::Catalog, t: &core::DeploymentTarget) -> Result<Recipe> {
+    recommendations::installed_recipe(
+        &game(t),
+        GameIdentity::new("steam:292030".into(), "The Witcher 3".into())?,
+        c,
+        "RTX 3060".into(),
+        String::new(),
+    )
+}
+
+#[test]
+#[ignore = "requires the signed MFG archive, including companion files"]
+fn signed_unrecorded_mfg_keeps_other_projects_files() -> Result<()> {
+    isolated()?;
+    let c = cloud::bundled();
+    let id = rtxmfg_upgrade::SCHEME;
+    let (_temp, t) = fixture(id)?;
+    let dir = &t.directory;
+    let package = cloud::prepare_for_host(
+        &c,
+        id,
+        1,
+        &["version.dll".into()],
+        true,
+        &AtomicBool::new(false),
+        |p| assert_ne!(p.transfer.phase, transfer::Phase::Downloading),
+    )?;
+    fs::write(dir.join("winmm.dll"), &package.files["version.dll"])?;
+    let ini = dir.join(core::INI);
+    fs::write(&ini, b"[Keep]\r\nname=player\r\n")?;
+    fs::create_dir_all(dir.join(rtxmfg::MOD_FOLDER))?;
+    fs::write(dir.join(rtxmfg::MOD_CONFIG), b"{}")?;
+    clean(&t, 1)?;
+    assert_eq!(fs::read(&ini)?, b"[Keep]\r\nname=player\r\n");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the complete signed ANR and Encore archives"]
+fn lost_markers_do_not_claim_another_projects_settings() -> Result<()> {
+    isolated()?;
+    let c = cloud::bundled();
+    for (scheme, entry) in [
+        (anr::SCHEME, "dxgi.dll"),
+        (rtx_fg_manager::encore::SCHEME, "version.dll"),
+    ] {
+        let (_temp, t) = fixture(scheme)?;
+        deploy(&c, &t, scheme, entry)?;
+        let dir = &t.directory;
+        fs::remove_file(dir.join(core::OWN).join(core::MARKER))?;
+        let ini = dir.join(core::INI);
+        let unrelated = b"[Keep]\r\nname=player\r\n";
+        fs::write(&ini, unrelated)?;
+        clean(&t, 1)?;
+        assert_eq!(fs::read(&ini)?, unrelated);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed MFG and companion archives"]
+fn selected_share_installs_only_target_and_rejects_mismatched_parts() -> Result<()> {
+    isolated()?;
+    let c = cloud::bundled();
+    let id = rtxmfg_upgrade::SCHEME;
+    let (_temp, t) = fixture(id)?;
+    let dir = &t.directory;
+    let (_other, receiver) = fixture(id)?;
+    let game = game(&receiver);
+    for entry in ["version.dll", mfg_plugin::ENTRY] {
+        deploy(&c.for_release(id, "1.7.3"), &t, id, entry)?;
+        let mut recipe = share(&c, &t)?;
+        recipe.check_runtime_selection()?;
+        assert_eq!(recipe.patch_version, "1.7.3");
+        let values = &mut recipe.presets.as_mut().context("MFG settings")?.values;
+        values.insert("rtx_mode".into(), "3".into());
+        let upgraded = PatchPlan::select(&recipe, &c, id, "1.8.1", &receiver.game_exe)?;
+        assert_eq!(upgraded.recipe.entries, [entry]);
+        assert!(upgraded.recipe.presets.is_some());
+        let perform = |r: &Recipe, action| {
+            recommendation_presets::execute(&game, &c, r, action, 1, &AtomicBool::new(false), |p| {
+                assert_ne!(p.transfer.phase, transfer::Phase::Downloading)
+            })
+        };
+        perform(
+            &upgraded.recipe,
+            recommendation_presets::Action::InstallAndApply,
+        )?;
+        let actual = share(&c, &receiver)?;
+        assert_eq!(actual.patch_version, "1.8.1");
+        assert_eq!(actual.presets.unwrap().values["rtx_mode"], "3");
+        let installed = receiver.directory.join(rtxmfg::MOD_CONFIG);
+        let hash = core::digest(&installed)?;
+        assert!(perform(&recipe, recommendation_presets::Action::ParametersOnly).is_err());
+        assert_eq!(core::digest(&installed)?, hash);
+        assert_eq!(
+            core::record(dir)?.unwrap().upstream_version.as_deref(),
+            Some("1.7.3")
+        );
+        clean(&receiver, 0)?;
+        clean(&t, 0)?;
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires the signed local cache and an NVIDIA RTX testing workstation"]
 fn signed_scene_feed_respects_game_files_across_reinstalls() -> Result<()> {
@@ -125,6 +242,11 @@ fn signed_scene_feed_respects_game_files_across_reinstalls() -> Result<()> {
                 let text = cfg.replace([' ', '\t'], "");
                 assert!(text.contains("LoadAsiPlugins=true"));
                 assert!(text.contains("FGOutput=DLSSG"));
+                assert!(text.contains("FGNvngxReplacement=None"));
+                if !native {
+                    let ui = fs::read_to_string(dir.join(rtxmfg::MOD_UI_CONFIG))?;
+                    assert!(ui.contains("OptiDlssMode=performance"));
+                }
                 assert!(text.contains(if native {
                     "FGInput=DLSSG"
                 } else {
@@ -149,7 +271,8 @@ fn signed_scene_feed_respects_game_files_across_reinstalls() -> Result<()> {
             if !native {
                 assert!(!dir.join("sl.interposer.dll").exists());
             }
-            recommendation_presets::capture(&t, &c, id, "1.8.0")?.validate(id, "1.8.0")?;
+            let version = c.selected(id).release();
+            recommendation_presets::capture(&t, &c, id, version)?.validate(id, version)?;
             clean(&t, if native { originals.len() } else { 0 })?;
             if native {
                 for file in originals {
@@ -162,7 +285,7 @@ fn signed_scene_feed_respects_game_files_across_reinstalls() -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires the signed MFG 1.8.0 and OptiScaler assets on an RTX test machine"]
+#[ignore = "requires the signed MFG 1.8 and OptiScaler assets on an RTX test machine"]
 fn dlss_sr_alone_keeps_its_input_and_unrelated_fg_inputs_do_not_need_plugin_feed() -> Result<()> {
     isolated()?;
     let c = cloud::bundled();
@@ -209,7 +332,7 @@ fn dlss_sr_alone_keeps_its_input_and_unrelated_fg_inputs_do_not_need_plugin_feed
 }
 
 #[test]
-#[ignore = "requires the signed local 1.7.3 and 1.8.0 archives"]
+#[ignore = "requires the signed local 1.7.3 and 1.8 archives"]
 fn upgrade_mfg_before_first_launch_preserves_the_menu_and_uninstalls_cleanly() -> Result<()> {
     isolated()?;
     let c = cloud::bundled();
@@ -230,6 +353,103 @@ fn upgrade_mfg_before_first_launch_preserves_the_menu_and_uninstalls_cleanly() -
     assert!(!menu.exists() && !log.exists() && !dir.join(rtxmfg::CONFIG).exists());
     clean(&t, 0)?;
     Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed MFG 1.8.0, 1.8.1 and OptiScaler assets on an RTX workstation"]
+fn signed_mfg_181_vulkan_and_180_upgrade() -> Result<()> {
+    isolated()?;
+    let c = cloud::bundled();
+    let id = rtxmfg_upgrade::SCHEME;
+    let old = c.for_release(id, "1.8.0");
+    let latest = c.for_release(id, "1.8.1");
+    for entry in ["dinput8.dll", mfg_plugin::ENTRY] {
+        for upgrade in [true, false] {
+            let (_temp, mut t) = fixture(id)?;
+            t.mfg_host_entry = "winmm.dll";
+            let dir = &t.directory;
+            if upgrade {
+                deploy(&old, &t, id, entry)?;
+                let ini = dir.join(rtxmfg::MOD_UI_CONFIG);
+                let text = fs::read_to_string(&ini)?;
+                fs::write(&ini, format!("{text}\n[Test]\nCustom=1\n"))?;
+            } else {
+                let exe = dir.join("TestGame_Vulkan.exe");
+                fs::rename(&t.game_exe, &exe)?;
+                t.game_exe = exe;
+                if entry == mfg_plugin::ENTRY {
+                    assert!(deploy(&old, &t, id, entry).is_err());
+                    assert!(core::record(dir)?.is_none());
+                }
+            }
+            deploy(&latest, &t, id, entry)?;
+            let plugin = entry == mfg_plugin::ENTRY;
+            let sl = if plugin {
+                rtxmfg::PLUGIN_INTERPOSER
+            } else {
+                rtxmfg::INTERPOSER
+            };
+            assert_eq!(core::digest(&dir.join(sl))?, rtxmfg::INTERPOSER_HASH);
+            let ini = fs::read_to_string(dir.join(rtxmfg::MOD_UI_CONFIG))?;
+            if upgrade {
+                assert!(ini.contains("Custom=1"));
+            }
+            if plugin {
+                let host = latest
+                    .selected(id)
+                    .files
+                    .iter()
+                    .find(|f| f.name == "OptiScaler.dll")
+                    .unwrap();
+                assert_eq!(core::digest(&dir.join("winmm.dll"))?, host.sha256);
+                let cfg = fs::read_to_string(dir.join("OptiScaler.ini"))?.replace([' ', '\t'], "");
+                assert!(cfg.contains("FGInput=Plugin") && cfg.contains("FGNvngxReplacement=None"));
+                assert!(ini.contains(if upgrade {
+                    "OptiDlssMode=quality"
+                } else {
+                    "OptiDlssMode=performance"
+                }));
+            }
+            if cfg!(windows) && upgrade {
+                t.game_exe = dir.join("graphicsfixture.EXE");
+            }
+            clean(&t, 0)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed ANR and OptiScaler archives and the system Vulkan runtime"]
+fn signed_anr_to_opti_with_previous_host() -> Result<()> {
+    isolated()?;
+    let c = cloud::bundled();
+    let (_temp, t) = fixture(anr::SCHEME)?;
+    let dir = &t.directory;
+    let host = dir.join("OptiScaler");
+    let loader = host.join("custom/Apex Neural Rendering FG/dlssg/anr-vkloader.dll");
+    let vk = PathBuf::from(std::env::var_os("WINDIR").context("Windows directory")?)
+        .join("System32/vulkan-1.dll");
+    deploy(&c, &t, anr::SCHEME, "version.dll")?;
+    fs::create_dir_all(loader.parent().unwrap())?;
+    fs::copy(&vk, &loader)?;
+    clean(&t, 0).context("ANR uninstall")?;
+    // A previous manager may have dropped its receipt leaving this file.
+    fs::create_dir_all(loader.parent().unwrap())?;
+    fs::copy(&vk, &loader)?;
+    let owned = host.join("personal.txt");
+    fs::write(&owned, b"player-owned")?;
+    assert!(deploy(&c, &t, optiscaler_nr::SCHEME, "dxgi.dll").is_err());
+    assert!(core::record(dir)?.is_none());
+    assert_eq!(fs::read(&owned)?, b"player-owned");
+    assert_eq!(core::digest(&vk)?, core::digest(&loader)?);
+    fs::remove_file(owned)?;
+    deploy(&c, &t, optiscaler_nr::SCHEME, "dxgi.dll")?;
+    assert!(!loader.exists());
+    clean(&t, 0).context("OptiScaler uninstall after former ANR loader")?;
+    fs::create_dir_all(host.join("plugins"))?;
+    deploy(&c, &t, optiscaler_nr::SCHEME, "dxgi.dll")?;
+    clean(&t, 0).context("OptiScaler uninstall after empty plugins folder")
 }
 
 #[test]
@@ -270,9 +490,34 @@ fn all_historical_archives_install_share_and_restore() -> Result<()> {
                     ext.install(&t)?;
                     assert!(opti_accel::installed(&t)?);
                 }
-                let snapshot =
-                    recommendation_presets::capture(&t, &c, id, ver).context("capture")?;
-                snapshot.validate(id, ver).context("share")?;
+                let recipe = share(&c, &t).context("share")?;
+                assert_eq!(&recipe.scheme, id);
+                assert_eq!(recipe.patch_version, ver);
+                recipe
+                    .presets
+                    .as_ref()
+                    .context("capture")?
+                    .validate(id, ver)?;
+                let original = serde_json::to_value(&recipe)?;
+                for dest in c.releases(id) {
+                    let dest_id = &dest.scheme_id;
+                    let to = dest.release();
+                    let plan = PatchPlan::select(&recipe, &c, dest_id, to, &t.game_exe)
+                        .with_context(|| format!("switch -> {dest_id} {to}"))?;
+                    plan.check_catalog(&c)?;
+                    ensure!(plan.recipe.patch_version == to && &plan.recipe.scheme == dest_id);
+                    ensure!(
+                        plan.recipe.presets.is_some()
+                            || to == "0.4.0"
+                            || (ver == "0.3.5" || to == "0.3.5")
+                                && c.project(id) == cloud::DELTA_041_SCHEME,
+                        "unexpected parameter loss {id} {ver} -> {dest_id} {to}"
+                    );
+                    plan.recipe.check_runtime_selection()?;
+                }
+                let restored = PatchPlan::select(&recipe, &c, id, ver, &t.game_exe)?;
+                assert!(restored.notices.is_empty());
+                assert_eq!(original, serde_json::to_value(&restored.recipe)?);
                 clean(&t, 0)?;
                 Ok(())
             })();
@@ -283,7 +528,7 @@ fn all_historical_archives_install_share_and_restore() -> Result<()> {
         }
     }
     ensure!(
-        total >= 39 && failures.is_empty(),
+        total >= 40 && failures.is_empty(),
         "{} / {total} failed: {}",
         failures.len(),
         failures.join("\n")

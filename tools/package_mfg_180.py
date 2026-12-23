@@ -1,4 +1,4 @@
-"""Prepare the signed v1.8.0 files. The reviewed nightly DLL archive is shared with 1.7.3."""
+"""Prepare a signed MFG 1.8.x package, matching both DLLs to the same upstream release."""
 import argparse
 from io import BytesIO
 import json
@@ -8,9 +8,18 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from package_optiscaler_nr import PUBLISHER, ROOT, image, sha, verify_signature
 
 SCHEME = "rtx40mfg-1.3.3-hf2"
-VERSION = "1.8.0"
-MFG_ZIP = "c8a63cc6a20f42398d264d2af706adb47127389059e6ff4f0d64b71511e4189f"
-HOST = "faf0047d4cb4f420da9688aef240f3bf6d9c94524c80eeccdb0f85c456eac4c6"
+RELEASES = {
+    "1.8.0": (
+        "c8a63cc6a20f42398d264d2af706adb47127389059e6ff4f0d64b71511e4189f",
+        "faf0047d4cb4f420da9688aef240f3bf6d9c94524c80eeccdb0f85c456eac4c6",
+        "55037f6a",
+    ),
+    "1.8.1": (
+        "76c935760981f9870f63d5d0295ae75d4eeb69c97ccc6bdfc32fcdfab414fd1a",
+        "4851a6933f039a6048ff4adc04fc360782848dc2b15f94636aa23f09ffa13484",
+        "50dc2b12",
+    ),
+}
 INI = "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007"
 SL = "8c87c9499461da561edd529aa9bf7831d67d7b94ebb1c1a5ed54ef4934e1ea4c"
 SL_FILE = "RTXMFG-Streamline/sl.interposer.dll"
@@ -21,10 +30,11 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def build(inputs, signed_host, original_host, nightly, source, output):
-    release = inputs / "MFGUnlocker-v1.8.0.zip"
-    require(sha(release.read_bytes()) == MFG_ZIP, "MFG release digest")
-    require(sha(original_host.read_bytes()) == HOST, "OptiScaler release digest")
+def build(inputs, signed_host, original_host, nightly, source, output, version="1.8.0"):
+    mfg_zip, host_sha, host_commit = RELEASES[version]
+    release = inputs / f"MFGUnlocker-v{version}.zip"
+    require(sha(release.read_bytes()) == mfg_zip, "MFG release digest")
+    require(sha(original_host.read_bytes()) == host_sha, "OptiScaler release digest")
     config = (nightly / "OptiScaler.ini").read_bytes()
     require(sha(config) == INI, "Expected nightly-20261219 INI")
     # The 11 production DLLs are byte-identical across the two nightly releases.
@@ -36,7 +46,7 @@ def build(inputs, signed_host, original_host, nightly, source, output):
         data = (nightly / relative).read_bytes()
         require(sha(data) == item["sha256"] and len(data) == item["bytes"], relative)
         verify_signature(nightly / relative, relative)
-    signed = inputs / "MFGUnlocker-v1.8.0"
+    signed = inputs / f"MFGUnlocker-v{version}"
     path = signed / "MFGUnlocker.dll"
     host = signed_host.read_bytes()
     plugin = path.read_bytes()
@@ -44,11 +54,11 @@ def build(inputs, signed_host, original_host, nightly, source, output):
     verify_signature(signed_host, "OptiScaler.dll", PUBLISHER)
     require(image(host) == image(original_host.read_bytes()), "Signed host code mismatch")
     notices = [
-        "MFG Unlocker v1.8.0\nhttps://github.com/dashdogy/MFG-Unlocker/tree/v1.8.0",
+        f"MFG Unlocker v{version}\nhttps://github.com/dashdogy/MFG-Unlocker/tree/v{version}",
         (source / "LICENSE").read_text(encoding="utf-8-sig"),
         (source / "NOTICE.md").read_text(encoding="utf-8-sig"),
-        "OptiScaler 10, b5b4ec1c + 55037f6a, GPL-3.0\n"
-        "https://github.com/dashdogy/OptiScaler/tree/mfgunlocker-v1.8.0\n"
+        f"OptiScaler 10, b5b4ec1c + {host_commit}, GPL-3.0\n"
+        f"https://github.com/dashdogy/OptiScaler/tree/mfgunlocker-v{version}\n"
         "https://github.com/optiscaler/OptiScaler-nightly/releases/tag/nightly-20261219",
         (ROOT / "packaging/optiscaler-menu-zh-CN/LICENSE.upstream").read_text(encoding="utf-8-sig"),
     ]
@@ -70,29 +80,30 @@ def build(inputs, signed_host, original_host, nightly, source, output):
                                       followGame=True, mode="follow", multiplier=2), indent=2) + "\n").encode(),
         "MFG-Unlocker-NOTICES.txt": "\n\n".join(notices).encode(),
     }
-    prefix = "mfg-unlocker-1.8.0-universal-" + sha(plugin)[:12]
+    prefix = f"mfg-unlocker-{version}-universal-" + sha(plugin)[:12]
     buffer = BytesIO()
     with ZipFile(buffer, "w") as bundle:
         for name, raw in sorted(files.items()):
             bundle.writestr(ZipInfo(prefix + "/" + name, (2026, 1, 1, 0, 0, 0)), raw, compress_type=ZIP_DEFLATED)
     data = buffer.getvalue()
     digest = sha(data)
-    name = f"mfg-unlocker-{VERSION}-complete-{digest[:12]}.zip"
-    label = f"MFG Unlocker · {VERSION}"
+    name = f"mfg-unlocker-{version}-complete-{digest[:12]}.zip"
+    label = f"MFG Unlocker · {version}"
     entry = dict(archive=name, archive_prefix=prefix, backends=["rtx40mfg"], bytes=len(data),
                  component=False, files=[dict(name=n, bytes=len(raw), sha256=sha(raw)) for n, raw in files.items()],
                  id=prefix, label=label, labels={k:label for k in ("en","ja","ko","ru","zh")},
                  proxy="version.dll", scheme_id=SCHEME, sha256=digest,
-                 upstream_version=VERSION, version=VERSION, urls={
+                 upstream_version=version, version=version, urls={
                      k:url.rsplit("/",1)[0]+"/"+name for k,url in common["urls"].items()})
     output.mkdir(parents=True, exist_ok=True)
     (output / name).write_bytes(data)
-    (output / "mfg-1.8.0.json").write_text(json.dumps(entry,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    (output / f"mfg-{version}.json").write_text(json.dumps(entry,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(name, digest)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", choices=RELEASES, default="1.8.0")
     for key in ("inputs", "signed_host", "original_host", "nightly", "source", "output"):
         parser.add_argument(key, type=Path)
     build(**vars(parser.parse_args()))

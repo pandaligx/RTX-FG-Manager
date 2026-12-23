@@ -36,6 +36,48 @@ fn tree(path: &Path, depth: u8, r: &mut Report) {
         }
     }
 }
+fn update_executable(linux: bool) -> Result<regex::Regex> {
+    Ok(regex::Regex::new(if linux {
+        r"^RTXManager-[0-9]+\.[0-9]+\.[0-9]+-x86_64\.AppImage(\.rtx-part\.json)?$"
+    } else {
+        r"^RTXManager(-v[0-9]+\.[0-9]+\.[0-9]+-x64)?\.exe(\.aria2|\.rtx-part\.json)?$"
+    })?)
+}
+
+fn update_ticket(n: &str, linux: bool) -> bool {
+    matches!(n, "download.log" | "installed.json" | "ready.json")
+        || if linux {
+            matches!(n, "install-linux.json" | "helper-ready.json")
+        } else {
+            n == "install.json"
+        }
+}
+
+#[test]
+fn update_cache_uses_exact_platform_file_names() -> Result<()> {
+    let linux = update_executable(true)?;
+    let windows = update_executable(false)?;
+    for suffix in ["", ".rtx-part.json"] {
+        let file = format!("RTXManager-4.3.61-x86_64.AppImage{suffix}");
+        assert!(linux.is_match(&file));
+        assert!(!windows.is_match(&file));
+    }
+    for name in ["install-linux.json", "helper-ready.json"] {
+        assert!(update_ticket(name, true));
+        assert!(!update_ticket(name, false));
+    }
+    assert!(windows.is_match("RTXManager.exe"));
+    assert!(!linux.is_match("RTXManager.exe"));
+    for other in [
+        "user.json",
+        "user.AppImage",
+        "RTXManager-4.3.61-x86_64.AppImage.bak",
+    ] {
+        assert!(!linux.is_match(other) && !update_ticket(other, true));
+    }
+    Ok(())
+}
+
 pub fn clean_scoped(runtime: &Path, data: &Path) -> Result<Report> {
     core::no_links(runtime)?;
     core::no_links(data)?;
@@ -46,9 +88,8 @@ pub fn clean_scoped(runtime: &Path, data: &Path) -> Result<Report> {
     let archive = regex::Regex::new(
         r"^[a-f0-9]{64}(\.(domestic|github)\.download)?\.zip(\.aria2|\.rtx-part\.json)?$",
     )?;
-    let executable = regex::Regex::new(
-        r"^RTXManager(-v[0-9]+\.[0-9]+\.[0-9]+-x64)?\.exe(\.aria2|\.rtx-part\.json)?$",
-    )?;
+    let linux = cfg!(target_os = "linux");
+    let executable = update_executable(linux)?;
     for (path, updates) in [(runtime.join("cloud"), false), (data.join("updates"), true)] {
         core::no_links(&path)?;
         let exe = std::env::current_exe()?;
@@ -70,14 +111,7 @@ pub fn clean_scoped(runtime: &Path, data: &Path) -> Result<Report> {
                     if let Ok(files) = fs::read_dir(&p) {
                         for file in files.flatten().take(1000) {
                             let n = file.file_name().to_string_lossy().into_owned();
-                            if (executable.is_match(&n)
-                                || [
-                                    "download.log",
-                                    "install.json",
-                                    "installed.json",
-                                    "ready.json",
-                                ]
-                                .contains(&n.as_str()))
+                            if (executable.is_match(&n) || update_ticket(&n, linux))
                                 && file.path().is_file()
                             {
                                 tree(&file.path(), 0, &mut report);

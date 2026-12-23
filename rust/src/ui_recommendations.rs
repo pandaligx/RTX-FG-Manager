@@ -6,6 +6,8 @@ use super::*;
 mod cards;
 #[path = "ui_notes.rs"]
 mod note_ui;
+#[path = "ui_recommendation_release.rs"]
+mod release;
 use gpui_component::button::DropdownButton;
 use gpui_component::input::{Textarea, TextareaState};
 use gpui_component::scroll::{Scrollbar, ScrollbarMode};
@@ -100,6 +102,7 @@ struct Recommendations {
     include_game_icon: bool,
     editing: Option<rec::Card>,
     preview: Option<rec::Card>,
+    patch_plan: Result<rec::PatchPlan, String>,
     preview_generation: u64,
     runtime_plan: Option<
         std::collections::BTreeMap<(String, String), recommendation_runtimes::RuntimeChange>,
@@ -265,6 +268,7 @@ impl Recommendations {
             include_game_icon: true,
             editing: None,
             preview: None,
+            patch_plan: Err(String::new()),
             preview_generation: 0,
             runtime_plan: None,
             recheck_after_install: false,
@@ -330,8 +334,9 @@ impl Recommendations {
             } else {
                 view.preview = Some(card);
                 view.mode = Mode::Preview;
-                view.inspect_runtime_plan(cx);
+                view.reset_patch_choice(cx);
             }
+            Self::listen(rx, window, cx);
             return view;
         }
         let data = c.data.clone();
@@ -342,6 +347,10 @@ impl Recommendations {
                 None => rec::Client::new(&data)?,
             }))
         });
+        Self::listen(rx, window, cx);
+        view
+    }
+    fn listen(rx: smol::channel::Receiver<Reply>, window: &mut Window, cx: &mut Context<Self>) {
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 let reply = smol::future::or(async { rx.recv().await.ok() }, async {
@@ -361,7 +370,6 @@ impl Recommendations {
             }
         })
         .detach();
-        view
     }
     fn t(&self, s: &str) -> String {
         self.tr.t(s)
@@ -655,7 +663,13 @@ impl Recommendations {
                 }
                 Ok(Update::Voted(card)) => {
                     if let Some(preview) = self.preview.as_mut().filter(|p| p.id == card.id) {
+                        let edited = preview.revision != card.revision
+                            || preview.updated_at != card.updated_at;
                         preview.clone_from(&card);
+                        if edited {
+                            self.mode = Mode::Preview;
+                            self.reset_patch_choice(cx);
+                        }
                     }
                     if let Some(existing) = self.cards.iter_mut().find(|c| c.id == card.id) {
                         *existing = card;
@@ -692,14 +706,18 @@ impl Recommendations {
             );
             cx.notify();
         }
-        if self.mode == Mode::Browse && !self.busy && self.identity.is_some() {
-            if self.pending_share && self.client.is_some() {
+        if self.mode == Mode::Browse
+            && !self.busy
+            && self.identity.is_some()
+            && self.client.is_some()
+        {
+            if self.pending_share {
                 self.pending_share = false;
                 self.open_share(window, cx);
                 cx.notify();
             } else if !self.fetching && !self.more_failed {
                 let top = self.list.logical_scroll_top().item_ix;
-                if !self.loaded && self.client.is_some() {
+                if !self.loaded {
                     self.refresh(false);
                     cx.notify();
                 } else if self.next.is_some() && self.list.is_scrolled_to_end() == Some(true) {
@@ -942,8 +960,14 @@ impl Recommendations {
         self.runtime_plan = None;
         self.preview_generation += 1;
         let generation = self.preview_generation;
-        let Some(card) = &self.preview else { return };
-        let recipe = card.content.clone();
+        let Ok(plan) = &self.patch_plan else {
+            self.inspect_retired_install(generation, cx);
+            return;
+        };
+        if !plan.can_install() {
+            return;
+        }
+        let recipe = plan.recipe.clone();
         if recommendation_runtimes::displayed_components(&recipe).is_empty() {
             return;
         }
@@ -1253,13 +1277,16 @@ impl Recommendations {
         if self.cached && self.fetching {
             return;
         }
-        let Some(card) = self.preview.clone() else {
+        let (Some(card), Ok(plan)) = (&self.preview, &self.patch_plan) else {
             return;
         };
+        let recipe = &plan.recipe;
         let exe = self.game.exe.clone();
+        if !plan.can_install() && (action.installs() || action.runtimes() || !action.parameters()) {
+            return;
+        }
         if self.mode != Mode::Selected
-            && card
-                .content
+            && recipe
                 .required_gpu_name()
                 .is_some_and(|name| self.gpu != name)
         {
@@ -1272,7 +1299,11 @@ impl Recommendations {
         let result = self.owner.update(cx, |owner, cx| {
             anyhow::ensure!(!owner.dialog_active, "请先关闭当前参数或确认窗口");
             anyhow::ensure!(
-                !owner.c.busy && !owner.c.read_only && owner.c.games.iter().any(|g| g.exe == exe),
+                !owner.c.busy
+                    && !owner.c.read_only
+                    && owner.c.games.iter().any(|g| g.exe == exe
+                        && g.targets == self.game.targets
+                        && g.deployment_dir == self.game.deployment_dir),
                 "当前游戏已变化，请关闭后重新打开推荐"
             );
             anyhow::ensure!(
@@ -1280,11 +1311,11 @@ impl Recommendations {
                     .is_some_and(|id| id.accepts_group(&card.content.game.id, &self.names)),
                 "推荐不属于当前游戏"
             );
-            card.content.available_version(&owner.c.catalog)?;
+            plan.check_catalog(&owner.c.catalog)?;
             owner.c.focus = Some(exe.clone());
             owner.feedback_window = Some(window.window_handle());
             owner.c.use_recommendation(
-                card.content.clone(),
+                recipe.clone(),
                 Some(uuid::Uuid::parse_str(&card.id)?),
                 action,
             )?;
@@ -1705,11 +1736,9 @@ impl Recommendations {
                 self.mode != Mode::Share || !matches!(*label, "显卡改名" | "游戏版本" | "玩家硬件")
             })
             .map(|(label, value)| {
-                vec![
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(self.t(label))
-                        .into_any_element(),
+                let content = if label == "补丁方案" && self.mode == Mode::Preview {
+                    self.patch_picker(recipe, &value, cx)
+                } else {
                     div()
                         .whitespace_normal()
                         .when(
@@ -1721,7 +1750,14 @@ impl Recommendations {
                         } else {
                             value
                         })
+                        .into_any_element()
+                };
+                vec![
+                    div()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(self.t(label))
                         .into_any_element(),
+                    content,
                 ]
             })
             .collect();
@@ -1804,7 +1840,6 @@ impl Recommendations {
             .gap_3()
             .min_w_0()
             .flex_shrink_0()
-            .child(self.recipe_summary(recipe, cx))
             .child(self.parameter_comparison(recipe, cx))
             .child(self.runtime_inventory(recipe, available, compatible, cx))
     }
@@ -1896,6 +1931,7 @@ impl Render for Recommendations {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut game_image = None;
         let mut game_title = game_names::original(&self.game);
+        let mut target_changed = false;
         if let Some(owner) = self.owner.upgrade() {
             let owner = owner.read(cx);
             if self.tr.language != owner.c.tr.language {
@@ -1903,6 +1939,17 @@ impl Render for Recommendations {
             }
             if self.catalog.revision != owner.c.catalog.revision {
                 self.catalog = Arc::new(owner.c.catalog.clone());
+                if matches!(self.mode, Mode::Preview | Mode::Selected)
+                    && !self
+                        .patch_plan
+                        .as_ref()
+                        .is_ok_and(|plan| plan.check_catalog(&self.catalog).is_ok())
+                {
+                    self.patch_plan = Err("补丁清单已变化，请重新选择版本。".into());
+                    self.mode = Mode::Preview;
+                    self.preview_generation += 1;
+                    self.runtime_plan = None;
+                }
             }
             self.operation_busy = owner.c.busy;
             self.hardware_gpu = owner
@@ -1925,9 +1972,24 @@ impl Render for Recommendations {
                 .unwrap_or_else(|| owner.c.gpu.clone());
             game_image = owner.c.icons.get(&self.game.exe).and_then(|v| v.clone());
             if let Some(game) = owner.c.games.iter().find(|g| g.exe == self.game.exe) {
+                target_changed = game.targets != self.game.targets
+                    || game.deployment_dir != self.game.deployment_dir;
                 self.game = game.clone();
             }
             game_title = owner.c.game_name(&self.game);
+        }
+        if target_changed && matches!(self.mode, Mode::Preview | Mode::Selected) {
+            self.mode = Mode::Preview;
+            if self
+                .patch_plan
+                .as_ref()
+                .is_ok_and(|plan| !plan.can_install())
+            {
+                self.reset_patch_choice(cx);
+            } else {
+                self.inspect_runtime_plan(cx);
+            }
+            self.message = self.t("游戏目录已变化，请重新确认安装内容。");
         }
         let top = self.page_header(cx);
         let mut primary = None;
@@ -1956,21 +2018,26 @@ impl Render for Recommendations {
                                 cx.notify();
                                 return;
                             }
-                            if let Some(card)=&this.preview {
-                                let _=this.owner.update(cx,|owner,_|{
-                                    owner.c.focus = Some(this.game.exe.clone());
-                                    let entries = card.content.installation_entries(&owner.c.catalog).to_vec();
-                                    owner.c.set_selection(card.content.scheme.clone(),owner.c.cloud_series(),entries);
-                                    if let Some(game)=owner.c.games.iter_mut().find(|g|g.exe==this.game.exe) {
-                                        game.extra.insert("recommendation_gpu".into(),json!({"scheme":card.content.scheme,"name":card.content.required_gpu_name()}));
-                                    }
-                                    owner.c.save();
-                                });
+                            let Ok(plan) = &this.patch_plan else {
+                                return;
+                            };
+                            let result = this.owner.update(cx, |owner, cx| {
+                                plan.check_catalog(&owner.c.catalog)?;
+                                owner.c.select_recommendation(
+                                    &this.game.exe,
+                                    &plan.recipe,
+                                    this.selected_action,
+                                )?;
+                                owner.feedback_window = Some(window.window_handle());
+                                owner.gpu_editor(window, cx);
+                                Ok::<_, anyhow::Error>(())
+                            });
+                            match result {
+                                Ok(Ok(())) => return,
+                                Ok(Err(e)) => this.message = this.t(&e.to_string()),
+                                Err(_) => this.message = this.t("游戏已从库中移除"),
                             }
-
-                            let _ = this
-                                .owner
-                                .update(cx, |owner, cx| { owner.feedback_window = Some(window.window_handle()); owner.gpu_editor(window, cx) });
+                            cx.notify();
                         })),
                 );
                 div().v_flex().gap_3()
@@ -3000,9 +3067,10 @@ impl Recommendations {
     fn preview_page(&self, footer: &mut InstallFooter, cx: &Context<Self>) -> Div {
         let mut body = div().v_flex().gap_2();
         if let Some(card) = &self.preview {
-            let available = card.content.available_version(&self.catalog);
-            let runtime_error = card
-                .content
+            let plan = self.patch_plan.as_ref();
+            let recipe = plan.map_or(&card.content, |plan| &plan.recipe);
+            let available = plan.map(|plan| plan.recipe.patch_version.as_str());
+            let runtime_error = recipe
                 .check_runtime_selection()
                 .err()
                 .map(|e| e.to_string());
@@ -3010,9 +3078,7 @@ impl Recommendations {
                 p.values()
                     .any(|change| change.step == recommendation_runtimes::RuntimeStep::Unavailable)
             });
-            let changed = available
-                .as_ref()
-                .is_ok_and(|v| *v != card.content.patch_version);
+            let changed = available.is_ok_and(|v| v != card.content.patch_version);
             let (avatar, author_name) = self.byline(card, false, cx);
             let credit = div()
                 .h_flex()
@@ -3029,51 +3095,111 @@ impl Recommendations {
                         .text_color(cx.theme().muted_foreground)
                         .child(self.card_date(card)),
                 );
-            body=body.child(
-                div().h_flex().items_start().min_w_0().gap_2().pb_1()
-                    .child(portrait(avatar,&card.author,"detail-author-avatar", 2.1, cx))
-                    .child(div().v_flex().flex_1().min_w_0().gap_1()
-                        .child(div().text_size(rems(0.88)).whitespace_normal().child(card.content.display_title()))
-                        .when(!card.content.subtitle.is_empty(),|d|d.child(div().text_sm().whitespace_normal().text_color(cx.theme().muted_foreground).child(card.content.subtitle.clone())))
-                        .child(credit))
-                    .child(div().h_flex().gap_1().flex_shrink_0()
-                        .child(self.vote_button(card, true, false, cx))
-                        .child(self.vote_button(card, false, false, cx))
-                        .when(!card.content.notes.trim().is_empty()&&!self.notes_expanded, |d|d.child(self.notes_toggle(cx)))))
-                .when(!card.content.platform.is_empty() && card.content.platform!="unknown" && card.content.platform!=rec::platform(&self.game),|d|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t("此方案来自其他平台，请核对游戏版本和图形接口后使用。"))))
-                .when(changed,|d|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t("玩家测试版本 {0}；将使用同项目当前版本 {1}。原点赞针对玩家分享，不代表新版已通过测试。").replace("{0}",&card.content.patch_version).replace("{1}",available.as_deref().unwrap_or_default()))))
-                .when_some(available.as_ref().err(),|d,e|d.child(div().text_sm().text_color(cx.theme().warning).child(self.t(&e.to_string()))))
-                .child(self.preview_sections(&card.content,available.as_deref().ok(),runtime_error.is_none(),cx));
-            let parameter_error = available
-                .as_ref()
-                .map_err(|e| e.to_string())
-                .and_then(|v| {
-                    card.content
-                        .presets
-                        .as_ref()
-                        .ok_or_else(|| self.t("此分享未附带参数，可仅安装方案。"))?
-                        .for_version(&card.content.scheme, &card.content.patch_version, v)
-                        .map_err(|e| e.to_string())
+            body = body
+                .child(
+                    div()
+                        .h_flex()
+                        .items_start()
+                        .min_w_0()
+                        .gap_2()
+                        .pb_1()
+                        .child(portrait(
+                            avatar,
+                            &card.author,
+                            "detail-author-avatar",
+                            2.1,
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_size(rems(0.88))
+                                        .whitespace_normal()
+                                        .child(card.content.display_title()),
+                                )
+                                .when(!card.content.subtitle.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .text_sm()
+                                            .whitespace_normal()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(card.content.subtitle.clone()),
+                                    )
+                                })
+                                .child(credit),
+                        )
+                        .child(
+                            div()
+                                .h_flex()
+                                .gap_1()
+                                .flex_shrink_0()
+                                .child(self.vote_button(card, true, false, cx))
+                                .child(self.vote_button(card, false, false, cx))
+                                .when(
+                                    !card.content.notes.trim().is_empty() && !self.notes_expanded,
+                                    |d| d.child(self.notes_toggle(cx)),
+                                ),
+                        ),
+                )
+                .when(
+                    !card.content.platform.is_empty()
+                        && card.content.platform != "unknown"
+                        && card.content.platform != rec::platform(&self.game),
+                    |d| {
+                        d.child(
+                            div().text_sm().text_color(cx.theme().warning).child(
+                                self.t("此方案来自其他平台，请核对游戏版本和图形接口后使用。"),
+                            ),
+                        )
+                    },
+                )
+                .child(self.recipe_summary(recipe, cx))
+                .when(changed, |d| {
+                    let original = self
+                        .catalog
+                        .release_package(&card.content.scheme, &card.content.patch_version)
+                        .map_or_else(
+                            || card.content.patch_version.clone(),
+                            cloud::Package::release_label,
+                        );
+                    d.child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(
+                                self.t("分享版为 {0}，下方显示当前选择的配置。")
+                                    .replace("{0}", &original),
+                            ),
+                    )
                 })
-                .err();
-            if let Some(error) = &parameter_error
-                && card.content.presets.is_some()
-            {
-                body = body.child(
+                .when_some(available.err(), |d, e| {
+                    d.child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().warning)
+                            .child(self.t(e)),
+                    )
+                })
+                .children(plan.into_iter().flat_map(|p| &p.notices).map(|msg| {
                     div()
                         .text_xs()
                         .text_color(cx.theme().warning)
-                        .child(self.t(error)),
-                );
-            }
+                        .child(self.t(msg))
+                }))
+                .child(self.preview_sections(recipe, available.ok(), runtime_error.is_none(), cx));
             if changed
-                && parameter_error.is_none()
+                && recipe.presets.is_some()
                 && card
                     .content
                     .presets
                     .as_ref()
                     .is_some_and(|s| s.profile == rtx_fg_manager::upstream040::PROFILE)
-                && available.as_ref().is_ok_and(|v| {
+                && available.is_ok_and(|v| {
                     rtx_fg_manager::upstream040::is_modern(
                         rtx_fg_manager::upstream040::profile_for_version(Some(v)),
                     )
@@ -3083,13 +3209,13 @@ impl Recommendations {
                     .child(self.t("将按 0.4.1 转换旧参数：无 HUD 开启改为自动，Auto 预设改为 A；已取消的作用档位不再写入。")));
             }
             if changed
-                && parameter_error.is_none()
+                && recipe.presets.is_some()
                 && card.content.presets.as_ref().is_some_and(|s| {
                     s.profile == rtx_fg_manager::encore::PROFILE
                         && (s.values.contains_key("vsyncOff")
                             || s.values.contains_key("smoothMotionTuringVariant"))
                 })
-                && available.as_ref().is_ok_and(|v| {
+                && available.is_ok_and(|v| {
                     rtx_fg_manager::encore::field_available(
                         rtx_fg_manager::encore::field("vsync").expect("V-Sync metadata"),
                         Some(v),
@@ -3141,13 +3267,26 @@ impl Recommendations {
                         .into_any_element(),
                 );
             }
-            let has_parameters = card.content.presets.is_some();
-            let has_runtimes = card
-                .content
+            let has_parameters = recipe.presets.is_some();
+            if plan.is_ok_and(|p| !p.can_install()) {
+                footer.menu = Some(
+                    self.button("recipe-apply", "仅应用参数", cx)
+                        .primary()
+                        .disabled(
+                            self.busy || self.operation_busy || (self.cached && self.fetching),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.apply_selection(RecipeAction::ParametersOnly, window, cx)
+                        }))
+                        .into_any_element(),
+                );
+                return body;
+            }
+            let has_runtimes = recipe
                 .runtimes
                 .as_ref()
                 .is_some_and(|r| !r.components.is_empty())
-                || card.content.neural_runtime == "310.9.16";
+                || recipe.neural_runtime == "310.9.16";
             let parts = self.selected_parts;
             let action = RecipeAction::Selected {
                 patch: parts[0],
@@ -3155,14 +3294,12 @@ impl Recommendations {
                 runtimes: parts[2] && has_runtimes,
             };
             if action.parameters()
-                && parameter_error.is_none()
                 && rtx_fg_manager::silver_palace::eligible(
                     std::path::Path::new(&self.game.exe),
-                    &card.content.scheme,
-                    available.as_deref().ok(),
+                    &recipe.scheme,
+                    available.ok(),
                 )
-                && card
-                    .content
+                && recipe
                     .presets
                     .as_ref()
                     .is_some_and(|p| rtx_fg_manager::silver_palace::uses_xess(&p.values))
@@ -3201,8 +3338,9 @@ impl Recommendations {
                                     || (self.cached && self.fetching)
                                     || action.is_empty()
                                     || available.is_err()
-                                    || (action.parameters() && parameter_error.is_some())
-                                    || (action.runtimes() && runtime_notice.is_some()),
+                                    || (action.runtimes()
+                                        && (runtime_notice.is_some()
+                                            || self.runtime_plan.is_none())),
                             )
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.apply_selection(action, window, cx)

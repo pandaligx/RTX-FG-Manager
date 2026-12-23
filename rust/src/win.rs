@@ -201,6 +201,7 @@ impl BlockingProcess {
     }
     pub fn can_terminate(&self) -> bool {
         !self.protected
+            && !file_locks::search_reader(&self.name)
             && self.path.is_some()
             && self.created.is_some()
             && ![0, 4, std::process::id()].contains(&self.pid)

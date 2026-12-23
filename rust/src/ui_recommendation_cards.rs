@@ -186,12 +186,11 @@ impl Recommendations {
         else {
             return;
         };
-        self.selected_parts = [true; 3];
         self.preview = Some(card.clone());
         self.notes_expanded = true;
         self.preview_scroll = ScrollHandle::default();
         self.mode = Mode::Preview;
-        self.inspect_runtime_plan(cx);
+        self.reset_patch_choice(cx);
         self.message.clear();
         cx.notify();
     }

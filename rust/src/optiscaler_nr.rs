@@ -426,13 +426,18 @@ const OUTPUTS: &[&str] = &[
     "dlssg_sm86/logs/dlssg_sm86.log",
 ];
 pub fn preflight(t: &core::DeploymentTarget, managed: bool) -> Result<()> {
+    install_residue(t, managed).map(drop)
+}
+
+/// Inspect without changing the game. Only the locked deployment may remove
+/// a verified ANR leftover, after all entry and component checks pass.
+pub(crate) fn install_residue(t: &core::DeploymentTarget, managed: bool) -> Result<Option<String>> {
     ensure!(
         t.game_exe.parent() == Some(t.directory.as_path()),
         "请安装到游戏主程序所在目录"
     );
     if !managed {
         for &name in [
-            "OptiScaler",
             "dlssg_sm86/logs",
             CONFIG,
             "OptiScaler.dll",
@@ -462,8 +467,9 @@ pub fn preflight(t: &core::DeploymentTarget, managed: bool) -> Result<()> {
                 "游戏已有 OptiScaler 入口：{name}"
             );
         }
+        return crate::anr::previous_host(&t.directory);
     }
-    Ok(())
+    Ok(None)
 }
 pub fn owned_sm86_ini(name: &str, path: &Path) -> Result<bool> {
     if name != "OptiScaler/dlssg_sm86/dlssg_sm86.ini"
@@ -548,6 +554,9 @@ pub fn cleanup(
             dirs.insert(p.clone());
         }
     }
+    // A previous ANR install may have left empty host directories. The
+    // cleanup pass only removes empty directories, never their contents.
+    crate::anr::cleanup_directories(dir, dirs);
     Ok(())
 }
 

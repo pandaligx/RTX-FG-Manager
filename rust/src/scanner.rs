@@ -1157,10 +1157,12 @@ fn unreal_binary_dir(dir: &Path) -> bool {
     ) && dir.parent().is_some_and(|p| is_name(p, &["binaries"]))
 }
 pub fn game_root(exe: &Path) -> PathBuf {
+    let Some(d) = exe.parent() else {
+        return exe.to_path_buf();
+    };
     if let Some(install) = crate::game_installations::wegame_renderer(exe) {
         return install.root;
     }
-    let d = exe.parent().unwrap();
     if unreal_binary_dir(d) {
         let project = d.parent().unwrap().parent().unwrap();
         return if project.parent().is_some_and(|p| p.join("Engine").is_dir()) {

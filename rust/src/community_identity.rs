@@ -235,7 +235,7 @@ fn dpapi(input: &[u8], protect: bool) -> Result<Zeroizing<Vec<u8>>> {
 }
 fn root() -> Result<PathBuf> {
     Ok(
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?)
+        crate::preferences::local_app_data()?
             .join("RTXFGManager")
             .join("community-identity"),
     )

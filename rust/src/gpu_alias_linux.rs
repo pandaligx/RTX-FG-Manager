@@ -156,7 +156,7 @@ pub fn enumerate() -> Result<Vec<Device>> {
             let name = text(file.get(&enum_key, "DeviceDesc"))
                 .or_else(|| text(file.get(&class_key, "DriverDesc")))
                 .unwrap_or_else(|| instance.clone());
-            rows.push(Device {
+            let mut device = Device {
                 instance,
                 driver,
                 version,
@@ -164,7 +164,39 @@ pub fn enumerate() -> Result<Vec<Device>> {
                 name,
                 original_name: None,
                 modified_name: None,
-            });
+            };
+            if let Ok(Some(record)) = saved_record(&file, &backups::token(&device.instance))
+                && record.validate(&record.identity).is_ok()
+                && same_instance(&record.identity, &device.identity())
+            {
+                for key in ["DeviceDesc", "DriverDesc"] {
+                    let Some(Some(original)) = record.original.get(key) else {
+                        continue;
+                    };
+                    if !matches!(original.kind, 1 | 2) {
+                        continue;
+                    }
+                    let current = file
+                        .get(
+                            if key == "DeviceDesc" {
+                                &enum_key
+                            } else {
+                                &class_key
+                            },
+                            key,
+                        )
+                        .and_then(|v| Value::from_raw(v).ok());
+                    if current.as_ref() != Some(original)
+                        && is_our_alias(&current)
+                        && [&record.previous[key], &record.written[key]].contains(&&current)
+                    {
+                        device.original_name = Some(original.data.clone());
+                        device.modified_name = current.map(|v| v.data);
+                        break;
+                    }
+                }
+            }
+            rows.push(device);
         }
     }
     Ok(rows)
@@ -293,40 +325,19 @@ fn same_instance(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     }
 }
 
-fn migrate_record(
-    b: &impl Backend,
-    r: &Record,
-    identity: &serde_json::Value,
-    current: &Fields,
-) -> Result<Record> {
+fn migrate_record(r: &Record, identity: &serde_json::Value, current: &Fields) -> Result<Record> {
     r.validate(&r.identity)?;
     ensure!(
         same_instance(&r.identity, identity),
         "显卡或驱动已变化，不能套用旧名称备份"
     );
     let mut original = current.clone();
-    let mut installed_name = None;
     for (f, old) in &r.original {
         let value = &current[f];
         if value != old && is_our_alias(value) && [&r.written[f], &r.previous[f]].contains(&value) {
-            if old.is_none() {
-                original.insert(f.clone(), None);
-            } else {
-                if installed_name.is_none() {
-                    let name = b.driver_description()?.context(
-                        "无法读取当前驱动的原始显卡名称，未修改；请确认驱动安装完成后重试",
-                    )?;
-                    ensure!(
-                        !name.trim().is_empty() && name.len() <= 8192,
-                        "显卡名称数据异常"
-                    );
-                    installed_name = Some(name);
-                }
-                original.insert(
-                    f.clone(),
-                    named_value(installed_name.as_deref().unwrap(), value),
-                );
-            }
+            // Wine's DriverDesc is itself one of the edited fields. After a
+            // driver update it cannot serve as an independent original name.
+            original.insert(f.clone(), old.clone());
         }
     }
     Ok(Record {
@@ -352,7 +363,7 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
     if let Some(r) = &record
         && migrated
     {
-        record = Some(migrate_record(b, r, &identity, &current)?);
+        record = Some(migrate_record(r, &identity, &current)?);
     }
     if let Some(r) = &record {
         r.validate(&identity)?;
@@ -435,16 +446,15 @@ impl WineBackend {
         backups::token(&self.0.instance)
     }
 }
+fn saved_record(file: &RegFile, token: &str) -> Result<Option<Record>> {
+    let Some(value) = file.get(BACKUPS, token) else {
+        return Ok(None);
+    };
+    let text = text(Some(value)).context("显卡名称备份无效")?;
+    ensure!(text.len() <= 131072, "显卡名称备份无效");
+    Ok(Some(serde_json::from_str(&text)?))
+}
 impl Backend for WineBackend {
-    fn driver_description(&self) -> Result<Option<String>> {
-        let key = format!(
-            "System\\{}\\Control\\Class\\{}",
-            current_control_set()?,
-            self.0.driver
-        );
-        let (_path, file) = machine_file()?;
-        Ok(text(file.get(&key, "DriverDesc")))
-    }
     fn identity(&self) -> Result<serde_json::Value> {
         let current = enumerate()?
             .into_iter()
@@ -476,12 +486,7 @@ impl Backend for WineBackend {
     }
     fn load(&self) -> Result<Option<Record>> {
         let (_path, file) = machine_file()?;
-        let Some(value) = file.get(BACKUPS, &self.token()) else {
-            return Ok(None);
-        };
-        let text = text(Some(value)).context("显卡名称备份无效")?;
-        ensure!(text.len() <= 131072, "显卡名称备份无效");
-        Ok(Some(serde_json::from_str(&text)?))
+        saved_record(&file, &self.token())
     }
     fn save(&mut self, r: &Record) -> Result<()> {
         let (path, mut file) = machine_file()?;
@@ -510,6 +515,10 @@ pub fn apply(target: Device, name: Option<&str>) -> Result<String> {
         .into_iter()
         .find(|d| d.instance.eq_ignore_ascii_case(&target.instance))
         .context("显卡已断开，请刷新后重试")?;
+    ensure!(
+        current.identity() == target.identity(),
+        "驱动已变化，请刷新后重试"
+    );
     change(&mut WineBackend(current), name)
 }
 

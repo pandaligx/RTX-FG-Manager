@@ -85,7 +85,20 @@ pub(crate) fn find_host(target: &core::DeploymentTarget) -> Result<Option<std::p
 }
 
 pub(crate) fn validate_config(target: &core::DeploymentTarget) -> Result<()> {
-    let bytes = read_config(&target.directory)?;
+    let mut bytes = read_config(&target.directory)?;
+    let receipt = core::no_links(&target.directory.join(core::OWN).join(JOURNAL))?;
+    if receipt.try_exists()? {
+        let journal: Journal = serde_json::from_value(core::read_json(&receipt, 3 * LIMIT)?)?;
+        if journal.schema == 1 {
+            // The historical writer could create two [Plugins] headers when
+            // the first had a trailing comment. Validate the exact migration
+            // result without modifying the file during preflight.
+            let (before, applied) = journal.validate(target)?;
+            if bytes == applied {
+                bytes = configured(&before, journal.route)?;
+            }
+        }
+    }
     let (text, _) = diagnostics::decode_ini(&bytes)?;
     for (section, key, expected) in [
         ("Plugins", "Path", "OptiScaler/plugins"),
@@ -99,7 +112,8 @@ pub(crate) fn validate_config(target: &core::DeploymentTarget) -> Result<()> {
                     || normalized
                         .trim_end_matches('/')
                         .eq_ignore_ascii_case(expected)
-                    || Path::new(&value) == target.directory.join(expected),
+                    || Path::new(&core::key(Path::new(&value)))
+                        == Path::new(&core::key(&target.directory.join(expected))),
                 "OptiScaler 使用自定义 {section}/{key}；请保留原设置，当前自动插件安装仅支持默认 OptiScaler/plugins 目录"
             );
         }
@@ -174,19 +188,57 @@ pub(crate) fn enable_for_route_locked(
     update_ini(target, route, installs_streamline)
 }
 fn configured(before: &[u8], route: Option<crate::rtxmfg::scene::Route>) -> Result<Vec<u8>> {
+    configured_with(before, route, diagnostics::IniSyntax::Current)
+}
+
+fn configured_with(
+    before: &[u8],
+    route: Option<crate::rtxmfg::scene::Route>,
+    syntax: diagnostics::IniSyntax,
+) -> Result<Vec<u8>> {
     if route.is_none() {
         let (text, _) = diagnostics::decode_ini(before)?;
-        if diagnostics::ini_value(&text, SECTION, KEY)?
+        if syntax
+            .value(&text, SECTION, KEY)?
             .is_some_and(|v| v.eq_ignore_ascii_case("true"))
         {
             // An already enabled switch belongs to the user, including its formatting.
             return Ok(before.to_vec());
         }
     }
-    let switched = diagnostics::edit_ini(before, SECTION, KEY, "true")?;
+    let switched = syntax.edit(before, SECTION, KEY, "true")?;
     match route {
-        Some(route) => route.configure(&switched),
+        Some(route) => route.configure_with(&switched, syntax),
         None => Ok(switched),
+    }
+}
+
+impl Journal {
+    fn validate(&self, target: &core::DeploymentTarget) -> Result<(Vec<u8>, Vec<u8>)> {
+        ensure!(
+            matches!(self.schema, 1 | 2) && target.matches_exe(&self.game_exe),
+            "OptiScaler 恢复记录属于其他游戏"
+        );
+        let before = STANDARD
+            .decode(&self.before)
+            .context("OptiScaler 恢复记录无效")?;
+        let applied = STANDARD
+            .decode(&self.applied)
+            .context("OptiScaler 恢复记录无效")?;
+        ensure!(
+            before.len() as u64 <= LIMIT && applied.len() as u64 <= LIMIT,
+            "OptiScaler 恢复记录过大"
+        );
+        let syntax = if self.schema == 1 {
+            diagnostics::IniSyntax::LegacyReceipt
+        } else {
+            diagnostics::IniSyntax::Current
+        };
+        ensure!(
+            configured_with(&before, self.route, syntax)? == applied,
+            "OptiScaler 恢复记录无效"
+        );
+        Ok((before, applied))
     }
 }
 fn update_ini(
@@ -214,7 +266,7 @@ fn update_ini(
         return Ok(());
     }
     let j = Journal {
-        schema: 1,
+        schema: 2,
         game_exe: target.game_exe.to_string_lossy().into_owned(),
         before: STANDARD.encode(&before),
         applied: STANDARD.encode(&applied),
@@ -227,18 +279,25 @@ fn update_ini(
 
 #[cfg(test)]
 fn restored(before: &[u8], applied: &[u8], current: &[u8]) -> Result<Vec<u8>> {
-    restore_fields(before, applied, current, None)
+    ensure!(
+        configured(before, None)? == applied,
+        "OptiScaler 恢复记录不匹配"
+    );
+    restore_fields(
+        before,
+        applied,
+        current,
+        None,
+        diagnostics::IniSyntax::Current,
+    )
 }
 fn restore_fields(
     before: &[u8],
     applied: &[u8],
     current: &[u8],
     route: Option<crate::rtxmfg::scene::Route>,
+    syntax: diagnostics::IniSyntax,
 ) -> Result<Vec<u8>> {
-    ensure!(
-        configured(before, route)? == applied,
-        "OptiScaler 恢复记录不匹配"
-    );
     if current == applied {
         return Ok(before.to_vec());
     }
@@ -262,18 +321,154 @@ fn restore_fields(
             .map(|k| ("FrameGen", k)),
         );
     }
+    let mut emptied = std::collections::BTreeSet::new();
     for (section, key) in keys {
-        let expected = diagnostics::ini_value(&set, section, key)?;
-        let prior = diagnostics::ini_value(&old, section, key)?;
-        if prior == expected || diagnostics::ini_value(&now, section, key)? != expected {
+        let expected = syntax.value(&set, section, key)?;
+        let prior = syntax.value(&old, section, key)?;
+        if prior == expected || syntax.value(&now, section, key)? != expected {
             continue;
         }
         result = match prior {
-            Some(value) => diagnostics::edit_ini(&result, section, key, &value)?,
-            None => diagnostics::remove_ini_key(&result, section, key)?,
+            Some(value) => syntax.edit(&result, section, key, &value)?,
+            None => {
+                emptied.insert(section);
+                syntax.remove(&result, section, key)?
+            }
         };
     }
+    // Pre-4.3.61 could append a second header when the user's original one
+    // had a trailing comment. Remove only an empty, exact header we added.
+    for section in emptied {
+        let existed = old.lines().any(|s| {
+            syntax
+                .section(s.trim())
+                .ok()
+                .flatten()
+                .is_some_and(|name| name.eq_ignore_ascii_case(section))
+        });
+        let header = format!("[{section}]");
+        if existed || !set.lines().any(|s| s == header) {
+            continue;
+        }
+        let (text, encoding) = diagnostics::decode_ini(&result)?;
+        let mut lines = text.split_inclusive('\n').peekable();
+        let mut cleaned = String::new();
+        while let Some(line) = lines.next() {
+            if line.trim_end_matches(['\r', '\n']) == header
+                && lines
+                    .peek()
+                    .is_none_or(|next| next.trim_start().starts_with('['))
+            {
+                continue;
+            }
+            cleaned.push_str(line);
+        }
+        result = diagnostics::encode_ini(&cleaned, encoding);
+    }
     Ok(result)
+}
+
+/// Preflight and commit must parse the same keys and verify the same receipt.
+/// Only an automatic generator on the DLSSG route needs attention.
+pub(crate) fn migrate_auto_provider(target: &core::DeploymentTarget, commit: bool) -> Result<()> {
+    let mut current = read_config(&target.directory)?;
+    let path = core::no_links(&target.directory.join(core::OWN).join(JOURNAL))?;
+    let saved = if path.try_exists()? {
+        let mut journal: Journal = serde_json::from_value(core::read_json(&path, 3 * LIMIT)?)?;
+        let (before, applied) = journal.validate(target)?;
+        if journal.schema == 1 {
+            let corrected = configured(&before, journal.route)?;
+            if corrected != applied {
+                // Only repair an exact, reproducible 4.3.60 edit. If interrupted
+                // after replacement, the original receipt can verify either form.
+                ensure!(
+                    current == applied || current == corrected,
+                    "旧版插件设置已修改，请先卸载旧补丁再安装。"
+                );
+                ensure!(corrected.len() as u64 <= LIMIT, "OptiScaler.ini 文件过大");
+                if commit {
+                    replace(target, &current, &corrected)?;
+                    journal.schema = 2;
+                    journal.applied = STANDARD.encode(&corrected);
+                    core::atomic_json(&path, &journal)?;
+                }
+                current = corrected;
+            }
+        }
+        Some((journal, before))
+    } else {
+        None
+    };
+    let (text, _) = diagnostics::decode_ini(&current)?;
+    let provider = diagnostics::ini_value(&text, "FrameGen", "FGNvngxReplacement")?;
+    let output = diagnostics::ini_value(&text, "FrameGen", "FGOutput")?.unwrap_or_default();
+    let xefg = output.eq_ignore_ascii_case("XeFG");
+    if !xefg
+        && (!output.eq_ignore_ascii_case("DLSSG")
+            || provider
+                .as_deref()
+                .is_some_and(|p| !p.is_empty() && !p.eq_ignore_ascii_case("auto")))
+    {
+        return Ok(());
+    }
+    let Some((mut journal, before)) = saved else {
+        // A preconfigured external host can have had no manager-owned changes.
+        let old = crate::rtxmfg::scene::Route::detect(target, Some("1.8.0"))?;
+        let next = old.with_vulkan_feed(xefg);
+        if next.routes_xefg() {
+            let out = diagnostics::edit_ini(&current, "FrameGen", "FGOutput", "DLSSG")?;
+            let out = diagnostics::edit_ini(&out, "FrameGen", "FGNvngxReplacement", "MFGUnlocker")?;
+            ensure!(
+                configured(&current, Some(next))? == out,
+                "Vulkan 请先在 OptiScaler 中选择 DLSSG 输出，并将替换项设为 MFGUnlocker。"
+            );
+        }
+        if next.routes_xefg() || (!xefg && configured(&current, Some(old))? == current) {
+            if commit {
+                update_ini(target, Some(next), false)?;
+            } else {
+                ensure!(
+                    configured(&current, Some(next))?.len() as u64 <= LIMIT,
+                    "OptiScaler.ini 文件过大"
+                );
+            }
+        }
+        return Ok(());
+    };
+    let Some(route) = journal.route else {
+        return Ok(());
+    };
+    let next = route.with_vulkan_feed(xefg);
+    if xefg && !next.routes_xefg() {
+        return Ok(());
+    }
+    let applied = configured(&before, Some(next))?;
+    let (configured_text, _) = diagnostics::decode_ini(&applied)?;
+    let updated = if xefg {
+        let out = diagnostics::edit_ini(&current, "FrameGen", "FGOutput", "DLSSG")?;
+        diagnostics::edit_ini(&out, "FrameGen", "FGNvngxReplacement", "MFGUnlocker")?
+    } else {
+        if diagnostics::ini_value(&configured_text, "FrameGen", "FGNvngxReplacement")?.as_deref()
+            != Some("None")
+        {
+            return Ok(());
+        }
+        diagnostics::edit_ini(&current, "FrameGen", "FGNvngxReplacement", "None")?
+    };
+    ensure!(
+        updated.len() as u64 <= LIMIT && applied.len() as u64 <= LIMIT,
+        "OptiScaler.ini 文件过大"
+    );
+    if !commit {
+        return Ok(());
+    }
+    // Write the uninstall receipt first. The enclosing upgrade replays this
+    // step after interruption, even if only the receipt reached disk.
+    journal.schema = 2;
+    journal.route = Some(next);
+    journal.applied = STANDARD.encode(applied);
+    core::atomic_json(&path, &journal)?;
+    replace(target, &current, &updated)
 }
 
 /// Run after removing the owned ASI, before deleting install.json. Missing or
@@ -301,30 +496,22 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
         "MFG 插件文件仍存在，OptiScaler 设置恢复暂缓"
     );
     let j: Journal = serde_json::from_value(core::read_json(&path, 3 * LIMIT)?)?;
-    ensure!(
-        j.schema == 1 && j.game_exe == target.game_exe.to_string_lossy(),
-        "OptiScaler 恢复记录属于其他游戏"
-    );
-    let before = STANDARD
-        .decode(&j.before)
-        .context("OptiScaler 恢复记录无效")?;
-    let applied = STANDARD
-        .decode(&j.applied)
-        .context("OptiScaler 恢复记录无效")?;
-    ensure!(
-        before.len() as u64 <= LIMIT && applied.len() as u64 <= LIMIT,
-        "OptiScaler 恢复记录过大"
-    );
-    ensure!(
-        configured(&before, j.route)? == applied,
-        "OptiScaler 恢复记录无效"
-    );
+    let (before, applied) = j.validate(target)?;
     if before != applied
         && core::no_links(&target.directory.join(CONFIG))?.exists()
         && !crate::mfg_nightly::owns_config(target)?
     {
         let current = read_config(&target.directory)?;
-        let after = restore_fields(&before, &applied, &current, j.route)?;
+        let after = if j.schema == 1 && configured(&before, j.route).is_ok_and(|v| v == current) {
+            before.clone()
+        } else {
+            let syntax = if j.schema == 1 {
+                diagnostics::IniSyntax::LegacyReceipt
+            } else {
+                diagnostics::IniSyntax::Current
+            };
+            restore_fields(&before, &applied, &current, j.route, syntax)?
+        };
         replace(target, &current, &after)?;
     }
     for folder in j.created_dirs {
@@ -340,6 +527,80 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pre_4361_commented_headers_upgrade_and_rollback_preserve_player_edits() -> Result<()> {
+        for suffixes in [
+            (" # custom", "", ""),
+            ("", " ; custom", ""),
+            ("", "", " ; other"),
+        ] {
+            for edited in [false, true] {
+                let tmp = tempfile::tempdir()?;
+                let dir = tmp.path();
+                let t = core::DeploymentTarget::for_game(&dir.join("Game.exe"));
+                fs::create_dir(dir.join(core::OWN))?;
+                let before = format!(
+                    "[Plugins]{}\r\nLoadAsiPlugins=false\r\n[FrameGen]{}\r\nFGOutput=auto\r\nFGNvngxReplacement=auto\r\n[Keep]{}\r\nUnicode=42\r\n",
+                    suffixes.0, suffixes.1, suffixes.2
+                );
+                let route = Some(serde_json::from_value(serde_json::json!({
+                    "input":"Plugin", "rtx":true, "vulkan":false, "native_dlss":false
+                }))?);
+                let applied = configured_with(
+                    before.as_bytes(),
+                    route,
+                    diagnostics::IniSyntax::LegacyReceipt,
+                )?;
+                let journal = Journal {
+                    schema: 1,
+                    game_exe: t.game_exe.to_string_lossy().into_owned(),
+                    before: STANDARD.encode(&before),
+                    applied: STANDARD.encode(&applied),
+                    route,
+                    created_dirs: vec![],
+                };
+                let path = dir.join(core::OWN).join(JOURNAL);
+                core::atomic_json(&path, &journal)?;
+                let mut current = String::from_utf8(applied)?;
+                if edited {
+                    current = current.replace("Unicode=42", "Unicode=43");
+                }
+                fs::write(dir.join(CONFIG), &current)?;
+                if edited {
+                    assert!(migrate_auto_provider(&t, false).is_err());
+                    assert_eq!(fs::read_to_string(dir.join(CONFIG))?, current);
+                } else {
+                    validate_config(&t)?;
+                    migrate_auto_provider(&t, false)?;
+                    assert_eq!(fs::read_to_string(dir.join(CONFIG))?, current);
+                    migrate_auto_provider(&t, true)?;
+                    migrate_auto_provider(&t, true)?;
+                    let resolved = fs::read_to_string(dir.join(CONFIG))?;
+                    assert_eq!(
+                        diagnostics::ini_value(&resolved, "FrameGen", "FGInput")?.as_deref(),
+                        Some("Plugin")
+                    );
+                    assert_eq!(
+                        diagnostics::ini_value(&resolved, "FrameGen", "FGNvngxReplacement")?
+                            .as_deref(),
+                        Some("None")
+                    );
+                }
+                restore_locked(&t)?;
+                assert_eq!(
+                    fs::read_to_string(dir.join(CONFIG))?,
+                    if edited {
+                        before.replace("Unicode=42", "Unicode=43")
+                    } else {
+                        before
+                    }
+                );
+                assert!(!path.exists());
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn existing_host_only_removes_new_empty_directories() -> Result<()> {
         for (prior_root, prior_plugins, prior_streamline, install_sl) in [

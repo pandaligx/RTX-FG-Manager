@@ -34,6 +34,11 @@ pub fn scene_feed(version: Option<&str>) -> bool {
         .and_then(|v| semver::Version::parse(v).ok())
         .is_some_and(|v| (v.major, v.minor) == (1, 8))
 }
+pub fn vulkan_feed(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| semver::Version::parse(v).ok())
+        .is_some_and(|v| (v.major, v.minor) == (1, 8) && v.patch >= 1)
+}
 pub fn single_entry(version: Option<&str>) -> bool {
     version == Some("1.7.3") || scene_feed(version)
 }
@@ -608,6 +613,22 @@ pub fn is_sidecar_key(key: &str) -> bool {
     )
 }
 
+pub fn help_for_version(key: &str, version: Option<&semver::Version>) -> Option<&'static str> {
+    if version.is_some_and(|v| v >= &semver::Version::new(1, 8, 1)) {
+        match key {
+            "rtx_xemfg" => {
+                return Some(
+                    "独立模式需安装 XeSS 运行库。插件模式下，DX11 和 DX12 选择 XeFG，Vulkan 选择 DLSSG 输出并将替换项设为 MFGUnlocker。",
+                );
+            }
+            "rtx_xemfg_dynamic" => {
+                return Some("Vulkan 沿用游戏的超分。请关闭游戏自带的 FSR 或 XeSS 帧生成。");
+            }
+            _ => {}
+        }
+    }
+    help(key)
+}
 pub fn help(key: &str) -> Option<&'static str> {
     match key {
         "rtx_nr" => Some(

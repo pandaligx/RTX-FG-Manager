@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 323120,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-5029dd24b020cbaa19ed.json",
-    "sha256": "644790f4958465de002c2666064ebc117332c7e91566015e16228fe98e8dcfe2",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-5029dd24b020cbaa19ed.json"
+    "bytes": 325297,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-2e145bf7371e66935fd1.json",
+    "sha256": "56fbd6e503ee4599f976566814f77edee906d3a0f570bb27ee987e238eda8a7c",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-2e145bf7371e66935fd1.json"
   },
-  "revision": "bundles-5029dd24b020cbaa19ed",
+  "revision": "bundles-2e145bf7371e66935fd1",
   "schema": 3,
   "schemes": [
     {
@@ -159,6 +159,20 @@
             "ko": "MFG Unlocker · 1.8.0",
             "ru": "MFG Unlocker · 1.8.0",
             "zh": "MFG Unlocker · 1.8.0"
+          }
+        },
+        {
+          "archives": [
+            "mfg-unlocker-1.8.1-complete-f9c4d49991e1.zip"
+          ],
+          "min_manager_version": "4.3.61",
+          "name": "MFG Unlocker · 1.8.1",
+          "names": {
+            "en": "MFG Unlocker · 1.8.1",
+            "ja": "MFG Unlocker · 1.8.1",
+            "ko": "MFG Unlocker · 1.8.1",
+            "ru": "MFG Unlocker · 1.8.1",
+            "zh": "MFG Unlocker · 1.8.1"
           }
         }
       ],

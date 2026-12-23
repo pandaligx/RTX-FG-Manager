@@ -68,7 +68,8 @@ export function reviewReader(db,lookup) {
   return (url,user)=>{
     const offset=Number(url.searchParams.get('offset')||0), filter=url.searchParams.get('filter')||'all';
     const query=text(url.searchParams.get('q')||'',120,true);
-    need(Number.isSafeInteger(offset) && offset>=0 && offset<=10000,'invalid_page');
+    const maxOffset=1_000_000;
+    need(Number.isSafeInteger(offset) && offset>=0 && offset<=maxOffset,'invalid_page');
     need(['all','visible','hidden','reported','duplicates'].includes(filter),'invalid_filter');
     const clauses=[],args=[];
     if(filter==='visible' || filter==='hidden') {clauses.push('status=?');args.push(filter);}
@@ -89,6 +90,6 @@ export function reviewReader(db,lookup) {
       return {...publicRecipe(db,row,user,true),reports:reports.length,duplicateCount:duplicates.get(id).n,
         authorBlocked:!!blocked.get(row.author).blocked,reasons:reports};
     });
-    return {items,total,nextOffset:rows.length>24?offset+24:null};
+    return {items,total,nextOffset:rows.length>24 && offset+24<=maxOffset?offset+24:null};
   };
 }

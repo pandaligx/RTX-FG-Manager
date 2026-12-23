@@ -167,11 +167,33 @@ fn inherited_external_log_handles_are_found_before_cleanup_and_one_retry_finishe
             core::blocking_processes(&target)?.is_empty(),
             "old directory scan misses the external helpers"
         );
-        let found = cleanup::blocking_processes(&target)?;
-        assert_eq!(
-            found.iter().map(|p| p.pid).collect::<BTreeSet<_>>(),
-            BTreeSet::from([a.child.id(), b.child.id()])
-        );
+        let expected = BTreeSet::from([a.child.id(), b.child.id()]);
+        // The OS may index a newly written log. Only a protected Windows
+        // Search reader may accompany the two holders, and it must go away
+        // before the test can proceed. Never terminate a non-fixture PID.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let found = loop {
+            let snapshot = cleanup::blocking_processes(&target)?;
+            let ids = snapshot.iter().map(|p| p.pid).collect::<BTreeSet<_>>();
+            if ids == expected {
+                break snapshot;
+            }
+            assert!(expected.is_subset(&ids), "missing fixture holder: {ids:?}");
+            for extra in snapshot.iter().filter(|p| !expected.contains(&p.pid)) {
+                assert!(!extra.can_terminate() && extra.holds_patch_files());
+                assert!(
+                    [
+                        "SearchProtocolHost.exe",
+                        "SearchIndexer.exe",
+                        "SearchFilterHost.exe"
+                    ]
+                    .iter()
+                    .any(|name| extra.name.eq_ignore_ascii_case(name)),
+                    "unexpected holder: {extra:?}"
+                );
+            }
+            assert!(Instant::now() < deadline, "persistent lock: {snapshot:?}");
+        };
         assert!(
             found
                 .iter()

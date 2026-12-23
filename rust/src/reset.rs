@@ -13,6 +13,46 @@ const NOTE: &str = "reset-backup.json";
 const READY_ENV: &str = "RTXFG_RESET_READY";
 const RESULT: &str = "reset-result.json";
 
+// The runtime unmounts an AppImage when the original process exits. Both
+// relaunches must use the same verified outer file, including for the ticket.
+fn restart_executable() -> Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("APPIMAGE").is_some() {
+        return crate::updater::linux::current_image();
+    }
+    core::no_links(&std::env::current_exe()?)
+}
+
+fn restart_command(exe: &Path) -> Result<std::process::Command> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut command = if std::env::var_os("APPIMAGE").is_some() {
+            crate::updater::linux::command(exe)?
+        } else {
+            executable_name::command(exe)
+        };
+        // --wine-prefix is process-local. Resolve relative paths before
+        // changing the working directory and forward through both stages.
+        if let Ok(prefix) = win::prefix() {
+            command.env("RTXFG_PREFIX", std::path::absolute(prefix)?);
+        }
+        Ok(command)
+    }
+    #[cfg(not(target_os = "linux"))]
+    Ok(executable_name::command(exe))
+}
+
+fn ready_process(pid: &serde_json::Value, launched: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::updater::linux::ready_process(pid, launched)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        pid.as_u64() == Some(u64::from(launched))
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Ticket {
     schema: u32,
@@ -44,7 +84,7 @@ fn validate_data(data: &Path, executable: &Path) -> Result<PathBuf> {
     Ok(data)
 }
 pub fn available(data: &Path) -> bool {
-    std::env::current_exe().is_ok_and(|exe| validate_data(data, &exe).is_ok())
+    restart_executable().is_ok_and(|exe| validate_data(data, &exe).is_ok())
 }
 fn reset_folder(data: &Path, folder: &Path) -> Result<PathBuf> {
     let folder = core::no_links(folder)?;
@@ -202,7 +242,7 @@ fn restore_targets(
 /// Restore while the UI can report failures; the helper clears state only after
 /// every parent writer exits. Games absent from all saved records are not guessed.
 pub fn prepare(data: &Path, current: &[Game], mut progress: impl FnMut(String)) -> Result<()> {
-    let executable = core::no_links(&std::env::current_exe()?)?;
+    let executable = restart_executable()?;
     let data = validate_data(data, &executable)?;
     let _operation = crate::cache::operation_lock()?;
     let archives = previous_archives(&data)?;
@@ -255,7 +295,7 @@ pub fn prepare(data: &Path, current: &[Game], mut progress: impl FnMut(String)) 
     let path = folder.join("reset.json");
     core::write_new(&path, &serde_json::to_vec(&t)?)?;
     progress("正在清空设置并重启…".into());
-    executable_name::command(&executable)
+    restart_command(&executable)?
         .args(["--reset-manager".as_ref(), path.as_os_str()])
         .current_dir(executable.parent().context("程序路径无效")?)
         .creation_flags(0x08000000)
@@ -327,7 +367,7 @@ pub fn apply(path: &Path) -> Result<()> {
         t.schema == 2 && t.parent > 0 && t.parent != std::process::id(),
         "重置记录无效"
     );
-    let exe = core::no_links(&std::env::current_exe()?)?;
+    let exe = restart_executable()?;
     ensure!(
         exe == t.executable && core::valid_hash(&t.sha256) && core::digest(&exe)? == t.sha256,
         "程序已变化，未重置"
@@ -343,7 +383,7 @@ pub fn apply(path: &Path) -> Result<()> {
     }
     rotate(&data, &folder.join("previous"), || {
         drop(instance);
-        let mut child = executable_name::command(&exe)
+        let mut child = restart_command(&exe)?
             .args(["--data-dir".as_ref(), data.as_os_str()])
             .env(READY_ENV, &folder)
             .env_remove("RTXFG_UPDATE_READY")
@@ -354,7 +394,7 @@ pub fn apply(path: &Path) -> Result<()> {
             let start = Instant::now();
             loop {
                 if let Ok(v) = core::read_json(&folder.join("ready.json"), 1024)
-                    && v["pid"] == child.id()
+                    && ready_process(&v["pid"], child.id())
                     && v["sha256"] == t.sha256
                 {
                     return Ok(());
@@ -398,7 +438,7 @@ pub fn finish_startup(data: &Path) -> Result<()> {
     };
     let folder = reset_folder(data, Path::new(&folder))?;
     let t = archive_ticket(data, &folder)?;
-    let exe = core::no_links(&std::env::current_exe()?)?;
+    let exe = restart_executable()?;
     ensure!(
         exe == t.executable && core::digest(&exe)? == t.sha256,
         "重置启动确认不匹配"
@@ -432,6 +472,13 @@ pub fn backup(data: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reset_accepts_own_child_only() {
+        let pid = std::process::id();
+        assert!(ready_process(&serde_json::json!(pid), pid));
+        assert!(!ready_process(&serde_json::json!(0), pid));
+        assert!(!ready_process(&serde_json::json!(pid.to_string()), pid));
+    }
     fn ticket(data: &Path, folder: &Path) {
         fs::create_dir_all(folder).unwrap();
         core::atomic_json(

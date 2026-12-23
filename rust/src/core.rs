@@ -297,6 +297,11 @@ pub struct DeploymentTarget {
     pub mfg_menu_language: Option<&'static str>,
 }
 impl DeploymentTarget {
+    /// Use the same platform path identity as the primary deployment record.
+    pub(crate) fn matches_exe(&self, saved: &str) -> bool {
+        key(Path::new(saved)) == key(&self.game_exe)
+    }
+
     pub fn for_game(exe: &Path) -> Self {
         Self {
             game_exe: exe.into(),
@@ -1308,7 +1313,7 @@ fn deploy_prepared_files(
         if !scene_host {
             let template = data
                 .remove("OptiScaler.ini")
-                .context("缺少 1.8.0 配套模板")?;
+                .context("缺少 MFG 1.8 配套模板")?;
             ensure!(
                 hash(&template) == crate::rtxmfg::HOST_INI_HASH,
                 "配套模板校验失败"
@@ -1412,13 +1417,12 @@ fn deploy_prepared_files(
         )?;
     }
     let mut existing = record(dir)?;
-    if backend == crate::optiscaler_nr::BACKEND {
-        crate::optiscaler_nr::preflight(
+    let legacy_anr_loader = if backend == crate::optiscaler_nr::BACKEND {
+        crate::optiscaler_nr::install_residue(
             &target,
             existing.as_ref().is_some_and(|r| r.backend == backend),
-        )?;
-    }
-    let legacy_anr_loader = if backend == crate::anr::BACKEND {
+        )?
+    } else if backend == crate::anr::BACKEND {
         crate::anr::install_residue(
             &target,
             existing.as_ref().is_some_and(|r| r.backend == backend),
@@ -1457,7 +1461,7 @@ fn deploy_prepared_files(
     let mfg_plugin = backend == crate::rtxmfg::BACKEND && selected == [crate::mfg_plugin::ENTRY];
     let route = if scene {
         crate::rtxmfg::scene::preflight(dir, existing.as_ref())?;
-        let route = crate::rtxmfg::scene::Route::detect(&target)?;
+        let route = crate::rtxmfg::scene::Route::detect(&target, version)?;
         if mfg_plugin {
             ensure!(
                 !existing

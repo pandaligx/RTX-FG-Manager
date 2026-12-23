@@ -87,6 +87,16 @@ fn preview_checks_each_game_directory_without_touching_its_files() -> Result<()>
 #[test]
 fn shared_parameters_apply_to_all_directories_and_preserve_private_content() -> Result<()> {
     let (_temp, game, catalog, recipe) = fixture()?;
+    let local =
+        rtx_fg_manager::recommendations::PatchPlan::installed_parameters(&recipe, &catalog, &game)?;
+    assert!(!local.can_install());
+    local.check_catalog(&catalog)?;
+    let mut wrong = recipe.clone();
+    wrong.patch_version = "1.4.1".into();
+    assert!(
+        rtx_fg_manager::recommendations::PatchPlan::installed_parameters(&wrong, &catalog, &game)
+            .is_err()
+    );
     shared::execute(
         &game,
         &catalog,

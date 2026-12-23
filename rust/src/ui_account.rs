@@ -184,6 +184,15 @@ impl Account {
         if window.has_active_dialog(cx) || account.read(cx).busy {
             return false;
         }
+        if cfg!(target_os = "linux") {
+            tasks::notify(
+                tasks::FeedbackKind::Info,
+                tr.t(rec::LOGIN_UNAVAILABLE),
+                window,
+                cx,
+            );
+            return false;
+        }
         if let Some((form, handle)) = &account.read(cx).login
             && form.upgrade().is_some()
         {

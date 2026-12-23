@@ -6059,6 +6059,67 @@
     "rtx40mfg-1.3.3-hf2": [
       [
         {
+          "archive": "mfg-unlocker-1.8.0-complete-4b72ff40745a.zip",
+          "archive_prefix": "mfg-unlocker-1.8.0-universal-ec890d1d846f",
+          "backends": [
+            "rtx40mfg"
+          ],
+          "bytes": 14836861,
+          "component": false,
+          "files": [
+            {
+              "bytes": 18209784,
+              "name": "version.dll",
+              "sha256": "ec890d1d846f7f0de36ee88ea84c03db13be94312188a32d6b96497a5fc99e9a"
+            },
+            {
+              "bytes": 30442184,
+              "name": "OptiScaler.dll",
+              "sha256": "253d4d2d50474f84c5c39e4d422c8f766d12c5954e5e25c67e828116a545748b"
+            },
+            {
+              "bytes": 68033,
+              "name": "OptiScaler.ini",
+              "sha256": "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007"
+            },
+            {
+              "bytes": 652928,
+              "name": "RTXMFG-Streamline/sl.interposer.dll",
+              "sha256": "8c87c9499461da561edd529aa9bf7831d67d7b94ebb1c1a5ed54ef4934e1ea4c"
+            },
+            {
+              "bytes": 115,
+              "name": "RTXMFG-Universal.json",
+              "sha256": "e9fdd691bc81bca1cf7972c69affaefef210cccef5e49fc81ebdba2c67c06a31"
+            },
+            {
+              "bytes": 55977,
+              "name": "MFG-Unlocker-NOTICES.txt",
+              "sha256": "d76a4c22998530b792dfee3c17dda59903eb8cd998785c99dd4768ab7d333ccd"
+            }
+          ],
+          "id": "mfg-unlocker-1.8.0-universal-ec890d1d846f",
+          "label": "MFG Unlocker · 1.8.0",
+          "labels": {
+            "en": "MFG Unlocker · 1.8.0",
+            "ja": "MFG Unlocker · 1.8.0",
+            "ko": "MFG Unlocker · 1.8.0",
+            "ru": "MFG Unlocker · 1.8.0",
+            "zh": "MFG Unlocker · 1.8.0"
+          },
+          "proxy": "version.dll",
+          "scheme_id": "rtx40mfg-1.3.3-hf2",
+          "sha256": "4b72ff40745acb30308965576868d4ff129584dc5778cdcd81e3954dc132dfcc",
+          "upstream_version": "1.8.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlocker-1.8.0-complete-4b72ff40745a.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlocker-1.8.0-complete-4b72ff40745a.zip"
+          },
+          "version": "1.8.0"
+        }
+      ],
+      [
+        {
           "archive": "mfg-unlocker-1.7.3-complete-a10dce994a83.zip",
           "archive_prefix": "mfg-unlocker-1.7.3-universal-2047341bb613",
           "backends": [
@@ -10189,23 +10250,23 @@
       "version": "0.4.3"
     },
     {
-      "archive": "mfg-unlocker-1.8.0-complete-4b72ff40745a.zip",
-      "archive_prefix": "mfg-unlocker-1.8.0-universal-ec890d1d846f",
+      "archive": "mfg-unlocker-1.8.1-complete-f9c4d49991e1.zip",
+      "archive_prefix": "mfg-unlocker-1.8.1-universal-04e84d8d3b52",
       "backends": [
         "rtx40mfg"
       ],
-      "bytes": 14836861,
+      "bytes": 15041648,
       "component": false,
       "files": [
         {
-          "bytes": 18209784,
+          "bytes": 18788776,
           "name": "version.dll",
-          "sha256": "ec890d1d846f7f0de36ee88ea84c03db13be94312188a32d6b96497a5fc99e9a"
+          "sha256": "04e84d8d3b52cdca0d3ed9a5b2cc69725db343ac8456bb054fed0a085fc2c251"
         },
         {
-          "bytes": 30442184,
+          "bytes": 30444744,
           "name": "OptiScaler.dll",
-          "sha256": "253d4d2d50474f84c5c39e4d422c8f766d12c5954e5e25c67e828116a545748b"
+          "sha256": "c5eb7fa38e824e8494733ba227eaf3c061e1d09633721b008ad18c47d7a136ce"
         },
         {
           "bytes": 68033,
@@ -10225,27 +10286,27 @@
         {
           "bytes": 55977,
           "name": "MFG-Unlocker-NOTICES.txt",
-          "sha256": "d76a4c22998530b792dfee3c17dda59903eb8cd998785c99dd4768ab7d333ccd"
+          "sha256": "39ac1ff0930f8e9043ce12d185c64b45fee4f3f6bf7feae7ee3af711f871b65a"
         }
       ],
-      "id": "mfg-unlocker-1.8.0-universal-ec890d1d846f",
-      "label": "MFG Unlocker · 1.8.0",
+      "id": "mfg-unlocker-1.8.1-universal-04e84d8d3b52",
+      "label": "MFG Unlocker · 1.8.1",
       "labels": {
-        "en": "MFG Unlocker · 1.8.0",
-        "ja": "MFG Unlocker · 1.8.0",
-        "ko": "MFG Unlocker · 1.8.0",
-        "ru": "MFG Unlocker · 1.8.0",
-        "zh": "MFG Unlocker · 1.8.0"
+        "en": "MFG Unlocker · 1.8.1",
+        "ja": "MFG Unlocker · 1.8.1",
+        "ko": "MFG Unlocker · 1.8.1",
+        "ru": "MFG Unlocker · 1.8.1",
+        "zh": "MFG Unlocker · 1.8.1"
       },
       "proxy": "version.dll",
       "scheme_id": "rtx40mfg-1.3.3-hf2",
-      "sha256": "4b72ff40745acb30308965576868d4ff129584dc5778cdcd81e3954dc132dfcc",
-      "upstream_version": "1.8.0",
+      "sha256": "f9c4d49991e1ebe315b0e8f8e8f09d366bce479bfe6f31b1c30170c0d7f6861b",
+      "upstream_version": "1.8.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlocker-1.8.0-complete-4b72ff40745a.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlocker-1.8.0-complete-4b72ff40745a.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlocker-1.8.1-complete-f9c4d49991e1.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlocker-1.8.1-complete-f9c4d49991e1.zip"
       },
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "archive": "mfg-unlocker-1.6.1-complete-5c17c0d90b07.zip",
@@ -12674,7 +12735,7 @@
       "version": "0.10.17"
     }
   ],
-  "revision": "bundles-5029dd24b020cbaa19ed",
+  "revision": "bundles-2e145bf7371e66935fd1",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {

@@ -36,6 +36,25 @@ test('standalone OptiScaler presets survive an older client editing the notes', 
   assert.throws(()=>recipe({...setup,entries:['dxgi.dll','version.dll']}));
 });
 
+test('an empty Encore inventory survives listing and edits, legacy omissions stay omitted',async t=>{
+  const f=fixture(t), user=await f.login(), headers={'x-rtxfg-encore270':'1'};
+  const runtimes={schema:1,components:[]};
+  for(const explicit of [true,false]){
+    const draft={...content(),patchVersion:'2.7.0',title:explicit?'No runtime':'Old card',...(explicit?{runtimes}:{})};
+    const post=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:draft},user.token,'ip',16,headers);
+    const expected=explicit?runtimes:undefined;
+    assert.deepEqual(post.content.runtimes,expected);
+    const route='/v1/recipes/'+post.id;
+    const read=await f.call('GET',route,null,user.token,'ip',16,headers);
+    assert.deepEqual(read.content.runtimes,expected);
+    const edited={...read.content,notes:'Updated notes'};
+    delete edited.runtimes;
+    await f.call('PUT',route,{revision:1,content:edited},user.token,'ip',16,headers);
+    const after=await f.call('GET',route,null,user.token,'ip',16,headers);
+    assert.deepEqual(after.content.runtimes,expected);
+  }
+});
+
 test('4.3.60 extension and MFG settings survive edits made with 4.3.59',async t=>{
   const f=fixture(t),user=await f.login();
   const old={'x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-01010':'1','x-rtxfg-optiscaler-sl':'1',
@@ -63,6 +82,13 @@ test('4.3.60 extension and MFG settings survive edits made with 4.3.59',async t=
   assert.throws(()=>recipe({...mfg,entries:['version.dll','dxgi.dll']}));
   assert.throws(()=>recipe({...opti,patchVersion:'0.10.16'}));
   assert.doesNotThrow(()=>recipe({...mfg,presets:undefined,entries:['OptiScaler/plugins/MFGUnlocker.asi']}));
+  const plugin={...mfg,patchVersion:'1.8.1',renderer:'vulkan',entries:['OptiScaler/plugins/MFGUnlocker.asi']};
+  const saved=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:plugin},user.token,'ip',16,modern);
+  const read=await f.call('GET','/v1/recipes/'+saved.id,null,user.token,'ip',16,modern);
+  assert.equal(read.content.patchVersion,'1.8.1');
+  assert.deepEqual(read.content.entries,plugin.entries);
+  assert.deepEqual(read.content.presets,plugin.presets);
+  assert.throws(()=>recipe({...plugin,entries:['version.dll','winmm.dll']}));
 });
 test('0.10.16 pass settings and Pipo sm86-11 round-trip through older card editors',async t=>{
   const f=fixture(t), user=await f.login();
@@ -1295,6 +1321,65 @@ test('HTTP rejects oversized bodies and foreign origins, does not leak backend e
   assert.equal((await fetch(base+'/v1/health',{headers:{Origin:'https://evil.example'}})).status,403);
   assert.equal((await fetch(base+'/v1/x',{method:'POST',headers:{'Content-Type':'application/json'},body:'x'.repeat(65537)})).status,413);
   assert.deepEqual(await (await fetch(base+'/v1/fail')).json(),{error:'internal_error'});
+});
+
+test('early editors can change notes without losing stock 0.4.3 presets',async t=>{
+  const f=fixture(t), user=await f.login();
+  const presets={schema:1,profile:'upstream043',values:{rr_mode:'Mixed'},defaults:{rr_mode:'Off'}};
+  const setup={...content(),scheme:'upstream-0.3.5-310-9',patchVersion:'0.4.3',entries:['version.dll'],presets};
+  const saved=await f.call('POST','/v1/recipes',{submission:randomUUID(),content:setup},user.token,'ip',16);
+  const path='/v1/recipes/'+saved.id;
+  for(const protocol of [6,7,8]){
+    const old=await f.call('GET',path,null,user.token,'ip',protocol);
+    assert.equal(old.content.presets,undefined);
+    await f.call('PUT',path,{revision:old.revision,content:{...old.content,notes:'Edited '+protocol}},user.token,'ip',protocol);
+    const current=await f.call('GET',path,null,user.token,'ip',16);
+    assert.equal(current.content.notes,'Edited '+protocol);
+    assert.deepEqual(current.content.presets,presets);
+  }
+});
+
+test('the next cursor always fits the requesting client at the legacy page limit',async t=>{
+  const f=fixture(t);
+  const users=f.db.prepare('INSERT INTO users(id,email,created) VALUES(?,?,?)');
+  const cards=f.db.prepare('INSERT INTO recipes(id,author,game,content,updated,submission,created) VALUES(?,?,?,?,?,?,?)');
+  const draft=content(), text=JSON.stringify(draft);
+  f.db.exec('BEGIN');
+  for(let i=0;i<10010;i++){
+    const owner=randomUUID(), at=1700000000+i;
+    users.run(owner,'member'+i+'@example.com',at);
+    cards.run(randomUUID(),owner,draft.game.id,text,at,randomUUID(),at);
+  }
+  f.db.exec('COMMIT');
+  const list=(offset,extended)=>f.call('GET','/v1/recipes?game=steam:292030&offset='+offset,null,null,'ip',16,
+    extended?{accept:'application/vnd.rtxfg.long-feed+json'}:{});
+  for(const extended of [true,false,true]){
+    const page=await list(9984,extended);
+    assert.equal(page.items.length,24);
+    assert.equal(page.nextOffset,extended?10008:null);
+    if(extended){
+      const tail=await list(page.nextOffset,true);
+      assert.equal(tail.items.length,2);
+      assert.equal(tail.nextOffset,null);
+    }
+  }
+  await assert.rejects(list(10008,false),/invalid_page/);
+});
+
+test('only active reporters contribute to admin counts and report reasons',async t=>{
+  const f=fixture(t), owner=await f.login(), admin=await f.login('admin@example.com');
+  const a=await f.login('a@example.com'), b=await f.login('b@example.com');
+  const post=user=>f.call('POST','/v1/recipes',{content:content(),submission:randomUUID()},user.token);
+  const card=await post(owner), second=await post(a);
+  const path='/v1/recipes/'+card.id+'/report';
+  await f.call('PUT',path,{reason:'excluded'},a.token,'ip',16);
+  await f.call('PUT',path,{reason:'visible'},b.token,'ip',16);
+  await f.call('POST','/v1/admin/moderate',{id:second.id,action:'block_author',revision:1},admin.token);
+  for(const endpoint of ['/v1/admin/reports','/v1/admin/recipes?filter=reported']){
+    const {reports,reasons}=(await f.call('GET',endpoint,null,admin.token,'ip',16)).items[0];
+    assert.equal(reports,1);
+    assert.deepEqual(reasons,['visible']);
+  }
 });
 
 test('Reports are distinct, reversible, hide at three and remain reviewable after withdrawal',async t=>{

@@ -100,6 +100,46 @@ pub fn identity(path: &Path) -> Result<(String, Option<String>)> {
     ensure!(data.len() <= 128 * 1024 * 1024, "文件类型或大小异常");
     Ok((core::hash(&data), image_digest(&data)))
 }
+// Legacy image lists predate the per-release catalog. The digest of the
+// actual entry, never a companion host or an INI name, identifies its family.
+fn bundled_entry(sha: &str) -> Option<&'static crate::cloud::Package> {
+    static ENTRIES: OnceLock<BTreeMap<String, crate::cloud::Package>> = OnceLock::new();
+    ENTRIES
+        .get_or_init(|| {
+            let bundled = crate::cloud::bundled();
+            bundled
+                .packages
+                .iter()
+                .chain(bundled.history.values().flatten().flat_map(|g| g.iter()))
+                .filter(|p| {
+                    !p.component
+                        && match p.scheme_id.as_str() {
+                            crate::rtxmfg_upgrade::SCHEME
+                            | crate::recommendation_presets::MFG_161_COMPAT => {
+                                p.proxy == "version.dll"
+                            }
+                            crate::anr::SCHEME | crate::encore::SCHEME => true,
+                            _ => false,
+                        }
+                })
+                .filter_map(|p| {
+                    let entry = p.files.iter().find(|f| f.name == p.proxy)?;
+                    Some((entry.sha256.clone(), p.clone()))
+                })
+                .collect()
+        })
+        .get(sha)
+}
+fn mfg_revision(sha: &str) -> Option<&'static str> {
+    bundled_entry(sha)
+        .filter(|p| {
+            matches!(
+                p.scheme_id.as_str(),
+                crate::rtxmfg_upgrade::SCHEME | crate::recommendation_presets::MFG_161_COMPAT
+            )
+        })
+        .map(crate::cloud::Package::release)
+}
 pub fn known_proxy(path: &Path) -> Result<bool> {
     if !path.is_file() || path.metadata()?.len() > 128 * 1024 * 1024 {
         return Ok(false);
@@ -107,6 +147,7 @@ pub fn known_proxy(path: &Path) -> Result<bool> {
     let (a, b) = identity(path)?;
     let recognized = core::LEGACY.iter().any(|(h, _)| *h == a)
         || listed("proxy_sha256", &a)
+        || mfg_revision(&a).is_some()
         || b.as_ref().is_some_and(|h| listed("proxy_image_sha256", h))
         || assets::EMBEDDED
             .iter()
@@ -151,8 +192,12 @@ pub fn parse_ini(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
         if line.starts_with([';', '#']) || line.is_empty() {
             continue;
         }
-        if line.starts_with('[') && line.ends_with(']') {
-            section = line[1..line.len() - 1].to_string();
+        if line.starts_with('[') {
+            let Ok(Some(name)) = crate::diagnostics::section_name(line) else {
+                section.clear();
+                continue;
+            };
+            section = name.to_string();
             result.entry(section.clone()).or_default();
         } else if !section.is_empty()
             && let Some((k, v)) = line.split_once('=').or_else(|| line.split_once(':'))
@@ -320,28 +365,47 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
         );
     }
     let selected = core::normalize_proxies(&hashes.keys().cloned().collect::<Vec<_>>())?;
-    let rtxmfg = hashes.keys().any(|name| {
-        identity(&dir.join(name))
-            .ok()
-            .and_then(|i| i.1)
-            .is_some_and(|h| listed("rtxmfg_images", &h))
-    });
+    let package = hashes.values().find_map(|h| bundled_entry(h));
+    let mfg = hashes.values().find_map(|h| mfg_revision(h));
+    let anr = package.is_some_and(|p| p.scheme_id == crate::anr::SCHEME);
+    if let Some(pkg) = package {
+        ensure!(
+            hashes
+                .values()
+                .all(|h| bundled_entry(h)
+                    .is_some_and(|other| other.scheme_id == pkg.scheme_id
+                        && other.release() == pkg.release()))
+                && (!(anr || mfg.is_some() && crate::rtxmfg::single_entry(mfg))
+                    || hashes.len() == 1),
+            "发现多个补丁入口，请先确认游戏目录中的文件。"
+        );
+    }
+    let rtxmfg = mfg.is_some()
+        || hashes.keys().any(|name| {
+            identity(&dir.join(name))
+                .ok()
+                .and_then(|i| i.1)
+                .is_some_and(|h| listed("rtxmfg_images", &h))
+        });
     let transfusion = hashes.keys().any(|name| {
         identity(&dir.join(name))
             .ok()
             .and_then(|i| i.1)
             .is_some_and(|h| listed("transfusion_images", &h))
     });
-    let encore = hashes.keys().any(|name| {
-        identity(&dir.join(name))
-            .ok()
-            .and_then(|i| i.1)
-            .is_some_and(|h| listed("encore_images", &h))
-    });
-    let config = if encore {
+    let encore = package.is_some_and(|p| p.scheme_id == crate::encore::SCHEME)
+        || hashes.keys().any(|name| {
+            identity(&dir.join(name))
+                .ok()
+                .and_then(|i| i.1)
+                .is_some_and(|h| listed("encore_images", &h))
+        });
+    let config = if anr {
+        crate::anr::CONFIG
+    } else if encore {
         crate::encore::CONFIG
     } else if rtxmfg {
-        crate::rtxmfg::CONFIG
+        crate::rtxmfg::config_for(mfg)
     } else if transfusion {
         crate::transfusion::CONFIG
     } else {
@@ -356,8 +420,42 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
             core::hash(b"")
         },
     );
-    let mut recovered_version = None;
-    if upstream_components && !encore && !rtxmfg && !transfusion {
+    let mut recovered_version = package.map(|p| p.release().to_owned());
+    if let Some(pkg) = package {
+        let private: &[&str] = if anr {
+            crate::anr::components(Some(pkg.release()))
+        } else if encore {
+            &crate::encore::INTEL_FILES
+        } else {
+            &[]
+        };
+        for &name in private {
+            let file = pkg
+                .files
+                .iter()
+                .find(|f| f.name == name)
+                .context("补丁组件清单不完整")?;
+            let path = core::no_links(&dir.join(name))?;
+            let matches = path.is_file()
+                && path.metadata()?.len() == file.bytes
+                && core::digest(&path)? == file.sha256;
+            // A generic OptiScaler.ini could belong to a separate manual install.
+            // With no receipt, preserve such an installation intact.
+            ensure!(
+                name != "OptiScaler.ini" || !path.exists() || matches,
+                "OptiScaler.ini 与原版不同，请先备份并确认文件归属。"
+            );
+            hashes.insert(
+                name.into(),
+                if matches {
+                    file.sha256.clone()
+                } else {
+                    core::hash(b"")
+                },
+            );
+        }
+    }
+    if upstream_components && !anr && !encore && !rtxmfg && !transfusion {
         for &name in &crate::upstream040::RR_COMPONENTS {
             if known_component(&dir.join(name), name)? {
                 recovered_version = Some("0.4.3".to_owned());
@@ -377,16 +475,34 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
             );
         }
     }
+    if let Some(version) = mfg {
+        let name = crate::rtxmfg::NOTICES;
+        let notice = core::no_links(&dir.join(name))?;
+        if notice.is_file() {
+            let hash = core::digest(&notice)?;
+            if package
+                .filter(|p| p.release() == version)
+                .is_some_and(|p| p.files.iter().any(|f| f.name == name && f.sha256 == hash))
+            {
+                hashes.insert(name.into(), hash);
+            }
+        }
+    }
     if encore {
         let notice = core::no_links(&dir.join(crate::encore::NOTICES))?;
         // A manually copied notice is owned only when it is byte-identical to
         // the notice shipped with a verified cloud package, not by name alone.
-        let expected = crate::cloud::bundled()
-            .packages
-            .iter()
-            .flat_map(|p| &p.files)
-            .find(|f| f.name == crate::encore::NOTICES)
-            .map(|f| f.sha256.clone());
+        let expected = package
+            .and_then(|p| p.files.iter().find(|f| f.name == crate::encore::NOTICES))
+            .map(|f| f.sha256.clone())
+            .or_else(|| {
+                crate::cloud::bundled()
+                    .packages
+                    .iter()
+                    .flat_map(|p| &p.files)
+                    .find(|f| f.name == crate::encore::NOTICES)
+                    .map(|f| f.sha256.clone())
+            });
         hashes.insert(
             crate::encore::NOTICES.into(),
             expected
@@ -396,9 +512,11 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
                 .unwrap_or_else(|| core::hash(b"")),
         );
     }
-    Ok(Some(Record {
+    let recovered = Record {
         schema: 3,
-        backend: if encore {
+        backend: if anr {
+            crate::anr::BACKEND
+        } else if encore {
             crate::encore::BACKEND
         } else if rtxmfg {
             crate::rtxmfg::BACKEND
@@ -427,7 +545,11 @@ fn manual_record(exe: &Path, dir: &Path, legacy: Option<String>) -> Result<Optio
         delta_legacy_cache: delta_runtime,
         cache_pending: false,
         cleanup_pending_reasons: Vec::new(),
-    }))
+    };
+    if package.is_some() {
+        recovered.validate()?;
+    }
+    Ok(Some(recovered))
 }
 pub(crate) fn is_log(name: &str) -> bool {
     if matches!(name, "dlssg_sm86.log" | "frame_timing.txt") {
@@ -1162,6 +1284,16 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
             targets.insert(q.clone(), core::digest(&q)?);
         } else {
             kept.insert(q);
+        }
+    }
+    // Inspect the host's optional directories before removing any DLL. A
+    // redirected cache must not leave a half-uninstalled patch behind.
+    if matches!(
+        record.backend.as_str(),
+        crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+    ) {
+        for path in &dirs {
+            core::no_links(path)?;
         }
     }
     record.cleanup_dirs = roots

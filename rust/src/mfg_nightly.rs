@@ -223,7 +223,7 @@ fn receipt(target: &core::DeploymentTarget) -> Result<Option<(std::path::PathBuf
     let r: Receipt = serde_json::from_value(core::read_json(&journal, 16384)?)?;
     ensure!(
         matches!(r.schema, 1 | 2)
-            && r.exe == target.game_exe.to_string_lossy()
+            && target.matches_exe(&r.exe)
             && host_entry(&r.host_entry).is_some()
             && (r.schema != 1 || (r.host_entry == DEFAULT_HOST && r.files.contains_key(CONFIG)))
             && r.files.len() == package().files.len() + usize::from(r.files.contains_key(CONFIG))

@@ -260,35 +260,51 @@ enum HostTree {
     Occupied,
 }
 
-// Without an install record, accept only the exact, otherwise empty ANR tree.
-// Stop at the first sibling, unknown file or link. Never recurse into plugins.
+// Some host builds create empty folders on launch, even when the player
+// never installs an extra plugin. Visit only known directories. The one file
+// allowed without an install record is the verified Vulkan loader.
 fn host_tree(directory: &Path) -> Result<HostTree> {
-    let rel = Path::new(PROVIDER_DIR).join(LOADER);
-    let mut parts = rel.iter();
-    let mut path = directory.join(parts.next().expect("fixed OptiScaler path"));
-    for part in parts {
+    let base = directory.join("OptiScaler");
+    let mut dirs = BTreeSet::new();
+    cleanup_directories(directory, &mut dirs);
+    let known: BTreeSet<_> = dirs.iter().map(|p| core::key(p)).collect();
+    let loader = core::key(&loader_path(directory));
+    let mut stack = vec![base];
+    let mut tree = HostTree::Empty;
+    while let Some(path) = stack.pop() {
         match fs::symlink_metadata(&path) {
             Ok(m) if m.is_dir() && !core::is_link(&m) => {}
             Ok(_) => return Ok(HostTree::Occupied),
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(HostTree::Empty),
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
             Err(e) => return Err(e.into()),
         }
-        let mut entries = fs::read_dir(&path)?;
-        let Some(entry) = entries.next().transpose()? else {
-            return Ok(HostTree::Empty);
-        };
-        let name = entry.file_name();
-        if !(name == part || cfg!(windows) && name.eq_ignore_ascii_case(part))
-            || entries.next().transpose()?.is_some()
-        {
-            return Ok(HostTree::Occupied);
+        for entry in fs::read_dir(&path)? {
+            let child = entry?.path();
+            let key = core::key(&child);
+            if known.contains(&key) {
+                stack.push(child);
+            } else if key == loader && matches!(tree, HostTree::Empty) {
+                if core::is_link(&fs::symlink_metadata(&child)?) {
+                    return Ok(HostTree::Occupied);
+                }
+                let Some(hash) = loader_digest(&child)? else {
+                    return Ok(HostTree::Occupied);
+                };
+                tree = HostTree::Residue(hash);
+            } else {
+                return Ok(HostTree::Occupied);
+            }
         }
-        path.push(name);
     }
-    if core::is_link(&fs::symlink_metadata(&path)?) {
-        return Ok(HostTree::Occupied);
+    Ok(tree)
+}
+
+pub(crate) fn previous_host(directory: &Path) -> Result<Option<String>> {
+    match host_tree(directory)? {
+        HostTree::Empty => Ok(None),
+        HostTree::Residue(hash) if other_host_file(directory)?.is_none() => Ok(Some(hash)),
+        _ => anyhow::bail!("OptiScaler 目录中还有其他文件，已保留。请先备份并移走原目录再安装。"),
     }
-    Ok(loader_digest(&path)?.map_or(HostTree::Occupied, HostTree::Residue))
 }
 
 fn other_host_file(directory: &Path) -> Result<Option<&'static str>> {
@@ -439,6 +455,9 @@ pub fn cleanup_targets(
 
 /// Also used by residual cleanup; only empty owned ancestors are removed.
 pub fn cleanup_directories(directory: &Path, dirs: &mut BTreeSet<PathBuf>) {
+    for folder in ["plugins", "D3D12_OptiScaler", "streamline", "logs", "cache"] {
+        dirs.insert(directory.join("OptiScaler").join(folder));
+    }
     for name in COMPONENTS.iter().copied().chain([CONFIG]) {
         let mut parent = directory.join(name);
         while parent.pop() && parent != directory && parent.starts_with(directory) {

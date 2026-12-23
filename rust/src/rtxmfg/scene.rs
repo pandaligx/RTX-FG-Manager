@@ -33,6 +33,14 @@ pub(crate) struct Route {
     rtx: bool,
     vulkan: bool,
     native_dlss: bool,
+    // Recovery reproduces the exact INI edits made by the installing release.
+    // Old receipts predate the Vulkan feed and must stay byte-for-byte valid.
+    #[serde(default)]
+    vulkan_feed: bool,
+    // A player may have selected XeFG after the old host was installed.
+    // Persist the routing decision, never rewrite the original INI backup.
+    #[serde(default)]
+    vulkan_xefg: bool,
 }
 fn has_rtx() -> bool {
     // CUDA names are independent of the display name chosen in the manager.
@@ -93,9 +101,11 @@ impl Route {
             rtx,
             vulkan,
             native_dlss,
+            vulkan_feed: false,
+            vulkan_xefg: false,
         })
     }
-    pub(crate) fn detect(target: &core::DeploymentTarget) -> Result<Self> {
+    pub(crate) fn detect(target: &core::DeploymentTarget, version: Option<&str>) -> Result<Self> {
         ensure!(!target.is_custom(), "MFG 1.8 请安装到游戏主程序所在目录");
         let e = scanner::inspect_for_installation(&target.game_exe);
         let vulkan = target
@@ -109,11 +119,14 @@ impl Route {
                 p.file_name()
                     .is_some_and(|n| n.eq_ignore_ascii_case("amd_fidelityfx_dx12.dll"))
             });
-        Self::choose(&e, has_rtx(), vulkan)
+        Ok(Self {
+            vulkan_feed: super::vulkan_feed(version),
+            ..Self::choose(&e, has_rtx(), vulkan)?
+        })
     }
 
     fn companion(self, plugin: bool) -> Option<&'static str> {
-        if !self.rtx || self.native_dlss || self.vulkan {
+        if !self.rtx || self.native_dlss || (self.vulkan && !self.vulkan_feed) {
             return None;
         }
         if plugin {
@@ -123,7 +136,18 @@ impl Route {
         }
     }
     pub(crate) fn uses_feed(self) -> bool {
-        self.input == Input::Plugin && !self.vulkan
+        self.input == Input::Plugin && (!self.vulkan || self.vulkan_feed)
+    }
+
+    pub(crate) fn with_vulkan_feed(self, xefg: bool) -> Self {
+        Self {
+            vulkan_feed: true,
+            vulkan_xefg: self.vulkan && xefg,
+            ..self
+        }
+    }
+    pub(crate) fn routes_xefg(self) -> bool {
+        self.vulkan && self.vulkan_xefg
     }
 
     pub(crate) fn edits(self) -> Vec<(&'static str, &'static str)> {
@@ -156,18 +180,40 @@ impl Route {
         edits
     }
     pub(crate) fn configure(self, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.configure_with(bytes, diagnostics::IniSyntax::Current)
+    }
+
+    pub(crate) fn configure_with(
+        self,
+        bytes: &[u8],
+        syntax: diagnostics::IniSyntax,
+    ) -> Result<Vec<u8>> {
         ensure!(
-            !self.vulkan || self.input != Input::Plugin,
+            self.input != Input::Plugin || self.uses_feed(),
             "无原生输入的游戏请使用 DX11 或 DX12，Vulkan 不支持场景输入"
         );
         let (text, _) = diagnostics::decode_ini(bytes)?;
         let mut out = bytes.to_vec();
-        for (key, value) in self.edits() {
-            let old = diagnostics::ini_value(&text, "FrameGen", key)?.unwrap_or_default();
-            if self.vulkan && key == "FGOutput" && old.eq_ignore_ascii_case("XeFG") {
-                out = diagnostics::edit_ini(&out, "FrameGen", "FGNvngxReplacement", "MFGUnlocker")?;
+        if self.vulkan_feed && self.rtx {
+            // Auto can select a third-party FSR provider. Honour a deliberate
+            // choice of generator, including the Vulkan XeFG migration below.
+            let provider = syntax.value(&text, "FrameGen", "FGNvngxReplacement")?;
+            if provider
+                .as_deref()
+                .is_none_or(|p| p.is_empty() || p.eq_ignore_ascii_case("auto"))
+            {
+                out = syntax.edit(&out, "FrameGen", "FGNvngxReplacement", "None")?;
             }
-            out = diagnostics::edit_ini(&out, "FrameGen", key, value)?;
+        }
+        for (key, value) in self.edits() {
+            let old = syntax.value(&text, "FrameGen", key)?.unwrap_or_default();
+            if self.vulkan
+                && key == "FGOutput"
+                && (self.routes_xefg() || old.eq_ignore_ascii_case("XeFG"))
+            {
+                out = syntax.edit(&out, "FrameGen", "FGNvngxReplacement", "MFGUnlocker")?;
+            }
+            out = syntax.edit(&out, "FrameGen", key, value)?;
         }
         Ok(out)
     }
@@ -333,7 +379,7 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn vulkan_does_not_use_scene_feed_or_the_old_xefg_output() -> Result<()> {
+    fn v180_vulkan_does_not_use_scene_feed_or_the_old_xefg_output() -> Result<()> {
         assert!(
             Route::choose(&Default::default(), true, true)?
                 .configure(b"")
@@ -354,6 +400,68 @@ mod tests {
             diagnostics::ini_value(text, "FrameGen", "FGNvngxReplacement")?.as_deref(),
             Some("MFGUnlocker")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn v181_vulkan_routes_and_v180_receipt_replay() -> Result<()> {
+        let legacy: Route = serde_json::from_str(
+            r#"{"input":"Plugin","rtx":true,"vulkan":false,"native_dlss":false}"#,
+        )?;
+        let ini = b"[FrameGen]\nFGNvngxReplacement=auto\n";
+        assert!(std::str::from_utf8(&legacy.configure(ini)?)?.contains("FGNvngxReplacement=auto"));
+        for rtx in [true, false] {
+            for vulkan in [true, false] {
+                let route = Route {
+                    rtx,
+                    vulkan,
+                    vulkan_feed: super::super::vulkan_feed(Some("1.8.1")),
+                    ..legacy
+                };
+                assert!(route.uses_feed());
+                assert_eq!(route.companion(false).is_some(), rtx);
+                assert_eq!(route.companion(true).is_some(), rtx);
+                let data = route.configure(ini)?;
+                assert_eq!(route.configure(&data)?, data);
+                let text = std::str::from_utf8(&data)?;
+                let field = |k| {
+                    diagnostics::ini_value(text, "FrameGen", k)
+                        .unwrap()
+                        .unwrap()
+                };
+                assert_eq!(field("FGInput"), "Plugin");
+                assert_eq!(
+                    field("FGOutput"),
+                    if rtx || vulkan { "DLSSG" } else { "XeFG" }
+                );
+                assert_eq!(
+                    field("FGNvngxReplacement"),
+                    if rtx {
+                        "None"
+                    } else if vulkan {
+                        "MFGUnlocker"
+                    } else {
+                        "auto"
+                    }
+                );
+                let keep = route.configure(b"[FrameGen]\nFGNvngxReplacement=MFGUnlocker\n")?;
+                assert!(std::str::from_utf8(&keep)?.contains("FGNvngxReplacement=MFGUnlocker"));
+                if vulkan {
+                    let migrated = route.configure(b"[FrameGen]\nFGOutput=XeFG\n")?;
+                    assert!(
+                        std::str::from_utf8(&migrated)?.contains("FGNvngxReplacement=MFGUnlocker")
+                    );
+                }
+                let native = Route {
+                    input: Input::Dlss,
+                    native_dlss: true,
+                    ..route
+                };
+                assert!(!native.uses_feed());
+                assert_eq!(native.companion(false), None);
+                assert_eq!(native.companion(true), None);
+            }
+        }
         Ok(())
     }
 }

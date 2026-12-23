@@ -73,7 +73,7 @@ pub(crate) fn plan_upgrade(
         let old: Journal = serde_json::from_value(core::read_json(&receipt, 16384)?)?;
         ensure!(
             old.schema == 1
-                && old.game_exe == target.game_exe.to_string_lossy()
+                && target.matches_exe(&old.game_exe)
                 && old.name == name
                 && old.applied == before
                 && backup.metadata()?.len() <= LIMIT
@@ -112,7 +112,7 @@ impl Upgrade {
         let n = &self.next;
         ensure!(
             n.schema == 1
-                && n.game_exe == target.game_exe.to_string_lossy()
+                && target.matches_exe(&n.game_exe)
                 && valid_name(&n.name)
                 && core::valid_hash(&n.applied)
                 && core::valid_hash(&n.before)
@@ -122,7 +122,7 @@ impl Upgrade {
                     .previous
                     .as_ref()
                     .map_or(self.before == n.before, |old| old.schema == 1
-                        && old.game_exe == n.game_exe
+                        && target.matches_exe(&old.game_exe)
                         && old.name == n.name
                         && old.before == n.before
                         && old.applied == self.before),
@@ -280,7 +280,7 @@ pub fn restore_locked(target: &core::DeploymentTarget) -> Result<()> {
     let j: Journal = serde_json::from_value(core::read_json(&journal, 16384)?)?;
     ensure!(
         j.schema == 1
-            && j.game_exe == target.game_exe.to_string_lossy()
+            && target.matches_exe(&j.game_exe)
             && valid_name(&j.name)
             && core::valid_hash(&j.before)
             && core::valid_hash(&j.applied),

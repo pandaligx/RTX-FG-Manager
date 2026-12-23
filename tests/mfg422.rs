@@ -18,7 +18,7 @@ fn context(exe: &Path) -> presets::Context {
 }
 #[cfg(feature = "fixture-tests")]
 fn package() -> Result<BTreeMap<String, Vec<u8>>> {
-    let c = cloud::bundled();
+    let c = cloud::fixture_catalog_422()?;
     let p = c.packages.iter().find(|p| p.scheme_id == SCHEME).unwrap();
     cloud::unpack(
         p,
@@ -290,7 +290,7 @@ fn mfg_labels_and_help_are_translated() -> Result<()> {
 #[test]
 #[cfg(feature = "fixture-tests")]
 fn upstream_d3d12_keeps_author_paths_and_repairs_old_deployment() -> Result<()> {
-    let c = cloud::bundled();
+    let c = cloud::fixture_catalog_422()?;
     for scheme in ["upstream-0.3.5-310-9", "rtxfg-0.3.5-dx12-vulkan"] {
         let temp = tempfile::tempdir()?;
         let exe = game(temp.path())?;

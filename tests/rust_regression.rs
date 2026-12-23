@@ -31,7 +31,8 @@ fn game(dir: &Path) -> PathBuf {
 #[test]
 #[cfg(feature = "fixture-tests")]
 fn cloud_upstream_all_six_proxies_deploy_and_uninstall_offline() -> Result<()> {
-    let c = rtx_fg_manager::cloud::bundled();
+    let c = rtx_fg_manager::cloud::fixture_catalog_422()?;
+    assert_eq!(c.proxies("upstream-0.3.5-310-9").len(), 6);
     for p in c
         .packages
         .iter()
@@ -72,7 +73,7 @@ fn cloud_upstream_all_six_proxies_deploy_and_uninstall_offline() -> Result<()> {
 #[test]
 #[cfg(feature = "fixture-tests")]
 fn cloud_upstream_multi_proxy_and_per_game_options_preserve_advanced_keys() -> Result<()> {
-    let c = rtx_fg_manager::cloud::bundled();
+    let c = rtx_fg_manager::cloud::fixture_catalog_422()?;
     let packages = c
         .packages
         .iter()
@@ -153,7 +154,7 @@ fn cloud_upstream_multi_proxy_and_per_game_options_preserve_advanced_keys() -> R
 fn manually_added_new_cloud_proxies_clean_without_network_or_record() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let exe = game(dir.path());
-    for p in rtx_fg_manager::cloud::bundled()
+    for p in rtx_fg_manager::cloud::fixture_catalog_422()?
         .packages
         .iter()
         .filter(|p| {
@@ -433,10 +434,15 @@ fn custom_cleanup_stays_inside_game() -> Result<()> {
 fn dll_profiles_and_multiselect_keep_correct_routes() -> Result<()> {
     // These are the historical embedded fixtures. Cloud-only profiles are
     // covered by cloud::tests using their matching ZIP/config protocols.
-    for backend in core::BACKENDS
-        .into_iter()
-        .filter(|b| !["upstream_sm86", rtx_fg_manager::rtxmfg::BACKEND].contains(b))
-    {
+    for backend in [
+        "native20",
+        "native30",
+        "native_x6_20",
+        "native_x6_30",
+        "rtx20",
+        "rtx30",
+    ] {
+        assert!(core::BACKENDS.contains(&backend));
         let p = core::package(backend, &["version.dll".into()])?;
         let c = cleanup::parse_ini(std::str::from_utf8(&p[core::INI])?);
         if backend.starts_with("native") {
@@ -1145,8 +1151,19 @@ fn invalid_record_and_interrupted_stage_are_handled_without_guessing() -> Result
     let mut record = core::read_json(&marker, 20000)?;
     record["proxies"] = serde_json::json!([]);
     core::atomic_json(&marker, &record)?;
+    // Older single-entry deployments serialize an empty list with an explicit
+    // proxy. Only a missing or inconsistent single entry should be rejected.
+    let legacy = core::record(d.path())?.unwrap();
+    assert_eq!(legacy.selected(), ["version.dll"]);
+    let proxy = record.as_object_mut().unwrap().remove("proxy").unwrap();
+    core::atomic_json(&marker, &record)?;
     assert!(cleanup::clean(&exe).is_err());
     assert!(d.path().join("version.dll").exists());
+    record["proxy"] = serde_json::json!("winmm.dll");
+    core::atomic_json(&marker, &record)?;
+    assert!(cleanup::clean(&exe).is_err());
+    assert!(d.path().join("version.dll").exists());
+    record["proxy"] = proxy;
     record["proxies"] = serde_json::json!(["version.dll"]);
     core::atomic_json(&marker, &record)?;
     let bytes = assets::bytes("payloads/native/version.dll")?;

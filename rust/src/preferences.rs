@@ -28,10 +28,35 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>> {
     );
     Ok(bytes)
 }
+/// Resolve only the account's redirected profile, before appending any folder
+/// the manager may write. Never follow links in AppData, the manager's own
+/// directory, game files or an explicit --data-dir.
+pub(crate) fn local_app_data() -> Result<PathBuf> {
+    let local =
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?);
+    #[cfg(windows)]
+    if let Some(profile) = std::env::var_os("USERPROFILE").map(PathBuf::from)
+        && profile.is_absolute()
+        && profile.parent().is_some()
+        && crate::core::key(&local).trim_end_matches('\\')
+            == crate::core::key(&profile.join("AppData/Local"))
+        && fs::symlink_metadata(&profile).is_ok_and(|m| crate::core::is_link(&m))
+        && profile.is_dir()
+        && let Ok(resolved) = fs::canonicalize(&profile)
+        && let Some(path) = resolved.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && matches!(Path::new(path).components().next(),
+            Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+        && Path::new(path).parent().is_some()
+        && fs::canonicalize(path).is_ok_and(|p| p == resolved)
+    {
+        return Ok(Path::new(path).join("AppData/Local"));
+    }
+    Ok(local)
+}
 #[cfg(windows)]
 pub fn directory() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
+    local_app_data()
+        .ok()
         .unwrap_or_else(std::env::temp_dir)
         .join("RTXFGManager")
 }
@@ -61,6 +86,10 @@ pub fn load(dir: &Path) -> Result<Value> {
     Ok(v)
 }
 fn validate(v: &Value) -> Result<()> {
+    use serde::Deserialize;
+    fn valid_exe(s: &str) -> bool {
+        !s.trim().is_empty() && Path::new(s).file_name().is_some()
+    }
     ensure!(
         v.is_object() && v["schema"] == 3,
         "游戏列表版本不匹配，已保留原文件"
@@ -70,10 +99,42 @@ fn validate(v: &Value) -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("游戏列表结构无效"))?;
     ensure!(
         games.len() <= 10000
-            && games.iter().all(|g| g["exe"].is_string())
+            && games
+                .iter()
+                .all(|g| crate::scanner::Game::deserialize(g).is_ok_and(|game| {
+                    valid_exe(&game.exe)
+                        && game
+                            .targets
+                            .iter()
+                            .chain(&game.cleanup_only)
+                            .all(|p| valid_exe(p))
+                }))
             && v.get("roots").is_none_or(Value::is_array),
         "游戏列表结构无效，已保留原文件"
     );
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn invalid_game_cannot_be_dropped_by_the_next_save() -> Result<()> {
+    for invalid in [
+        json!({"exe":""}),
+        json!({"exe":"/"}),
+        json!({"exe":"game.exe","title":null}),
+        json!({"exe":"game.exe","targets":null}),
+        json!({"exe":"game.exe","targets":[""]}),
+    ] {
+        let temp = tempfile::tempdir()?;
+        let file = temp.path().join("games.json");
+        let good = json!({"schema":3,"games":[{"exe":"working.exe","custom":1}]});
+        let broken = serde_json::to_vec(&json!({"schema":3,"games":[good["games"][0],invalid]}))?;
+        fs::write(&file, &broken)?;
+        fs::write(temp.path().join(BACKUP), serde_json::to_vec(&good)?)?;
+        assert!(load_with_recovery(temp.path()).is_err());
+        assert!(write_settings(temp.path(), &good).is_err());
+        assert_eq!(fs::read(file)?, broken);
+    }
     Ok(())
 }
 

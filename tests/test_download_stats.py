@@ -63,7 +63,7 @@ class DownloadStats(unittest.TestCase):
     def test_workflow_result_distinguishes_success_from_deferred_refresh(self):
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/'output';summary=Path(tmp)/'summary'
-            with patch.dict(stats['os'].environ,{'GITHUB_OUTPUT':str(output),'GITHUB_STEP_SUMMARY':str(summary)}):
+            with patch.object(stats['os'], 'environ', {**stats['os'].environ, 'GITHUB_OUTPUT':str(output),'GITHUB_STEP_SUMMARY':str(summary)}):
                 stats['record_refresh_result'](None)
                 self.assertEqual(output.read_text(),'refreshed=false\n')
                 self.assertIn('No new count or timestamp',summary.read_text())
@@ -267,7 +267,7 @@ class DownloadStats(unittest.TestCase):
                 stats['validate_refresh'](data, before)
 
     def test_credentials_are_headers_on_exact_platform_endpoints_only(self):
-        with patch.dict(stats['os'].environ, {'GH_TOKEN': 'fake-gh', 'GITCODE_TOKEN': 'fake-gc'}):
+        with patch.object(stats['os'], 'environ', {**stats['os'].environ, 'GH_TOKEN': 'fake-gh', 'GITCODE_TOKEN': 'fake-gc'}):
             with patch.object(stats['urllib'].request, 'build_opener') as opener:
                 opener.return_value.open.return_value.__enter__.return_value.read.return_value = b'{}'
                 for url, token in ((GH + '/releases', 'fake-gh'),
