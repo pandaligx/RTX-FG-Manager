@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.60/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.60/RTXManager-4.3.60-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## Download
 
-**Version 4.3.60** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.61** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Windows x64 | Linux x86_64 | Release notes |
 | :--- | :--- | :--- | :--- |
-| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.60/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.60/RTXManager-4.3.60-x86_64.AppImage) | [v4.3.60](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.60) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.60/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.60/RTXManager-4.3.60-x86_64.AppImage) | [v4.3.60](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.60) |
+| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage) | [v4.3.61](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.61) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage) | [v4.3.61](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.61) |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.60-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.61-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.60-x86_64.AppImage
-./RTXManager-4.3.60-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.61-x86_64.AppImage
+./RTXManager-4.3.61-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.60/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -80,7 +80,7 @@ Open **Setups shared by other players** in the right sidebar. Sort by likes, las
 
 [![Windows walkthrough of The Witcher 3 shared setups, from the game library to the list and a player's version and preset comparison](docs/player-plan-install-en.webp)](docs/player-plan-install-en.webp)
 
-In this example the author tested 0.4.1 and the current patch is 0.4.3. The details flag the difference before installation. Anyone can browse public setups. Sign in by email to share one or vote.
+The author in this example used 0.4.1. Open the full setup to start with the shared version. Choose another version to see which settings and runtimes can be reused. Browse public setups without signing in. Sign in by email to share a setup or vote.
 
 Select your avatar in the lower left and choose **Link profiles** to add a Bilibili, Douyin or HeyBox profile. Saved links appear on your existing and future setups and follow your account across devices. Clear a link and save to remove it. Each setup can have its own video tutorial.
 
@@ -90,12 +90,12 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.60 highlights
+## 4.3.61 highlights
 
-- Choose a project and a version separately. Each game remembers its selection. The Little Pumpkin profile is back with 0.4.3 R1, 0.4.2 R3, 0.4.1 R2 and 0.3.5.
-- MFG Unlocker 1.8.0 can install its matching OptiScaler build in plugin mode. Choose the DLL name and let the manager add the files your game needs. Uninstall preserves existing settings and other plugins.
-- OptiScaler 0.10.17 includes a Simplified Chinese menu. The Super Resolution and Ray Reconstruction acceleration pack is optional. Shared presets support new settings and earlier versions.
-- MFG releases share one layout, with multiple DLL selection retained for older releases. The support dialog follows the app theme and opens and closes more smoothly.
+- Shared setups open with the author's patch version selected. Choose another version of the same project to see which presets or runtimes need changes before installing.
+- Added MFG Unlocker 1.8.1 and its matching OptiScaler build. Version 1.8.0 remains available. Plugin mode checks existing files, and Vulkan games keep their in-game upscaling settings.
+- Fixed cases where files left behind by ANR blocked OptiScaler NR installation. Other plugins and custom settings are preserved.
+- Fixed startup with redirected Windows user folders. On Linux, the AppImage now restarts correctly after a reset and retains the Wine prefix.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -107,7 +107,7 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 | **Earlier Dlssg_for_sm86 releases** | Choose 0.4.3, 0.4.2, 0.4.1 or 0.4.0. Uninstall the current patch first when prompted. | Manager / INI |
 | **Pumpkin** | Formerly the Delta Force profile. Choose 0.4.3 R1, 0.4.2 R3, 0.4.1 R2 or 0.3.5. Defaults to 4X. | Manager / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.5 · DX12** | Preset C, kernel mode 2 and 4X by default. Choose one of six entries. Upgrades keep `version.dll` if previously selected, otherwise the first selected entry. | Manager / INI |
-| **MFG Unlocker 1.8.0** | Choose either a standalone DLL or plugin mode with automatic installation of the matching OptiScaler build. | **Backspace** for standalone, **Insert** for plugin mode |
+| **MFG Unlocker 1.8.1** | Choose either a standalone DLL or plugin mode with automatic installation of the matching OptiScaler build. | **Backspace** for standalone, **Insert** for plugin mode |
 | **Earlier MFG Unlocker releases** | Choose 1.7.3, 1.7.2, 1.7.1, 1.7.0 or 1.6.1. Version 1.7.3 has its own matching build. Older releases in plugin mode require an existing compatible OptiScaler installation. | **Backspace** or **Insert** |
 | **RTX Encore · 2.7.0** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
 | **ANR FG · V.B20** | Includes OptiScaler and 23 model programs for different GPUs and output formats, including Blackwell and scRGB HDR. Choose one entry. Default cap is 6X. | **Insert (Ins)** or manager settings |
@@ -121,7 +121,7 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3-bugfix2 | Supported | Supported | Supported | Supported |
 | Pumpkin 0.4.3 R1 | Supported | Supported | Supported | Supported |
-| MFG Unlocker 1.8.0 | Supported | Supported | Supported | Supported |
+| MFG Unlocker 1.8.1 | Supported | Supported | Supported | Supported |
 | RTX Encore · 2.7.0 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
 | OptiScaler-NR-PreSR-MFG · 0.10.17 | Supported | Supported | Supported | Supported |
@@ -130,7 +130,7 @@ Pipo 0.4.5 is based on 0.4.3-bugfix2. The author tested an RTX 3070. See the ori
 
 See [Dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86), [Pipo fork](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version), [MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker), [Encore compatibility](https://github.com/SilyNoMeta/rtx-encore/blob/main/docs/COMPATIBILITY.md). Availability of specific features depends on the driver, runtime and game.
 
-DLSS Multi Frame Generation in MFG 1.8.0 is experimental on RTX 20 and 30 cards. Eligible 64-bit DX11 and DX12 games without native DLSS can also use MFG. The manager adds Streamline 2.14.1 in a separate folder when needed and preserves the game’s native DLSS files. Compatible AMD and Intel GPUs can use XeMFG. See the [guide for games without native DLSS](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.0/docs/scene-feed.md).
+DLSS Multi Frame Generation in MFG 1.8.1 is experimental on RTX 20 and 30 cards. You can also try MFG in 64-bit DX11, DX12 or Vulkan games without native DLSS. Vulkan games keep their own upscaling settings. If the menu does not appear, try `winmm.dll`. The manager adds Streamline 2.14.1 in a separate folder when needed and preserves the game’s native DLSS files. Compatible AMD and Intel GPUs can use XeMFG. See the [guide for games without native DLSS](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/scene-feed.md).
 
 Stock Dlssg_for_sm86 0.4.3 targets DX12 and its XeSS engine needs an NVIDIA GPU with CUDA. **Pumpkin** is the new name for the custom Delta Force DX12/Vulkan profile. Versions 0.4.3 R1, 0.4.2 R3 and 0.4.1 R2 support up to 6X with DLSS and 4X with XeSS. Version 0.3.5 tops out at 4X.
 
@@ -158,7 +158,7 @@ Close the game before installing, updating or removing a patch. For a supported 
 - Some schemes permit multiple DLL entries; ANR permits only one. Loading multiple copies can conflict; this is a choice, not a compatibility guarantee. ASI/plugin mode remains exclusive with standalone DLL mode.
 - Encore's `version.dll`, `winmm.dll`, `dxgi.dll`, `dinput8.dll` and `rtx-encore.asi` use their corresponding upstream files. Other supported names use the main DLL. Renaming identical bytes preserves that file's signature; it does not sign separately built proxies or add graphics API support.
 - For Bink loading, preserve the original as `binkw64Hooked.dll` or `bink2w64Hooked.dll` beside the patch. The manager does not automatically rename or delete the game's originals.
-- MFG 1.8.0 defaults to `version.dll` in standalone mode. Choosing `MFGUnlocker.asi` puts the plugin in `OptiScaler/plugins`. The filename selector then applies to the matching OptiScaler host, which defaults to `dxgi.dll` on a fresh install. With a compatible OptiScaler 10 host, choose plugin only. This setup does not require the separate OptiScaler-NR project below. See the [upstream setup guide](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.0/docs/optiscaler.md).
+- MFG 1.8.1 defaults to `version.dll` in standalone mode. Choosing `MFGUnlocker.asi` puts the plugin in `OptiScaler/plugins`. The filename selector then applies to the matching OptiScaler host, which defaults to `dxgi.dll` on a fresh install. With a compatible OptiScaler 10 host, choose plugin only. This setup does not require the separate OptiScaler-NR project below. See the [upstream setup guide](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/optiscaler.md).
 - In [OptiScaler 0.10.17](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.17), press **Insert** to save Neural Rendering presets or calibrate settings in DX12 games. Personal presets in `nr-presets` stay on your PC when you share a setup or remove the patch.
 - Pass borrowing requires a DX12 rendering path and a compatible NR runtime. Leave the resolution options for later passes on Auto and disable reapplying the previous change for the pass you want to configure.
 - On Windows with an RTX 20/30 GPU, select **Accelerate DLSS Super Resolution and Ray Reconstruction** during installation if needed. Skip it for frame generation alone. Ray Reconstruction acceleration requires driver 580 or newer. Press **Insert**, choose a mode, save and restart the game.

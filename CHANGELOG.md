@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.61 — 2026-12-23
+
+- Shared setups open with the author's patch version selected. Choose another version of the same project to see which presets or runtimes need changes before installing.
+- Added MFG Unlocker 1.8.1 and its matching OptiScaler build. Version 1.8.0 remains available. Plugin mode checks existing files, and Vulkan games keep their in-game upscaling settings.
+- Fixed cases where files left behind by ANR blocked OptiScaler NR installation. Other plugins and custom settings are preserved.
+- Fixed startup with redirected Windows user folders. On Linux, the AppImage now restarts correctly after a reset and retains the Wine prefix.
+
 ## 4.3.60 — 2026-12-22
 
 - Choose a project and a version separately. Each game remembers its selection. The Little Pumpkin profile is back with 0.4.3 R1, 0.4.2 R3, 0.4.1 R2 and 0.3.5.
