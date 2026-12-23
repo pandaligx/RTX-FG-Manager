@@ -1,7 +1,7 @@
 #![cfg(windows)]
 //! Run the real default-directory lookups in a separate process. The system
 //! profile and the test runner's environment are never changed.
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rtx_fg_manager::{assets, core, preferences};
 use std::{fs, os::windows::process::CommandExt, path::Path, process::Command};
 
@@ -53,9 +53,14 @@ fn redirected_profile_is_resolved_but_manager_subdirectories_and_games_are_not()
             br#"{"schema":3,"games":[],"theme":"redirect-test"}"#,
         )?;
         junction(&logical, &actual)?;
+        // TEMP may contain an 8.3 alias on Windows runners. Resolve the fixture
+        // alone so every path returned by the manager is still checked as-is.
+        let physical = fs::canonicalize(&actual)?;
+        let path = physical.to_str().context("non-Unicode test profile")?;
+        let expected = path.strip_prefix(r"\\?\").unwrap_or(path);
         for suffix in ["AppData/Local", "AppData/Local/"] {
             let output = Command::new(std::env::current_exe()?)
-                .env("RTXFG_TEST_MOVED_PROFILE", &actual)
+                .env("RTXFG_TEST_MOVED_PROFILE", expected)
                 .env("USERPROFILE", &logical)
                 .env("LOCALAPPDATA", logical.join(suffix))
                 .args([
