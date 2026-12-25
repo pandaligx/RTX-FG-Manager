@@ -27,6 +27,24 @@ fn entry(root: &Path, title: &str, engine: &'static str) -> Entry {
 fn file(path: &Path) -> bool {
     path.is_file() && core::no_links(path).is_ok()
 }
+
+/// Some Unity builds embed the player in the EXE. Only probe the exact
+/// sibling <exe stem>_Data already matched by the scanner. No launcher,
+/// game-specific paths or registry entries are needed on a fresh install.
+pub(crate) fn embedded_unity_title(data: &Path) -> Option<String> {
+    for marker in [
+        "globalgamemanagers",
+        "globalgamemanagers.assets",
+        "boot.config",
+    ] {
+        let path = data.join(marker);
+        if !file(&path) || fs::metadata(path).ok()?.len() == 0 {
+            return None;
+        }
+    }
+    installs::unity_product(data)
+}
+
 fn name(path: &Path, value: &str) -> bool {
     path.file_name()
         .is_some_and(|n| n.eq_ignore_ascii_case(value))

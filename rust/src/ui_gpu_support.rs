@@ -131,6 +131,17 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "仅适用于 GeForce RTX。RTX 20 的平滑动态需匹配驱动，RTX 50 的神经渲染仅限 Vulkan。带 * 的功能仍在试验中。",
             source: "https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/COMPATIBILITY.md",
         },
+        (rtx_fg_manager::mfg_unlock::SCHEME, "2.0.0") => Guide {
+            columns: &["显卡系列", "NVIDIA DLSS-G", "XeMFG (CUDA)", "XeMFG DLSS-G"],
+            rows: &[
+                ("RTX 20", &["实验性", "2X–6X", "待验证"]),
+                ("RTX 30", &["实验性", "2X–6X", "实验性"]),
+                ("RTX 40", &["最高 6X", "2X–6X", "实验性"]),
+                ("RTX 50", &["保持原生", "2X–6X", "待验证"]),
+            ],
+            note: "默认使用 NVIDIA DLSS-G。两种 XeMFG 模式都需要 XeSS FG 和 XeLL，切换后请重启游戏。",
+            source: rtx_fg_manager::mfg_unlock::SOURCE,
+        },
         (anr::SCHEME, "0.0.20-B20") => Guide {
             columns: &["显卡系列", "ANR 帧生成", "HDR（scRGB）"],
             rows: &[

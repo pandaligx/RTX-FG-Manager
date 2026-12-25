@@ -458,17 +458,18 @@ pub(crate) fn build_info(root: &Path) -> Option<Install> {
     i.add_key(ids.pop()?);
     Some(i)
 }
+pub(crate) fn unity_product(data: &Path) -> Option<String> {
+    let info = text(&data.join("app.info"))?;
+    let title = info.lines().nth(1)?.trim();
+    game_names::valid_title(title).then(|| title.to_owned())
+}
 pub(crate) fn unity_products(exe: &Path) -> Vec<String> {
     let stem = exe.file_stem().unwrap_or_default().to_string_lossy();
-    let p = exe
+    let data = exe
         .parent()
         .unwrap_or_else(|| Path::new(""))
-        .join(format!("{stem}_Data/app.info"));
-    text(&p)
-        .into_iter()
-        .filter_map(|s| s.lines().nth(1).map(str::to_owned))
-        .filter(|s| game_names::valid_title(s))
-        .collect()
+        .join(format!("{stem}_Data"));
+    unity_product(&data).into_iter().collect()
 }
 
 /// Load game-platform records once per scan. Generic Windows uninstall entries

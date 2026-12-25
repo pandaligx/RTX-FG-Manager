@@ -533,7 +533,8 @@ mod tests {
                 &[target],
                 |_| Ok(cleanup::CleanOutcome {
                     message: "locked log".into(),
-                    complete: false
+                    complete: false,
+                    notice: None
                 }),
                 || {
                     restored = true;
@@ -611,6 +612,7 @@ mod tests {
                 Ok(cleanup::CleanOutcome {
                     message: "restored".into(),
                     complete: true,
+                    notice: None,
                 })
             },
             || anyhow::bail!("driver changed"),

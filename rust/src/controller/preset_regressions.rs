@@ -324,6 +324,8 @@ fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
         choices: vec![],
         opti_options: vec![],
         dlssg_options: vec![DlssgInstallOption {
+            renodx: None,
+            anti_cheat: false,
             exe: path.clone(),
             game: "Game".into(),
             patch_label: "Dlssg_for_sm86".into(),

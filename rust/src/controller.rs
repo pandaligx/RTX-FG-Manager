@@ -215,6 +215,8 @@ pub struct NativeSelections {
     pub yanyun: BTreeSet<String>,
     pub opti_nr: BTreeSet<String>,
     pub opti_accel: BTreeSet<String>,
+    pub renodx_fg: BTreeMap<String, runtime_files::renodx::Route>,
+    pub renodx_intel: BTreeSet<String>,
 }
 impl NativeSelections {
     fn clear(&mut self) {
@@ -222,7 +224,10 @@ impl NativeSelections {
     }
 }
 fn dlssg_native_options(scheme: &str) -> bool {
-    matches!(scheme, upstream040::SCHEME | cloud::DELTA_041_SCHEME)
+    matches!(
+        scheme,
+        upstream040::SCHEME | cloud::DELTA_041_SCHEME | rtx_fg_manager::mfg_unlock::SCHEME
+    )
 }
 #[derive(Clone)]
 pub struct DlssgInstallOption {
@@ -230,6 +235,8 @@ pub struct DlssgInstallOption {
     pub game: String,
     pub patch_label: String,
     pub miles_profile: bool,
+    pub renodx: Option<runtime_files::renodx::Route>,
+    pub anti_cheat: bool,
     /// Present for the supported game/package; the bool indicates a free DXGI entry.
     pub yanyun: Option<bool>,
     pub unavailable: BTreeMap<runtime_files::NativeComponent, String>,
@@ -343,6 +350,7 @@ fn uses_explicit_edits(profile: &str) -> bool {
         rtx_fg_manager::encore::PROFILE
             | rtx_fg_manager::optiscaler_nr::PROFILE
             | rtx_fg_manager::anr::PROFILE
+            | rtx_fg_manager::mfg_unlock::PROFILE
             | rtx_fg_manager::rtxmfg::PROFILE
             | rtx_fg_manager::upstream040::PROFILE
             | rtx_fg_manager::upstream040::PROFILE_041
@@ -357,6 +365,7 @@ fn read_json_preset_values(
     let config = match profile {
         rtx_fg_manager::optiscaler_nr::PROFILE => rtx_fg_manager::optiscaler_nr::CONFIG,
         rtx_fg_manager::anr::PROFILE => rtx_fg_manager::anr::CONFIG,
+        rtx_fg_manager::mfg_unlock::PROFILE => return rtx_fg_manager::mfg_unlock::read_at(target),
         rtx_fg_manager::encore::PROFILE => rtx_fg_manager::encore::CONFIG,
         rtx_fg_manager::rtxmfg::PROFILE => core::record(&target.directory)?
             .as_ref()
@@ -419,6 +428,8 @@ fn display_stamp(target: &core::DeploymentTarget) -> Result<Vec<(u64, u64)>> {
             rtx_fg_manager::rtxmfg::MOD_UI_CONFIG,
             rtx_fg_manager::transfusion::CONFIG,
             rtx_fg_manager::anr::CONFIG,
+            rtx_fg_manager::mfg_unlock::CONFIG,
+            rtx_fg_manager::mfg_unlock::CORE,
             "OptiScaler.ini",
             rtx_fg_manager::encore::CONFIG,
             rtx_fg_manager::encore::NOTICES,
@@ -910,6 +921,7 @@ impl Controller {
             rtx_fg_manager::rtxmfg_upgrade::SCHEME => "MFG Unlocker",
             rtx_fg_manager::encore::SCHEME => "RTX Encore",
             rtx_fg_manager::anr::SCHEME => "ANR FG",
+            rtx_fg_manager::mfg_unlock::SCHEME => "MFG Unlock (RenoDX)",
             rtx_fg_manager::optiscaler_nr::SCHEME => "OptiScaler-NR-PreSR-MFG",
             _ => return self.cloud_label(self.catalog.selected(id)),
         };
@@ -2652,7 +2664,14 @@ impl Controller {
                         if dlssg_native_options(&scheme) {
                             let unavailable =
                                 runtime_files::NativeComponent::unavailable(&target, miles_patch);
+                            let renodx =
+                                (scheme == rtx_fg_manager::mfg_unlock::SCHEME).then(|| {
+                                    runtime_files::renodx::Route::inspect_with_protection(&target)
+                                });
                             dlssg_options.push(DlssgInstallOption {
+                                renodx: renodx.map(|(route, _)| route),
+                                anti_cheat: game.anti
+                                    || renodx.is_some_and(|(_, protected)| protected),
                                 yanyun: runtime_files::yanyun::eligible(&target, &scheme, &version)
                                     .then(|| runtime_files::yanyun::version_entry(&proxies)),
                                 miles_profile: miles_patch
@@ -2755,10 +2774,14 @@ impl Controller {
         );
         anyhow::ensure!(choices.len() == plan.choices.len(), "安装选择不完整");
         anyhow::ensure!(
-            selected_native
-                .opti_nr
+            selected_native.opti_nr.iter().all(|exe| plan
+                .opti_options
                 .iter()
-                .all(|exe| plan.opti_options.iter().any(|(path, _, _)| path == exe))
+                .any(|(path, _, _)| path == exe)
+                || plan
+                    .dlssg_options
+                    .iter()
+                    .any(|option| &option.exe == exe && option.renodx.is_some()))
                 && selected_native.opti_accel.iter().all(|exe| plan
                     .opti_options
                     .iter()
@@ -2781,6 +2804,22 @@ impl Controller {
                 .dlssg_options
                 .iter()
                 .any(|option| &option.exe == exe && option.yanyun == Some(true))),
+            "安装计划已变化"
+        );
+        anyhow::ensure!(
+            selected_native
+                .renodx_fg
+                .iter()
+                .all(|(exe, route)| (route.uses_private()
+                    || *route == runtime_files::renodx::Route::GameStreamline)
+                    && plan
+                        .dlssg_options
+                        .iter()
+                        .any(|o| &o.exe == exe && o.renodx == Some(*route)))
+                && selected_native.renodx_intel.iter().all(|exe| plan
+                    .dlssg_options
+                    .iter()
+                    .any(|o| &o.exe == exe && o.renodx.is_some())),
             "安装计划已变化"
         );
         let mut values = BTreeMap::new();
@@ -3048,12 +3087,14 @@ impl Controller {
         self.channel.operation(move |c| {
             if defer_if_running(c, &targets, retry)? { return Ok(()); }
             for t in &targets { ensure_directory_outside_data(&t.directory, &data)?; }
+            let standalone_xemfg = kind=="xemfg" && !remove && targets.iter().any(|t|core::record(&t.directory).is_ok_and(|r|r.is_some_and(|r|r.backend==rtx_fg_manager::mfg_unlock::BACKEND)));
+            let version=if standalone_xemfg {runtime_files::renodx::INTEL_VERSION}else{version.as_str()};
             if kind == "encore-complete" {
                 rtx_fg_manager::runtime_files::complete_encore_runtimes(&targets, github, &cancel, &mut |transfer| c.send(Event::PayloadProgress(cloud::CloudProgress { transfer, proxy: "Encore".into(), package_index:1, package_count:1 })))?;
             }
             else if remove { rtx_fg_manager::runtime_files::remove_many(&targets, kind)?; }
-            else { rtx_fg_manager::runtime_files::install_version(&targets, kind, &version, github, &cancel, &mut |transfer| c.send(Event::PayloadProgress(cloud::CloudProgress { transfer, proxy: kind.into(), package_index:1, package_count:1 })))?; }
-            c.send(Event::Notice(if remove { "运行库已恢复原件；管理器添加的文件已移除。" } else if kind == "encore-complete" { "Encore 配套运行库已补齐，设置未改变。请重新启动游戏。" } else if kind == "encorefg" { "新增帧生成组件已安装，功能默认关闭。请在 Encore 参数中启用新增帧生成并选择引擎，关闭 Smooth Motion 后重启游戏。" } else if kind == "xemfg" { "XeSS 运行库已安装。请在参数设置中启用独立 XeSS 多帧生成，再启动游戏；也可按 Backspace 设置。" } else { "DLSS 运行库已更新并保留原件备份。若游戏出现兼容问题，可在运行库窗口恢复。" }.into()));
+            else { rtx_fg_manager::runtime_files::install_version(&targets, kind, version, github, &cancel, &mut |transfer| c.send(Event::PayloadProgress(cloud::CloudProgress { transfer, proxy: kind.into(), package_index:1, package_count:1 })))?; }
+            c.send(Event::Notice(if remove { "运行库已恢复原件；管理器添加的文件已移除。" } else if kind == "encore-complete" { "Encore 配套运行库已补齐，设置未改变。请重新启动游戏。" } else if kind == "encorefg" { "新增帧生成组件已安装，功能默认关闭。请在 Encore 参数中启用新增帧生成并选择引擎，关闭 Smooth Motion 后重启游戏。" } else if kind==runtime_files::renodx::KIND { "已安装专用 Streamline。在预设参数中开启补充帧生成后重启游戏。" } else if standalone_xemfg { "XeMFG 运行库已安装。在预设参数中选择引擎后重启游戏，按 Ctrl+Home 打开菜单。" } else if kind == "xemfg" { "XeSS 运行库已安装。请在参数设置中启用独立 XeSS 多帧生成，再启动游戏；也可按 Backspace 设置。" } else { "DLSS 运行库已更新并保留原件备份。若游戏出现兼容问题，可在运行库窗口恢复。" }.into()));
             Ok(())
         });
     }
@@ -3464,13 +3505,7 @@ impl Controller {
             .map(|s| {
                 s.issues()
                     .iter()
-                    .filter(|i| {
-                        matches!(
-                            i.kind(),
-                            rtx_fg_manager::deployment::IssueKind::Interrupted
-                                | rtx_fg_manager::deployment::IssueKind::Modified
-                        )
-                    })
+                    .filter(|i| i.kind().can_recover())
                     .map(|i| i.target().game_exe.display().to_string())
                     .collect::<BTreeSet<_>>()
             })
@@ -3588,7 +3623,7 @@ impl Controller {
                     if let Ok(files) = cloud::download_files_for_host(&catalog, scheme, *series, proxies, game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY) {
                         queue.extend(files);
                     }
-                    if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
+                    if matches!(scheme.as_str(),rtx_fg_manager::optiscaler_nr::SCHEME | rtx_fg_manager::mfg_unlock::SCHEME) {
                         let mut needs_nr = false;
                         for exe in targets {
                             if !selected_native.opti_nr.contains(exe) { continue; }
@@ -3600,6 +3635,14 @@ impl Controller {
                         }
                     }
                     if dlssg_native_options(scheme) {
+                        for exe in targets {
+                            if let Some(route) = selected_native.renodx_fg.get(exe).filter(|r|r.uses_private()) {
+                                queue.extend(runtime_files::renodx::downloads(*route)?);
+                            }
+                        }
+                        if targets.iter().any(|exe|selected_native.renodx_intel.contains(exe)) {
+                            queue.push(runtime_files::renodx::intel_download()?);
+                        }
                         if targets.iter().any(|exe| selected_native.yanyun.contains(exe)) {
                             queue.push(runtime_files::yanyun::download_file()?);
                         }
@@ -3639,6 +3682,7 @@ impl Controller {
                 let mut yanyun = None;
                 let mut opti_nr = None;
                 let mut opti_accel = None;
+                let mut renodx_sets = BTreeMap::new();
                 let prepared = if clean {
                     Ok(None)
                 } else {
@@ -3652,6 +3696,22 @@ impl Controller {
                                 &game.deployment_target(std::path::Path::new(exe)),
                                 &proxies,
                             )?;
+                            if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
+                            let target = game.deployment_target(std::path::Path::new(exe));
+                            let previous = core::record(&target.directory)?;
+                            rtx_fg_manager::mfg_unlock::preflight(&target, previous.is_none(), &proxies)?;
+                            if let Some(route) = selected_native.renodx_fg.get(exe) {
+                                anyhow::ensure!(*route == runtime_files::renodx::Route::inspect(&target),"游戏组件已变化，请重新选择安装内容");
+                                if route.uses_private() {
+                                    let set=runtime_files::renodx::PrivateSet::prepare(&target,*route,catalog.prefer_github,&cancel,&mut runtime_progress)?;
+                                    renodx_sets.insert(exe.clone(),set);
+                                }
+                            }
+                            if selected_native.renodx_intel.contains(exe) {
+                                runtime_files::renodx::intel_preflight(&target)?;
+                                runtime_files::renodx::prepare_intel(catalog.prefer_github,&cancel,&mut runtime_progress)?;
+                            }
+                        }
                             if selected_native.yanyun.contains(exe) {
                                 let target = game.deployment_target(std::path::Path::new(exe));
                                 let package = catalog.selected(&scheme);
@@ -3663,9 +3723,10 @@ impl Controller {
                                 yanyun.as_ref().context("燕云组件缺失")?.preflight(&target)?;
                             }
                         }
-                        if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
+                    if matches!(scheme.as_str(),rtx_fg_manager::optiscaler_nr::SCHEME | rtx_fg_manager::mfg_unlock::SCHEME) {
                             let destinations: Vec<_> = targets.iter().map(|exe| game.deployment_target(std::path::Path::new(exe))).collect();
                             for target in &destinations {
+                                if scheme != rtx_fg_manager::optiscaler_nr::SCHEME {continue;}
                                 let existing = core::record(&target.directory)?;
                                 rtx_fg_manager::optiscaler_nr::preflight(target, existing.as_ref().is_some_and(|r|r.backend==rtx_fg_manager::optiscaler_nr::BACKEND))?;
                                 if selected_native.opti_accel.contains(&target.game_exe.display().to_string()) {
@@ -3753,12 +3814,21 @@ impl Controller {
                                 &p,
                             );
                             let name = core::config_name(&payload.backend);
+                        let fresh=core::record(&game.deployment_target(&p).directory)?.is_none();
+                        let mut overrides=std::borrow::Cow::Borrowed(&overrides);
+                        if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
+                            if selected_native.renodx_fg.contains_key(&exe) {
+                                overrides.to_mut().insert("ada_add_fg".into(),"1".into());
+                            }
+                            if language == "zh-CN" && fresh {
+                                overrides.to_mut().entry("ada_language".into()).or_insert("zh-CN".into());
+                            }
+                        }
                             // Applied snapshots belong to the removed installation.
                             // Check disk here too: refresh may still be in flight after
                             // uninstall, or an older manager may have left stale state.
                             let fresh_options;
-                            let options = if core::record(&game.deployment_target(&p).directory)?
-                                .is_none()
+                        let options = if fresh
                             {
                                 let mut values = rtx_fg_manager::presets::defaults(
                                     &payload.policy.parameter_profile,
@@ -3767,7 +3837,7 @@ impl Controller {
                                 if payload.backend == rtx_fg_manager::encore::BACKEND {
                                     rtx_fg_manager::encore::localize_defaults(&mut values, &language);
                                 }
-                                values.extend(overrides.clone());
+                                values.extend(overrides.as_ref().clone());
                                 context.normalize(&mut values);
                                 fresh_options = values;
                                 &fresh_options
@@ -3797,7 +3867,7 @@ impl Controller {
                                     &available,
                                     version,
                                 )?
-                            } else if matches!(payload.backend.as_str(), rtx_fg_manager::upstream040::BACKEND | rtx_fg_manager::anr::BACKEND | rtx_fg_manager::optiscaler_nr::BACKEND) {
+                            } else if matches!(payload.backend.as_str(), rtx_fg_manager::upstream040::BACKEND | rtx_fg_manager::anr::BACKEND | rtx_fg_manager::mfg_unlock::BACKEND | rtx_fg_manager::optiscaler_nr::BACKEND) {
                                 if core::record(&game.deployment_target(&p).directory)?.is_some() {
                                     // Existing installations preserve their disk values.
                                     files[name].clone()
@@ -3824,6 +3894,13 @@ impl Controller {
                                 payload.upstream_version.as_deref(),
                             ) };
                             let message = deployed?;
+                            if let Some(set) = renodx_sets.get(&exe) {
+                            set.install(&game.deployment_target(&p)).context("MFG Unlock 专用 Streamline 安装未完成")?;
+                        }
+                        if selected_native.renodx_intel.contains(&exe) {
+                            runtime_files::install_version(&[game.deployment_target(&p)], "xemfg",runtime_files::renodx::INTEL_VERSION, catalog.prefer_github,&cancel,&mut runtime_progress)
+                                .context("XeMFG 运行库安装未完成")?;
+                        }
                             if selected_native.opti_accel.contains(&exe) {
                                 opti_accel.as_ref().context("SR/RR 扩展文件不完整")?
                                     .install(&game.deployment_target(&p))
@@ -3836,7 +3913,7 @@ impl Controller {
                                 yanyun.as_ref().context("燕云组件缺失")?.install(&game.deployment_target(&p))
                                     .context("帧生成补丁已安装，燕云神经渲染组件安装未完成")?;
                             }
-                            Ok::<_, anyhow::Error>(cleanup::CleanOutcome { message, complete: true })
+                            Ok::<_, anyhow::Error>(cleanup::CleanOutcome { message, complete: true, notice: None })
                         })()
                     } else {
                         c.send(Event::Progress("正在恢复原件并清理补丁…".into()));
@@ -3844,6 +3921,9 @@ impl Controller {
                     };
                     match result {
                         Ok(outcome) => {
+                            if let Some(notice) = outcome.notice {
+                                c.send(Event::Notice(notice.into()));
+                            }
                             let ok = outcome.complete;
                             let s = outcome.message;
                             all_ok &= ok;
@@ -4145,7 +4225,10 @@ impl Controller {
                     .map(|d| json!(d.1))
             })
             .unwrap_or_else(|| {
-                if scheme == rtx_fg_manager::optiscaler_nr::SCHEME {
+                if matches!(
+                    scheme.as_str(),
+                    rtx_fg_manager::optiscaler_nr::SCHEME | rtx_fg_manager::mfg_unlock::SCHEME
+                ) {
                     json!(["dxgi.dll"])
                 } else if pipo_single {
                     json!(["version.dll"])

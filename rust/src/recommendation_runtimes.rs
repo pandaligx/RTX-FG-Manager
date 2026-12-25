@@ -1,6 +1,6 @@
 //! Public runtime inventory: versions and provenance, never local paths or URLs.
 use crate::runtime_files::yanyun;
-use crate::runtime_files::{opti_accel, opti_streamline};
+use crate::runtime_files::{opti_accel, opti_streamline, renodx};
 use crate::{cloud, core, neural_runtime, runtime_files, win};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,10 @@ impl Component {
     }
 
     fn needs_install(&self, target: &core::DeploymentTarget) -> bool {
+        if self.kind == renodx::KIND {
+            return renodx::Route::inspect(target).uses_private()
+                && !renodx::installed(target).unwrap_or(false);
+        }
         if self.kind == opti_accel::KIND {
             return !opti_accel::installed(target).unwrap_or(false);
         }
@@ -81,6 +85,23 @@ impl Component {
     ) -> Result<Option<runtime_files::Status>> {
         let added = recipe.scheme == crate::encore::SCHEME
             && crate::encore::supports_200(Some(&recipe.patch_version));
+        if self.kind == renodx::KIND {
+            let route = renodx::Route::inspect(target);
+            ensure!(
+                route != renodx::Route::Unknown,
+                "组件检测未完成，请刷新后重试；不会向未知位置添加运行库"
+            );
+            if route.uses_private() {
+                renodx::preflight(target, route)?;
+            }
+            return Ok(None);
+        }
+        if self.kind == "xess_fg"
+            && self.source == "managed"
+            && recipe.scheme == crate::mfg_unlock::SCHEME
+        {
+            renodx::intel_preflight(target)?;
+        }
         if self.kind == opti_streamline::KIND {
             opti_streamline::installed(target)?;
             return Ok(None);
@@ -89,7 +110,12 @@ impl Component {
             opti_accel::preflight(target, &recipe.patch_version)?;
             return Ok(None);
         }
-        if self.kind == "nr" && recipe.scheme == crate::optiscaler_nr::SCHEME {
+        if self.kind == "nr"
+            && matches!(
+                recipe.scheme.as_str(),
+                crate::mfg_unlock::SCHEME | crate::optiscaler_nr::SCHEME
+            )
+        {
             neural_runtime::OptiScalerCompanion::needs_file(target)?;
         }
         if self.kind == yanyun::KIND {
@@ -125,6 +151,7 @@ impl Component {
                 ensure!(
                     added
                         || recipe.scheme == crate::optiscaler_nr::SCHEME
+                        || recipe.scheme == crate::mfg_unlock::SCHEME
                         || crate::scanner::inspect(&target.game_exe).neural_input(),
                     "未发现游戏的 DLSS 超分或光线重建组件；不会添加 NR 运行库"
                 );
@@ -232,6 +259,7 @@ pub fn grouped(components: &[Component]) -> Vec<(&str, Vec<&Component>)> {
         "encorefg",
         "streamline",
         opti_streamline::KIND,
+        renodx::KIND,
         opti_accel::KIND,
     ]
     .into_iter()
@@ -315,7 +343,17 @@ pub fn preview_changes(
             if c.kind == "streamline" && checked.is_none() {
                 continue;
             }
-            let step = if c.kind == opti_streamline::KIND {
+            let step = if c.kind == renodx::KIND {
+                if !renodx::Route::inspect(target).uses_private() {
+                    continue;
+                }
+                if renodx::installed(target).unwrap_or(false) {
+                    installed.insert(renodx::VERSION.into());
+                    RuntimeStep::Keep
+                } else {
+                    RuntimeStep::Install
+                }
+            } else if c.kind == opti_streamline::KIND {
                 if opti_streamline::installed(target).unwrap_or(false) {
                     installed.insert(opti_streamline::VERSION.into());
                     RuntimeStep::Keep
@@ -418,6 +456,7 @@ pub fn label(kind: &str) -> &'static str {
         "encorefg" => "新增 DLSS 帧生成组件",
         "streamline" => "Streamline 原生插件",
         opti_streamline::KIND => "OptiScaler 专用 Streamline",
+        renodx::KIND => "MFG Unlock 专用 Streamline",
         opti_accel::KIND => "OptiScaler SR/RR 加速（RTX 20 / 30）",
         _ => "运行库",
     }
@@ -479,7 +518,11 @@ impl Snapshot {
             if needed.is_empty() {
                 continue;
             }
-            if c.kind == opti_streamline::KIND {
+            if c.kind == renodx::KIND {
+                for t in &needed {
+                    files.extend(renodx::downloads(renodx::Route::inspect(t))?);
+                }
+            } else if c.kind == opti_streamline::KIND {
                 files.push(opti_streamline::download_file()?);
             } else if c.kind == opti_accel::KIND {
                 files.push(opti_accel::download_file(
@@ -527,6 +570,7 @@ impl Snapshot {
                     "encorefg",
                     "streamline",
                     opti_streamline::KIND,
+                    renodx::KIND,
                     opti_accel::KIND
                 ]
                 .contains(&c.kind.as_str())
@@ -546,6 +590,7 @@ impl Snapshot {
                                 "streamline",
                                 yanyun::KIND,
                                 opti_streamline::KIND,
+                                renodx::KIND,
                                 opti_accel::KIND
                             ]
                             .contains(&c.kind.as_str())
@@ -562,6 +607,7 @@ impl Snapshot {
                         "streamline",
                         yanyun::KIND,
                         opti_streamline::KIND,
+                        renodx::KIND,
                         opti_accel::KIND
                     ]
                     .contains(&c.kind.as_str()),
@@ -574,6 +620,14 @@ impl Snapshot {
                         && c.versions == [yanyun::RUNTIME_VERSION]
                         && !self.components.iter().any(|other| other.kind == "nr"),
                     "燕云套件版本不匹配，或与单独的 DLSSNR 重复"
+                );
+            }
+            if c.kind == renodx::KIND {
+                ensure!(
+                    c.source == "managed"
+                        && c.package_version.as_deref() == Some(renodx::VERSION)
+                        && c.versions == [renodx::VERSION],
+                    "MFG Unlock Streamline 版本不匹配"
                 );
             }
             if c.kind == opti_streamline::KIND {
@@ -630,7 +684,11 @@ impl Snapshot {
             if c.source == "managed" {
                 if matches!(
                     c.kind.as_str(),
-                    "streamline" | yanyun::KIND | opti_streamline::KIND | opti_accel::KIND
+                    "streamline"
+                        | yanyun::KIND
+                        | opti_streamline::KIND
+                        | opti_accel::KIND
+                        | renodx::KIND
                 ) {
                     continue;
                 }
@@ -738,6 +796,20 @@ impl Snapshot {
     pub fn compatible_with(&self, scheme: &str, entries: &[String]) -> Result<()> {
         self.installable()?;
         ensure!(
+            !self.components.iter().any(|c| c.kind == renodx::KIND)
+                || scheme == crate::mfg_unlock::SCHEME,
+            "此方案不支持 MFG Unlock 专用 Streamline"
+        );
+        if scheme == crate::mfg_unlock::SCHEME {
+            ensure!(
+                self.components.iter().all(|c| c.source != "patch"
+                    && (c.source != "managed"
+                        || !matches!(c.kind.as_str(), "xess_fg" | "xell")
+                        || c.package_version.as_deref() == Some(renodx::INTEL_VERSION))),
+                "MFG Unlock 运行库不匹配"
+            );
+        }
+        ensure!(
             !self.has_opti_accel() || scheme == crate::optiscaler_nr::SCHEME,
             "此方案不支持 SR/RR 扩展"
         );
@@ -761,7 +833,8 @@ impl Snapshot {
                 .components
                 .iter()
                 .any(|c| c.source == "managed" && matches!(c.kind.as_str(), "xess_fg" | "xell"))
-                || scheme == "rtx40mfg-1.3.3-hf2" && !entries.iter().any(|e| e.ends_with(".asi")),
+                || matches!(scheme, "rtx40mfg-1.3.3-hf2" | crate::mfg_unlock::SCHEME)
+                    && !entries.iter().any(|e| e.ends_with(".asi")),
             "此方案不能使用独立 XeSS 运行库"
         );
         ensure!(
@@ -779,6 +852,14 @@ impl Snapshot {
         for target in targets {
             let actual = capture(target)?;
             for expected in &self.components {
+                if expected.kind == renodx::KIND
+                    && matches!(
+                        renodx::Route::inspect(target),
+                        renodx::Route::Native | renodx::Route::GameStreamline
+                    )
+                {
+                    continue;
+                }
                 if expected.kind == "streamline" {
                     if !runtime_files::inspect(target, "streamline").applicable {
                         continue;
@@ -873,7 +954,22 @@ impl Snapshot {
                     package_count: 1,
                 })
             };
-            if c.kind == opti_streamline::KIND {
+            if c.kind == renodx::KIND {
+                for t in &needed {
+                    let set = renodx::PrivateSet::prepare(
+                        t,
+                        renodx::Route::inspect(t),
+                        github,
+                        cancel,
+                        &mut report,
+                    )?;
+                    ensure!(
+                        !cancel.load(std::sync::atomic::Ordering::Relaxed),
+                        "操作已取消"
+                    );
+                    set.install(t)?;
+                }
+            } else if c.kind == opti_streamline::KIND {
                 let sl = opti_streamline::Component::prepare(github, cancel, &mut report)?;
                 for target in &needed {
                     ensure!(
@@ -930,8 +1026,12 @@ impl Snapshot {
                 }
             } else if c.kind == "nr" {
                 if let Some(first) = needed.first()
-                    && core::record(&first.directory)?
-                        .is_some_and(|r| r.backend == crate::optiscaler_nr::BACKEND)
+                    && core::record(&first.directory)?.is_some_and(|r| {
+                        matches!(
+                            r.backend.as_str(),
+                            crate::mfg_unlock::BACKEND | crate::optiscaler_nr::BACKEND
+                        )
+                    })
                 {
                     let nr = neural_runtime::OptiScalerCompanion::prepare(
                         &needed,
@@ -966,6 +1066,7 @@ pub fn ensure_nr_scheme(scheme: &str) -> Result<()> {
         [
             crate::encore::SCHEME,
             crate::optiscaler_nr::SCHEME,
+            crate::mfg_unlock::SCHEME,
             "rtx40mfg-1.3.3-hf2"
         ]
         .contains(&scheme),
@@ -1035,16 +1136,20 @@ pub fn capture(target: &core::DeploymentTarget) -> Result<Snapshot> {
         }
     }
     let intel = runtime_files::inspect(target, "xemfg");
-    for path in &intel.paths {
-        if let Some(k) = path.file_name().and_then(|n| n.to_str()).and_then(kind) {
-            add(k, "managed", path)?;
-        }
-    }
+    // Only tag a matching pair in the game root as RenoDX companions.
+    // Other games may ship one of those files for their own renderer.
     let package = if intel.present {
         runtime_files::installed_package_version(target, "xemfg")?
     } else {
         None
     };
+    if package.is_some() || !renodx::is_host(target)? {
+        for path in &intel.paths {
+            if let Some(k) = path.file_name().and_then(|n| n.to_str()).and_then(kind) {
+                add(k, "managed", path)?;
+            }
+        }
+    }
     let mut components: Vec<Component> = groups
         .into_iter()
         .map(|((source, kind), versions)| Component {
@@ -1073,6 +1178,14 @@ pub fn capture(target: &core::DeploymentTarget) -> Result<Snapshot> {
             source: "managed".into(),
             versions: vec![version.clone()],
             package_version: Some(version),
+        });
+    }
+    if renodx::installed(target)? {
+        components.push(Component {
+            kind: renodx::KIND.into(),
+            source: "managed".into(),
+            versions: vec![renodx::VERSION.into()],
+            package_version: Some(renodx::VERSION.into()),
         });
     }
     if opti_streamline::installed(target)? {

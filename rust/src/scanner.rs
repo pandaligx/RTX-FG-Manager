@@ -405,6 +405,103 @@ mod engine_scan_tests {
     }
 
     #[test]
+    fn embedded_unity_is_discovered_on_rescan_without_launcher_registration() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let launcher = t.path().join("miHoYo Launcher");
+        let root = launcher.join("games").join("Genshin Impact Game");
+        let game = root.join("YuanShen.exe");
+        let data = root.join("YuanShen_Data");
+        exe(&launcher.join("launcher.exe"));
+        exe(&game);
+        exe(&data.join("upload_crash.exe"));
+        fs::write(
+            root.join("config.ini"),
+            "[General]\ngame_version=7.3.0\nchannel=1\n",
+        )?;
+        fs::write(root.join("HoYoKProtect.sys"), b"marker")?;
+        fs::write(data.join("app.info"), "miHoYo\r\n原神\r\n")?;
+        let scan = || {
+            scan_with_records(
+                std::slice::from_ref(&launcher),
+                &AtomicBool::new(false),
+                |_, _, _| {},
+                vec![],
+            )
+        };
+        assert!(scan()?.rows.is_empty());
+        for name in [
+            "globalgamemanagers",
+            "globalgamemanagers.assets",
+            "boot.config",
+        ] {
+            fs::write(data.join(name), b"asset")?;
+        }
+        let report = scan()?;
+        assert_eq!(report.rows.len(), 1);
+        let row = &report.rows[0];
+        assert_eq!(row.exe, game.display().to_string());
+        assert_eq!(row.targets.as_slice(), std::slice::from_ref(&row.exe));
+        assert_eq!(row.root, root.display().to_string());
+        assert_eq!(row.title, "原神");
+        assert!(row.anti);
+        let evidence = inspect_for_installation(&game);
+        assert!(evidence.anti_cheat);
+        assert_eq!(
+            evidence.anti_cheat_vendors.iter().next().unwrap().name(),
+            "HoYoProtect"
+        );
+        assert!(!evidence.frame_generation && !evidence.super_resolution);
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_unity_requires_a_matching_complete_data_directory_and_real_entry() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        for (folder, file, title) in [
+            ("International", "GenshinImpact", "Genshin Impact"),
+            ("AnotherGame", "Orchid", "兰花"),
+            ("WrongStem", "Other", "误匹配"),
+            ("Tool", "OrchidLauncher", "启动器"),
+            ("BadTitle", "Broken", "bad\u{202e}title"),
+            ("MissingInfo", "Blank", ""),
+            ("Incomplete", "Unfinished", "安装中"),
+        ] {
+            let dir = t.path().join(folder);
+            exe(&dir.join(format!("{file}.exe")));
+            let stem = if folder == "WrongStem" {
+                "Another"
+            } else {
+                file
+            };
+            let data = dir.join(format!("{stem}_DaTa"));
+            fs::create_dir(&data)?;
+            if !title.is_empty() {
+                fs::write(data.join("app.info"), format!("Studio\n{title}"))?;
+            }
+            fs::write(data.join("globalgamemanagers"), b"asset")?;
+            fs::write(data.join("boot.config"), b"config")?;
+            if folder != "Incomplete" {
+                fs::write(data.join("globalgamemanagers.assets"), b"asset")?;
+            }
+        }
+        let report = scan_with_records(
+            &[t.path().into()],
+            &AtomicBool::new(false),
+            |_, _, _| {},
+            vec![],
+        )?;
+        let titles = report
+            .rows
+            .iter()
+            .map(|g| g.title.as_str())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(titles, BTreeSet::from(["Genshin Impact", "兰花"]));
+        assert_eq!(report.rows.len(), 2);
+        assert!(report.rows.iter().all(|g| !g.anti && g.targets.len() == 1));
+        Ok(())
+    }
+
+    #[test]
     fn epic_declared_entry_does_not_require_engine_or_dlss_and_rejects_helper() {
         let t = tempfile::tempdir().unwrap();
         let game = t.path().join("Unusual client/bin/Render.exe");
@@ -745,6 +842,7 @@ pub enum AntiCheat {
     EasyAntiCheat,
     BattlEye,
     Ace,
+    HoYoProtect,
 }
 impl AntiCheat {
     pub fn name(self) -> &'static str {
@@ -752,6 +850,7 @@ impl AntiCheat {
             Self::EasyAntiCheat => "Easy Anti-Cheat",
             Self::BattlEye => "BattlEye",
             Self::Ace => "ACE (Anti-Cheat Expert)",
+            Self::HoYoProtect => "HoYoProtect",
         }
     }
 
@@ -769,6 +868,8 @@ impl AntiCheat {
             Some(Self::BattlEye)
         } else if matches!(name, "ace-base.sys" | "acesafe.sys" | "anticheatexpert") {
             Some(Self::Ace)
+        } else if name == "hoyokprotect.sys" {
+            Some(Self::HoYoProtect)
         } else {
             None
         }
@@ -843,6 +944,7 @@ pub(crate) fn patch_runtime_directory(name: &str) -> bool {
         "rtx-encore-runtimes",
         "rtxmfg-xess",
         "rtxmfg-streamline",
+        "mfgunlock-streamline",
         "mfg-unlocker",
         "optiscaler",
         ".rtx-fg-nr",
@@ -1321,7 +1423,7 @@ fn scan_with_records(
             let mut executables = Vec::new();
             let mut gog_manifests = Vec::new();
             let mut dlls = HashSet::new();
-            let mut data_dirs = Vec::new();
+            let mut data_dirs = HashMap::new();
             let mut has_installer = false;
             let mut has_build_info = false;
             let mut has_anti = false;
@@ -1355,8 +1457,8 @@ fn scan_with_records(
                     } else {
                         report.skip(&entry.path(), "已跳过系统或缓存目录");
                     }
-                    if lower.ends_with("_data") {
-                        data_dirs.push(lower);
+                    if let Some(stem) = lower.strip_suffix("_data") {
+                        data_dirs.insert(stem.to_owned(), entry.path());
                     }
                 } else if lower.ends_with(".exe") {
                     executables.push((name.into_owned(), entry.path()));
@@ -1460,11 +1562,19 @@ fn scan_with_records(
                     row.reasons
                         .push("Unreal 游戏目录候选（兼容性待确认）".into());
                 }
-                if dlls.contains("unityplayer.dll")
-                    && path.file_stem().is_some_and(|s| {
-                        data_dirs.contains(&format!("{}_data", s.to_string_lossy().to_lowercase()))
-                    })
+                if !data_dirs.is_empty()
+                    && let Some(data) = path
+                        .file_stem()
+                        .and_then(|stem| data_dirs.get(&stem.to_string_lossy().to_lowercase()))
+                    && let Some(title) = if dlls.contains("unityplayer.dll") {
+                        Some(String::new())
+                    } else {
+                        crate::game_engines::embedded_unity_title(data)
+                    }
                 {
+                    if row.title.is_empty() {
+                        row.title = title;
+                    }
                     row.rank += 20;
                     row.reasons
                         .push("Unity 游戏本体候选（兼容性待确认）".into());

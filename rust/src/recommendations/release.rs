@@ -237,6 +237,9 @@ impl PatchPlan {
                     }
                     opti_accel::KIND => false,
                     opti_streamline::KIND => recipe.scheme == crate::optiscaler_nr::SCHEME,
+                    crate::runtime_files::renodx::KIND => {
+                        recipe.scheme == crate::mfg_unlock::SCHEME
+                    }
                     yanyun::KIND => {
                         yanyun::supports_scheme(&recipe.scheme, version)
                             && yanyun::version_entry(&recipe.entries)

@@ -43,6 +43,7 @@ const universal = ['version.dll','dinput8.dll','winmm.dll','dxgi.dll','d3d9.dll'
 export const schemes = {
   'optiscaler-nr-presr-mfg': ['dxgi.dll','winmm.dll','version.dll','dbghelp.dll','d3d12.dll','wininet.dll','winhttp.dll','OptiScaler.asi'],
   'anr-fg': ['dxgi.dll','winmm.dll','version.dll'],
+  'mfg-unlock-renodx': ['dxgi.dll','version.dll','winmm.dll','dinput8.dll','d3d12.dll','d3d11.dll'],
   'dlssg-transfusion-1.4.5.3': [...universal, 'rtx-encore.asi'],
   'rtx40mfg-1.3.3-hf2': [...universal, 'OptiScaler/plugins/MFGUnlocker.asi'],
   'mfg-unlocker-1.6.1-compat': [...universal, 'OptiScaler/plugins/MFGUnlocker.asi'],
@@ -109,7 +110,7 @@ export function recipe(input) {
     && new Set(input.entries).size === input.entries.length
     && input.entries.every(e => schemes[input.scheme].includes(e)), 'invalid_entries');
   need(!input.entries.some(e => e.endsWith('.asi')) || input.entries.length === 1, 'plugin_proxy_conflict');
-  need(!['anr-fg','optiscaler-nr-presr-mfg'].includes(input.scheme) || input.entries.length === 1, 'invalid_entries');
+  need(!['anr-fg','mfg-unlock-renodx','optiscaler-nr-presr-mfg'].includes(input.scheme) || input.entries.length === 1, 'invalid_entries');
   if (input.scheme==='rtx40mfg-1.3.3-hf2' && /^1\.8\./.test(input.patchVersion)) {
     need(input.entries.length===1,'invalid_entries');
   }
@@ -132,6 +133,15 @@ export function recipe(input) {
   }
   if(runtimes?.components.some(c=>c.kind==='encorefg')) need(input.scheme==='dlssg-transfusion-1.4.5.3' && Number(input.patchVersion.split('.')[0])>=2,'unsupported_runtime_for_scheme');
   if(runtimes?.components.some(c=>c.kind==='optiscaler-sl')) need(input.scheme==='optiscaler-nr-presr-mfg','unsupported_runtime_for_scheme');
+  if (runtimes?.components.some(c=>c.kind==='renodx-sl')) need(input.scheme==='mfg-unlock-renodx','unsupported_runtime_for_scheme');
+  if (input.scheme==='mfg-unlock-renodx') {
+    need(input.patchVersion==='2.0.0','invalid_patch_version');
+    const parts=runtimes?.components ?? [];
+    need(parts.every(c=>c.source!=='patch' && (c.source!=='game' || ['sr','rr','fg','nr'].includes(c.kind))),'unsupported_runtime_for_scheme');
+    const intel=parts.filter(c=>['xess_fg','xell'].includes(c.kind));
+    need(!intel.length || (intel.length===2 && intel.every(c=>c.source==='managed' && c.packageVersion==='3.0.2'
+      && c.versions.length===1 && c.versions[0]===(c.kind==='xess_fg'?'1.3.1.78':'1.3.2.10'))),'invalid_runtime_package');
+  }
   const accel=runtimes?.components.find(c=>c.kind==='optiscaler-srrr');
   if(accel) need(input.scheme==='optiscaler-nr-presr-mfg' &&
     input.patchVersion===accel.packageVersion,'unsupported_runtime_for_scheme');

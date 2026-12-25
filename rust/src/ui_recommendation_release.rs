@@ -170,7 +170,8 @@ impl Recommendations {
                     || items.is_empty()
                     || (items.len() == 1 && items[0].3 && self.patch_plan.is_ok()),
             )
-            .dropdown_menu(move |mut menu, window, _| {
+            .outline()
+            .dropdown_menu_with_anchor(Anchor::BottomRight, move |mut menu, window, _| {
                 menu = menu.min_w(window.rem_size() * 13.);
                 for (scheme, version, label, checked, retired) in &items {
                     let invalid = !retired && {

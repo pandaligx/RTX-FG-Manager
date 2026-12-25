@@ -321,7 +321,15 @@ impl Manager {
             .py_1()
             .track_scroll(&self.runtime_scroll)
             .overflow_y_scroll();
-        for kind in runtime_files::KINDS {
+        let renodx = snapshot.is_some_and(|s| s.neural.iter().any(|n| n.renodx));
+        let extra = snapshot
+            .filter(|s| {
+                s.runtimes
+                    .iter()
+                    .any(|r| r.kind == runtime_files::renodx::KIND)
+            })
+            .map(|_| runtime_files::renodx::KIND);
+        for kind in runtime_files::KINDS.into_iter().chain(extra) {
             if kind == "xemfg" {
                 rows = rows.child(
                     div()
@@ -364,15 +372,22 @@ impl Manager {
                 } else {
                     versions.into_iter().collect::<Vec<_>>().join(" / ")
                 };
-            let available = if kind == "streamline" {
+            let available = if matches!(kind, "streamline" | runtime_files::renodx::KIND) {
                 statuses.iter().any(|s| s.available)
                     && statuses.iter().all(|s| !s.applicable || s.available)
             } else {
                 !statuses.is_empty() && statuses.iter().all(|s| s.available)
             };
             let managed = statuses.iter().any(|s| s.managed);
-            let recommended = runtime_files::recommended(kind);
-            let choices = runtime_files::versions(kind);
+            let (recommended, choices) = if renodx && kind == "xemfg" {
+                let pinned = runtime_files::renodx::INTEL_VERSION.to_string();
+                (pinned.clone(), vec![pinned])
+            } else {
+                (
+                    runtime_files::recommended(kind),
+                    runtime_files::versions(kind),
+                )
+            };
             let single_version = choices.len() < 2;
             let selected = self
                 .runtime_versions
@@ -440,9 +455,10 @@ impl Manager {
                                 "fg" => "runtime-fg-install",
                                 "streamline" => "runtime-streamline-install",
                                 "encorefg" => "runtime-encorefg-install",
+                                runtime_files::renodx::KIND => "runtime-renodx-install",
                                 _ => "runtime-xemfg-install",
                             },
-                            if matches!(kind, "xemfg" | "encorefg") {
+                            if matches!(kind, "xemfg" | "encorefg" | runtime_files::renodx::KIND) {
                                 "安装"
                             } else {
                                 "备份并更新"
@@ -462,9 +478,10 @@ impl Manager {
                             "fg" => "runtime-fg-restore",
                             "streamline" => "runtime-streamline-restore",
                             "encorefg" => "runtime-encorefg-restore",
+                            runtime_files::renodx::KIND => "runtime-renodx-restore",
                             _ => "runtime-xemfg-restore",
                         },
-                        if matches!(kind, "xemfg" | "encorefg") {
+                        if matches!(kind, "xemfg" | "encorefg" | runtime_files::renodx::KIND) {
                             "卸载"
                         } else {
                             "恢复原件"
@@ -548,7 +565,10 @@ impl Manager {
                         .child(self.t("当前安装方案不一致或不支持此组件，仅保留恢复 / 卸载。")),
                 );
             }
-            if single_version && self.c.runtime_catalog_load.failed() {
+            if kind != runtime_files::renodx::KIND
+                && single_version
+                && self.c.runtime_catalog_load.failed()
+            {
                 card = card.child(
                     div()
                         .text_xs()

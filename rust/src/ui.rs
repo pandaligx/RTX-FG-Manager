@@ -1585,9 +1585,7 @@ impl Manager {
             }
         }
         let pending = snapshot.cleanup_pending;
-        let repair = kinds
-            .iter()
-            .any(|k| matches!(k, IssueKind::Interrupted | IssueKind::Modified));
+        let repair = kinds.iter().any(|k| k.can_recover());
         let mut details = div().v_flex().gap_3();
         for issue in snapshot.issues() {
             let path = issue.target().directory.clone();
@@ -2537,6 +2535,11 @@ impl Manager {
                     .child(self.t("仅修改当前选中游戏的此方案参数。")),
             );
             for param in context.parameters() {
+                if context.profile == rtx_fg_manager::mfg_unlock::PROFILE
+                    && !context.parameter_enabled(param.key, &options)
+                {
+                    continue;
+                }
                 if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE
                     && rtx_fg_manager::optiscaler_nr::field_since(param.key).is_some()
                 {
@@ -2697,6 +2700,13 @@ impl Manager {
                         | "force_multiplier"
                         | "rtx_mode"
                         | "tf_mode"
+                        | "ada_method"
+                        | "ada_force"
+                        | "ada_dynamic"
+                        | "ada_target"
+                        | "ada_max"
+                        | "ada_xe_factor"
+                        | "ada_add_fg"
                 ) || optiscaler_quick_setting
                 {
                     common = common.child(field);
@@ -2737,6 +2747,7 @@ impl Manager {
             .when(self.c.boolean("preset_help_open", false), |d| d.child(Alert::info("preset-inline-help", self.t(if context.profile == rtx_fg_manager::rtxmfg::PROFILE {
                 "独立安装按 Backspace 打开菜单。插件模式在 OptiScaler 中选择帧生成输出。"
             } else if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE { rtx_fg_manager::optiscaler_nr::HELP
+            } else if context.profile == rtx_fg_manager::mfg_unlock::PROFILE { rtx_fg_manager::mfg_unlock::HELP
             } else if context.profile == rtx_fg_manager::anr::PROFILE {
                 "ANR FG：Insert（Ins）打开菜单。游戏内开启帧生成；默认最高6X，实际倍率由游戏请求。修改参数后重启游戏。"
             } else if context.profile == rtx_fg_manager::transfusion::PROFILE {
@@ -2953,12 +2964,23 @@ impl Manager {
         ))
     }
     fn proxy_panel(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        use rtx_fg_manager::mfg_unlock;
         let proxies = self.c.proxies();
         let mut checks = div().grid().grid_cols(2).gap_2().w_full().min_w_0();
         let id = self.c.cloud_scheme();
         let catalog = self.c.selected_catalog(&id);
         let allowed = catalog.proxies(&id);
         let single = catalog.selection_limit(&id) == 1;
+        let standalone = id == mfg_unlock::SCHEME;
+        let protected = standalone
+            && self.c.focus.as_ref().is_some_and(|exe| {
+                self.c
+                    .evidence
+                    .get(exe)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|e| e.anti_cheat)
+                    || self.c.games.iter().any(|g| &g.exe == exe && g.anti)
+            });
         let mfg = self.c.parameter_profile() == rtx_fg_manager::rtxmfg::PROFILE;
         let modern_mfg = mfg
             && rtx_fg_manager::rtxmfg::scene_feed(
@@ -2971,6 +2993,14 @@ impl Manager {
             {
                 continue;
             }
+            let direct3d = standalone && mfg_unlock::direct3d_entry(n);
+            let tooltip = if direct3d && protected {
+                self.t(mfg_unlock::PROTECTED_WARNING)
+            } else if direct3d {
+                self.t(mfg_unlock::DIRECT3D_WARNING)
+            } else {
+                n.into()
+            };
             checks = checks.child(
                 Checkbox::new(n)
                     .focus_ring(crate::ui_focus::visible(cx))
@@ -2986,7 +3016,7 @@ impl Manager {
                             .truncate()
                             .child(n),
                     )
-                    .tooltip(n)
+                    .tooltip(tooltip)
                     .checked(proxies.iter().any(|s| s == n))
                     .disabled(self.c.busy)
                     .w_full()
@@ -3040,6 +3070,12 @@ impl Manager {
             "仅用 version.dll，不要改名或混装其他 DLL。"
         } else if self.c.parameter_profile() == rtx_fg_manager::optiscaler_nr::PROFILE {
             rtx_fg_manager::optiscaler_nr::HELP
+        } else if protected {
+            mfg_unlock::PROTECTED_WARNING
+        } else if standalone && proxies.iter().any(|n| mfg_unlock::direct3d_entry(n)) {
+            mfg_unlock::DIRECT3D_WARNING
+        } else if standalone {
+            mfg_unlock::HELP
         } else if self.c.parameter_profile() == rtx_fg_manager::anr::PROFILE {
             "Insert（Ins）打开菜单。DX12 选 dxgi.dll，Vulkan 选 winmm.dll。需 VC++ 2015–2022 x64；已有 OptiScaler 请先还原。"
         } else if self.c.parameter_profile() == rtx_fg_manager::transfusion::PROFILE {
@@ -3137,7 +3173,11 @@ impl Manager {
             .child(
                 div()
                     .text_xs()
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(if protected {
+                        cx.theme().warning
+                    } else {
+                        cx.theme().muted_foreground
+                    })
                     .child(self.t(proxy_hint)),
             )
             .into_any_element()
@@ -3775,14 +3815,15 @@ impl Manager {
             .unwrap_or_default();
         let added_nr = !statuses.is_empty()
             && statuses.iter().all(|n| {
-                n.optiscaler_nr || rtx_fg_manager::encore::supports_200(n.encore_version.as_deref())
+                n.renodx
+                    || n.optiscaler_nr
+                    || rtx_fg_manager::encore::supports_200(n.encore_version.as_deref())
             });
         let reason = if statuses.is_empty() {
             "正在检测…"
-        } else if statuses
-            .iter()
-            .any(|n| !n.optiscaler_nr && n.encore_version.is_none() && n.mfg_version.is_none())
-        {
+        } else if statuses.iter().any(|n| {
+            !n.renodx && !n.optiscaler_nr && n.encore_version.is_none() && n.mfg_version.is_none()
+        }) {
             if native_files.is_empty() {
                 "请先在所有部署目录安装支持神经渲染的方案。"
             } else {
@@ -3848,7 +3889,7 @@ impl Manager {
                 .join("\n\n");
             format!(
                 "{locations}\n\n{}",
-                self.c.text(if statuses.iter().any(|n| n.optiscaler_nr) { rtx_fg_manager::optiscaler_nr::HELP } else { "仅安装运行库；游戏内开启 DLSS/DLAA 后，Encore 按 Insert，MFG 按 Backspace 设置 NR。" })
+                self.c.text(if statuses.iter().any(|n| n.renodx) { "在预设参数中开启 DLSS 神经渲染，或在游戏中按 Ctrl+Home 设置。" } else if statuses.iter().any(|n| n.optiscaler_nr) { rtx_fg_manager::optiscaler_nr::HELP } else { "仅安装运行库；游戏内开启 DLSS/DLAA 后，Encore 按 Insert，MFG 按 Backspace 设置 NR。" })
             )
         };
         let runtime_items = [
@@ -4590,6 +4631,14 @@ impl Manager {
             if matches!(version.as_str(), "0.10.16" | "0.10.17") {
                 sections.push((self.t("多轮神经渲染"), self.t("选择运行两轮或三轮后可分别设置画质。复用首轮计算需要 DX12 和兼容的神经渲染运行库，请让各轮分辨率设置保持自动。重复上次变化时，该轮不再运行模型。")));
             }
+        } else if profile == rtx_fg_manager::mfg_unlock::PROFILE {
+            sections = vec![
+                (self.t("当前方案"),self.c.cloud_label(self.c.current_package()).into()),
+                (self.t("使用说明"),self.t(rtx_fg_manager::mfg_unlock::HELP)),
+                (self.t("帧生成引擎"),self.t("默认使用 NVIDIA DLSS-G。两种 XeMFG 模式都需要 XeSS FG 和 XeLL，切换后请重启游戏。")),
+                (self.t("倍率上限"),self.t("选了高倍率仍只有 2X？请同时更新 DLSS 帧生成和 Streamline 原生插件。")),
+                (self.t("兼容性"),self.t("游戏没有 DLSS 帧生成时，可在安装时勾选「补充帧生成」。已有 ReShade 的游戏请先处理冲突。")),
+            ];
         } else if profile == rtx_fg_manager::anr::PROFILE {
             sections = vec![
                 (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),

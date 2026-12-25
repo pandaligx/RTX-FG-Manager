@@ -38,6 +38,7 @@ mod manager_shortcuts;
 pub mod mfg_host;
 pub mod mfg_nightly;
 pub mod mfg_plugin;
+pub mod mfg_unlock;
 #[cfg(windows)]
 pub mod miles_profile;
 pub mod operation_history;

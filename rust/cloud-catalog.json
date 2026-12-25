@@ -12733,9 +12733,58 @@
         "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.17-base-de3ab6b64930.zip"
       },
       "version": "0.10.17"
+    },
+    {
+      "archive": "mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
+      "archive_prefix": "mfg-unlock-renodx-2.0.0-standalone-1bbf75b560f7",
+      "backends": [
+        "mfg_unlock"
+      ],
+      "bytes": 8368740,
+      "component": false,
+      "files": [
+        {
+          "bytes": 232,
+          "name": "MFGAdaUnlock.ini",
+          "sha256": "a0326833f11717a2a424b84cf24d65cfc28ae8b45b4a847ec5e26760b1f5b157"
+        },
+        {
+          "bytes": 267,
+          "name": "MFGUnlock-Core.ini",
+          "sha256": "b01dbc47b767c58d913ff0cd74cf1bd49c994319c6d22825f5f4dd9f58db2379"
+        },
+        {
+          "bytes": 2663,
+          "name": "MFGUnlock-NOTICES.txt",
+          "sha256": "96aca9aede7a1f10bf54251607a94a9c457b16c3d302bd2f61fb5406a6177c86"
+        },
+        {
+          "bytes": 22054664,
+          "name": "dxgi.dll",
+          "sha256": "1bbf75b560f7a87bfcfbee67182874570ac4bdd133f0fb6559405ce669b02731"
+        }
+      ],
+      "id": "mfg-unlock-renodx-2.0.0",
+      "label": "MFG Unlock (RenoDX) · 2.0.0",
+      "labels": {
+        "en": "MFG Unlock (RenoDX) · 2.0.0",
+        "ja": "MFG Unlock (RenoDX) · 2.0.0",
+        "ko": "MFG Unlock (RenoDX) · 2.0.0",
+        "ru": "MFG Unlock (RenoDX) · 2.0.0",
+        "zh": "MFG Unlock (RenoDX) · 2.0.0"
+      },
+      "proxy": "dxgi.dll",
+      "scheme_id": "mfg-unlock-renodx",
+      "sha256": "8ad278fd392b71ce63f25880f6adf572674f4574db2bec257c277a11b05f2878",
+      "upstream_version": "2.0.0",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip"
+      },
+      "version": "2.0.0"
     }
   ],
-  "revision": "bundles-2e145bf7371e66935fd1",
+  "revision": "bundles-0b271a712924e363c8af",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {
@@ -12906,6 +12955,18 @@
       "ini_policy": "encore_json",
       "max_selected_proxies": 1,
       "parameter_profile": "rtx_encore_json_v4"
+    },
+    "mfg-unlock-renodx": {
+      "capabilities": [],
+      "defaults": {},
+      "gpu_paths": [
+        "SM75",
+        "SM86",
+        "SM89"
+      ],
+      "ini_policy": "mfg_unlock_ini",
+      "max_selected_proxies": 1,
+      "parameter_profile": "mfg_unlock_ini"
     },
     "mfg-unlocker-1.6.1-compat": {
       "capabilities": [],

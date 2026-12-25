@@ -296,6 +296,7 @@ pub fn private_components(record: &Record) -> &'static [&'static str] {
             &crate::rtxmfg::scene::PRIVATE
         }
         crate::optiscaler_nr::BACKEND => crate::optiscaler_nr::components(),
+        crate::mfg_unlock::BACKEND => &[crate::mfg_unlock::NOTICES],
         crate::anr::BACKEND => crate::anr::components(
             record
                 .upstream_version
@@ -793,6 +794,19 @@ pub fn blocking_processes(target: &core::DeploymentTarget) -> Result<Vec<win::Bl
         add(crate::anr::loader_path(dir))?;
     }
     add(dir.join(record.config_name()))?;
+    if record.backend == crate::mfg_unlock::BACKEND {
+        if let Some(path) = crate::mfg_unlock::numbered_entry(dir, &record)? {
+            add(path)?;
+        }
+        add(dir.join(crate::mfg_unlock::CORE))?;
+        for path in crate::mfg_unlock::LOGS
+            .iter()
+            .copied()
+            .chain(crate::mfg_unlock::MARKERS)
+        {
+            add(dir.join(path))?;
+        }
+    }
     if record.backend == crate::encore::BACKEND {
         let logs = dir.join("rtx-encore-logs");
         match fs::symlink_metadata(&logs) {
@@ -825,6 +839,8 @@ pub fn clean_at(target: &core::DeploymentTarget) -> Result<String> {
 pub struct CleanOutcome {
     pub message: String,
     pub complete: bool,
+    /// Optional short status for the UI. Keep the detailed file list in the log.
+    pub notice: Option<&'static str>,
 }
 pub fn clean_outcome_at(target: &core::DeploymentTarget) -> Result<CleanOutcome> {
     clean_outcome(target, false)
@@ -873,6 +889,7 @@ fn clean_without_record(dir: &Path, fallback: &str) -> Result<CleanOutcome> {
     Ok(CleanOutcome {
         message: message.into(),
         complete: true,
+        notice: None,
     })
 }
 
@@ -924,6 +941,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         crate::runtime_files::yanyun::remove_locked(&target)?;
         crate::runtime_files::remove_locked(&target, crate::runtime_files::opti_accel::KIND)?;
         crate::runtime_files::remove_locked(&target, crate::runtime_files::opti_streamline::KIND)?;
+        crate::runtime_files::remove_locked(&target, crate::runtime_files::renodx::KIND)?;
         crate::neural_runtime::remove_locked(&target)?;
         crate::runtime_files::remove_locked(&target, "xemfg")?;
         crate::runtime_files::remove_locked(&target, "encorefg")?;
@@ -976,6 +994,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     let mut roots = if [
         crate::optiscaler_nr::BACKEND,
         crate::anr::BACKEND,
+        crate::mfg_unlock::BACKEND,
         crate::rtxmfg::BACKEND,
         crate::transfusion::BACKEND,
         crate::encore::BACKEND,
@@ -1011,13 +1030,20 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         if q.is_file() {
             let h = core::digest(&q)?;
             if record.hashes.get(name) == Some(&h)
-                || (record.backend != crate::optiscaler_nr::BACKEND && known_proxy(&q)?)
+                || (!matches!(
+                    record.backend.as_str(),
+                    crate::optiscaler_nr::BACKEND | crate::mfg_unlock::BACKEND
+                ) && known_proxy(&q)?)
             {
                 targets.insert(q, h);
                 continue;
             }
         }
         kept.insert(q);
+    }
+    if record.backend == crate::mfg_unlock::BACKEND && !pending_only {
+        crate::mfg_unlock::generated_files(dir, &record, &mut targets, &mut kept)?;
+        kept.retain(|q| !targets.contains_key(q));
     }
     let mut component_pending = Vec::new();
     if record.backend == crate::anr::BACKEND {
@@ -1086,6 +1112,10 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         ) || config == crate::rtxmfg::MOD_CONFIG
         {
             Vec::new()
+        } else if record.backend == crate::mfg_unlock::BACKEND {
+            let mut logs = crate::mfg_unlock::LOGS.to_vec();
+            logs.push(crate::mfg_unlock::CORE);
+            logs
         } else if record.backend == crate::rtxmfg::BACKEND {
             crate::rtxmfg::SIDECARS.to_vec()
         } else if record.backend == crate::transfusion::BACKEND {
@@ -1312,7 +1342,17 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         core::atomic_json(&root.join(MARKER), &record)?;
     }
     let mut ordered = targets.keys().cloned().collect::<Vec<_>>();
-    ordered.sort_by_key(|q| (!PROXIES.iter().any(|p| *q == dir.join(p)), q.clone()));
+    // A renamed entry can still be locked. Remove it before the notice used
+    // to establish ownership, so a retry can identify it just as safely.
+    let standalone_hash = record
+        .hashes
+        .get(&record.proxy)
+        .filter(|_| record.backend == crate::mfg_unlock::BACKEND);
+    ordered.sort_by_key(|q| {
+        let entry = PROXIES.iter().any(|p| *q == dir.join(p))
+            || standalone_hash.is_some_and(|sha| sha == &targets[q]);
+        (!entry, q.clone())
+    });
     for q in ordered {
         core::no_links(&q)?;
         ensure!(
@@ -1372,6 +1412,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         return Ok(CleanOutcome {
             message,
             complete: false,
+            notice: None,
         });
     }
     let marker = core::no_links(&root.join(MARKER))?;
@@ -1402,5 +1443,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     Ok(CleanOutcome {
         message,
         complete: true,
+        notice: (record.backend == crate::mfg_unlock::BACKEND && !kept.is_empty())
+            .then_some("补丁已卸载，无法确认归属的文件已保留。"),
     })
 }

@@ -1736,22 +1736,18 @@ impl Recommendations {
                 self.mode != Mode::Share || !matches!(*label, "显卡改名" | "游戏版本" | "玩家硬件")
             })
             .map(|(label, value)| {
-                let content = if label == "补丁方案" && self.mode == Mode::Preview {
-                    self.patch_picker(recipe, &value, cx)
-                } else {
-                    div()
-                        .whitespace_normal()
-                        .when(
-                            label == "显卡改名" && recipe.required_gpu_name().is_some(),
-                            |d| d.text_color(cx.theme().warning),
-                        )
-                        .child(if value.is_empty() {
-                            "—".to_owned()
-                        } else {
-                            value
-                        })
-                        .into_any_element()
-                };
+                let content = div()
+                    .whitespace_normal()
+                    .when(
+                        label == "显卡改名" && recipe.required_gpu_name().is_some(),
+                        |d| d.text_color(cx.theme().warning),
+                    )
+                    .child(if value.is_empty() {
+                        "—".to_owned()
+                    } else {
+                        value
+                    })
+                    .into_any_element();
                 vec![
                     div()
                         .text_color(cx.theme().muted_foreground)
@@ -1975,6 +1971,12 @@ impl Render for Recommendations {
                 target_changed = game.targets != self.game.targets
                     || game.deployment_dir != self.game.deployment_dir;
                 self.game = game.clone();
+                self.game.anti |= owner
+                    .c
+                    .evidence
+                    .get(&game.exe)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|e| e.anti_cheat);
             }
             game_title = owner.c.game_name(&self.game);
         }
@@ -2183,6 +2185,7 @@ impl Render for Recommendations {
             .when(pin_above, |d| d.child(self.preview_pane(false, window, cx)))
             .child(body)
             .children(install.notice)
+            .children(install.version)
             .child(
                 div()
                     .h_flex()
@@ -2295,6 +2298,7 @@ impl Render for Recommendations {
 }
 #[derive(Default)]
 struct InstallFooter {
+    version: Option<AnyElement>,
     menu: Option<AnyElement>,
     selection: Option<String>,
     notice: Option<AnyElement>,
@@ -3267,6 +3271,40 @@ impl Recommendations {
                         .into_any_element(),
                 );
             }
+            if recipe.scheme == rtx_fg_manager::mfg_unlock::SCHEME && self.game.anti {
+                footer.notice = Some(
+                    div()
+                        .v_flex()
+                        .gap_1()
+                        .flex_shrink_0()
+                        .child(
+                            div()
+                                .text_xs()
+                                .whitespace_normal()
+                                .text_color(cx.theme().warning)
+                                .child(self.t(rtx_fg_manager::mfg_unlock::PROTECTED_WARNING)),
+                        )
+                        .children(footer.notice.take())
+                        .into_any_element(),
+                );
+            }
+            // Pin the selector outside both scrolling panes. Keep it visible even
+            // for retired releases that currently allow parameters only.
+            let release = self
+                .catalog
+                .release_package(&recipe.scheme, &recipe.patch_version)
+                .map_or_else(|| recipe.patch_version.clone(), |p| p.release_label());
+            footer.version = Some(
+                div()
+                    .h_flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .child(div().text_sm().child(self.t("补丁版本")))
+                    .child(self.patch_picker(recipe, &release, cx))
+                    .into_any_element(),
+            );
             let has_parameters = recipe.presets.is_some();
             if plan.is_ok_and(|p| !p.can_install()) {
                 footer.menu = Some(

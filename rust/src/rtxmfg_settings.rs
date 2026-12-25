@@ -28,8 +28,18 @@ struct Journal {
 }
 
 fn path(target: &core::DeploymentTarget, name: &str) -> Result<PathBuf> {
-    let modern =
-        core::record(&target.directory)?.is_some_and(|r| r.config_name() == rtxmfg::MOD_CONFIG);
+    let record = core::record(&target.directory)?;
+    if record
+        .as_ref()
+        .is_some_and(|r| r.backend == crate::mfg_unlock::BACKEND)
+    {
+        ensure!(
+            matches!(name, crate::mfg_unlock::CONFIG | crate::mfg_unlock::CORE),
+            "MFG Unlock 参数恢复记录的文件范围无效"
+        );
+        return core::no_links(&target.directory.join(name));
+    }
+    let modern = record.is_some_and(|r| r.config_name() == rtxmfg::MOD_CONFIG);
     if modern {
         let relative = match name {
             rtxmfg::CONFIG => rtxmfg::MOD_CONFIG,
@@ -182,7 +192,10 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<()> {
     let record = core::record(&target.directory)?.context("MFG 参数恢复缺少部署记录")?;
     target.validate_record(&record)?;
     ensure!(
-        record.backend == rtxmfg::BACKEND,
+        matches!(
+            record.backend.as_str(),
+            rtxmfg::BACKEND | crate::mfg_unlock::BACKEND
+        ),
         "MFG 参数恢复的方案不匹配"
     );
     let mut checked = Vec::new();
@@ -259,6 +272,37 @@ fn apply_edits_locked(
     if let Some(edit) = ui_edit(target, values, init_locale)? {
         edits.push(edit);
     }
+    commit_edits(target, edits)
+}
+
+// Share only the journal protocol. Each backend has its own strict file allowlist.
+pub(crate) fn apply_standalone_locked(
+    target: &core::DeploymentTarget,
+    before: &[u8],
+    after: &[u8],
+    values: &Values,
+) -> Result<()> {
+    use crate::mfg_unlock;
+    let old_core = core::read_config(&path(target, mfg_unlock::CORE)?)?;
+    let new_core = mfg_unlock::configure(&old_core, values, true)?;
+    let mut edits = Vec::new();
+    for (name, old, new) in [
+        (mfg_unlock::CONFIG, before, after),
+        (mfg_unlock::CORE, old_core.as_slice(), new_core.as_slice()),
+    ] {
+        ensure!(old.len() <= LIMIT && new.len() <= LIMIT, "MFG 配置文件过大");
+        if old != new {
+            edits.push(Edit {
+                name: name.into(),
+                before: Some(STANDARD.encode(old)),
+                after: STANDARD.encode(new),
+            });
+        }
+    }
+    commit_edits(target, edits)
+}
+
+fn commit_edits(target: &core::DeploymentTarget, edits: Vec<Edit>) -> Result<()> {
     if edits.is_empty() {
         return Ok(());
     }

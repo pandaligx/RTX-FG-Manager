@@ -15,6 +15,7 @@ use std::{
 const OWN: &str = ".rtx-fg-runtimes";
 pub mod opti_accel;
 pub mod opti_streamline;
+pub mod renodx;
 pub mod yanyun;
 const LIMIT: u64 = 512 * 1024 * 1024;
 pub const KINDS: [&str; 6] = ["sr", "rr", "fg", "streamline", "xemfg", "encorefg"];
@@ -212,6 +213,7 @@ pub fn label(kind: &str) -> &'static str {
         "fg" => "DLSS 帧生成",
         "streamline" => "Streamline 原生插件",
         "xemfg" => "XeSS 多帧生成",
+        renodx::KIND => "MFG Unlock 专用 Streamline",
         "encorefg" => "新增 DLSS 帧生成（无原生帧生成）",
         _ => "运行库",
     }
@@ -280,6 +282,9 @@ pub(crate) fn bundled_package(kind: &str) -> Result<Package> {
         .context("未提供此运行库")
 }
 pub fn recommended(kind: &str) -> String {
+    if kind == renodx::KIND {
+        return renodx::VERSION.into();
+    }
     package(kind).map(|p| p.version).unwrap_or_default()
 }
 fn version_package(kind: &str, version: &str) -> Result<Package> {
@@ -292,6 +297,9 @@ fn version_package(kind: &str, version: &str) -> Result<Package> {
         .context("此运行库版本已不可用，请重新选择")
 }
 pub fn versions(kind: &str) -> Vec<String> {
+    if kind == renodx::KIND {
+        return vec![renodx::VERSION.into()];
+    }
     let mut versions: Vec<_> = package(kind)
         .into_iter()
         .chain(bundled_package(kind))
@@ -765,6 +773,9 @@ pub fn installed_package_version(
         return Ok(None);
     }
     let Some(record) = read(target, kind)? else {
+        if kind == "xemfg" && renodx::has_intel(target)? {
+            return Ok(Some(renodx::INTEL_VERSION.to_owned()));
+        }
         return Ok(None);
     };
     if !record.complete {
@@ -1012,9 +1023,12 @@ pub fn access(kind: &str, statuses: &[&Status]) -> Access {
     }
 }
 
-fn require_mfg_standalone(target: &core::DeploymentTarget) -> Result<()> {
+fn require_mfg_standalone(target: &core::DeploymentTarget) -> Result<bool> {
     let r = core::record(&target.directory)?.context("请先安装 MFG Unlocker 1.7+")?;
     target.validate_record(&r)?;
+    if r.backend == crate::mfg_unlock::BACKEND && !r.cache_pending && !target.is_custom() {
+        return Ok(true);
+    }
     ensure!(
         r.backend == crate::rtxmfg::BACKEND
             && !r.cache_pending
@@ -1029,7 +1043,7 @@ fn require_mfg_standalone(target: &core::DeploymentTarget) -> Result<()> {
         !r.selected().iter().any(|p| p == crate::mfg_plugin::ENTRY),
         "OptiScaler 插件模式使用 OptiScaler 的 XeSS 运行库；此入口用于独立 XeMFG"
     );
-    Ok(())
+    Ok(false)
 }
 fn paths(target: &core::DeploymentTarget, kind: &str) -> Result<Vec<PathBuf>> {
     paths_from(target, kind, None)
@@ -1097,7 +1111,9 @@ fn candidate_paths(
         return added_fg_paths(target, evidence);
     }
     if kind == "xemfg" {
-        require_mfg_standalone(target)?;
+        if require_mfg_standalone(target)? {
+            return Ok(renodx::intel_paths(target));
+        }
         return Ok(["libxess_fg.dll", "libxell.dll", "LICENSE.txt"]
             .iter()
             .map(|n| target.directory.join("RTXMFG-XeSS").join(n))
@@ -1312,7 +1328,7 @@ pub(crate) fn validate_encore_features(
 fn root(target: &core::DeploymentTarget, kind: &str) -> Result<PathBuf> {
     if !matches!(
         kind,
-        yanyun::KIND | opti_streamline::KIND | opti_accel::KIND
+        yanyun::KIND | opti_streamline::KIND | opti_accel::KIND | renodx::KIND
     ) {
         filename(kind)?;
     }
@@ -1355,6 +1371,17 @@ fn record_path(path: &Path) -> Result<String> {
 }
 fn destination(target: &core::DeploymentTarget, kind: &str, entry: &Entry) -> Result<PathBuf> {
     let p = core::no_links(Path::new(&entry.path))?;
+    if kind == renodx::KIND {
+        ensure!(
+            renodx::valid_destination(target, &p, entry)?,
+            "MFG Unlock Streamline 路径无效"
+        );
+        return Ok(p);
+    }
+    if kind == "xemfg" && renodx::intel_destination(target, &p) {
+        ensure!(renodx::valid_intel_entry(&p, entry)?, "XeSS 运行库版本不符");
+        return Ok(p);
+    }
     if kind == opti_accel::KIND {
         ensure!(
             opti_accel::valid_destination(target, &p),
@@ -1621,6 +1648,30 @@ fn replace(source: &Path, destination: &Path) -> Result<()> {
     temp.persist(destination)?;
     Ok(())
 }
+fn source_for<'a>(
+    kind: &str,
+    path: &Path,
+    sources: &'a BTreeMap<String, PathBuf>,
+) -> Result<&'a PathBuf> {
+    let name = path.file_name().context("运行库名称无效")?;
+    if kind == "xemfg" && name.eq_ignore_ascii_case(renodx::INTEL_LICENSE) {
+        return sources.get("LICENSE.txt").context("运行库包缺少文件");
+    }
+    sources
+        .iter()
+        .find(|(n, _)| name.eq_ignore_ascii_case(n.as_str()))
+        .map(|(_, p)| p)
+        .context("运行库包缺少文件")
+}
+
+fn private_directory(kind: &str) -> Option<&'static str> {
+    match kind {
+        opti_streamline::KIND => Some(opti_streamline::DIRECTORY),
+        renodx::KIND => Some(crate::mfg_unlock::PRIVATE),
+        _ => None,
+    }
+}
+
 fn plan_entries(
     target: &core::DeploymentTarget,
     kind: &str,
@@ -1630,6 +1681,23 @@ fn plan_entries(
     core::assert_target_stopped(target)?;
     let folder = root(target, kind)?;
     let prior = read(target, kind)?;
+    if kind == "xemfg"
+        && destinations
+            .iter()
+            .any(|p| renodx::intel_destination(target, p))
+    {
+        renodx::intel_preflight(target)?;
+        let pinned = bundled_package("xemfg")?;
+        for asset in pinned.files {
+            ensure!(
+                matches(
+                    sources.get(&asset.name).context("运行库包缺少文件")?,
+                    &asset.sha256
+                )?,
+                "XeSS 运行库版本不符"
+            );
+        }
+    }
     ensure!(
         prior.is_some() || !folder.exists(),
         "发现未完成的运行库备份，请保留并检查"
@@ -1637,7 +1705,10 @@ fn plan_entries(
     let mut entries = Vec::new();
     for p in destinations {
         let p = core::no_links(p)?;
-        if !matches!(kind, "xemfg" | opti_streamline::KIND | opti_accel::KIND) {
+        if !matches!(
+            kind,
+            "xemfg" | opti_streamline::KIND | renodx::KIND | opti_accel::KIND
+        ) {
             ensure!(
                 !protected(
                     target,
@@ -1647,18 +1718,17 @@ fn plan_entries(
                 "此文件属于补丁专用运行库，请更新完整适配方案"
             );
         }
-        let name = p.file_name().context("运行库名称无效")?.to_string_lossy();
-        let source = sources
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
-            .map(|(_, p)| p)
-            .context("运行库包缺少文件")?;
+        let source = source_for(kind, &p, sources)?;
         let existing = prior.as_ref().and_then(|r| {
             r.entries
                 .iter()
                 .find(|e| core::key(Path::new(&e.path)) == core::key(&p))
         });
-        if matches!(kind, "encorefg" | opti_streamline::KIND | opti_accel::KIND) && p.exists() {
+        if matches!(
+            kind,
+            "encorefg" | opti_streamline::KIND | renodx::KIND | opti_accel::KIND
+        ) && p.exists()
+        {
             // Recheck after downloading too: another mod/game update may have
             // created this file since the initial no-native-FG preflight.
             ensure!(
@@ -1766,9 +1836,9 @@ fn install_locked_with(
         if kind == opti_accel::KIND && prior.is_none() {
             opti_accel::mark_created_dirs(target, &folder)?;
         }
-        if kind == opti_streamline::KIND
+        if let Some(subdir) = private_directory(kind)
             && prior.is_none()
-            && !core::no_links(&target.directory.join(opti_streamline::DIRECTORY))?.try_exists()?
+            && !core::no_links(&target.directory.join(subdir))?.try_exists()?
         {
             core::write_new(&folder.join("created-streamline-directory"), b"")?;
         }
@@ -1787,14 +1857,7 @@ fn install_locked_with(
                 "运行库在操作期间发生变化：{}",
                 p.display()
             );
-            write_file(
-                sources
-                    .iter()
-                    .find(|(name, _)| p.file_name().unwrap().eq_ignore_ascii_case(name.as_str()))
-                    .map(|(_, p)| p)
-                    .context("运行库包缺少文件")?,
-                p,
-            )?;
+            write_file(source_for(kind, p, sources)?, p)?;
         }
         Ok(())
     })();
@@ -1836,7 +1899,20 @@ pub fn install_version(
 ) -> Result<()> {
     // Resolve once before starting the operation; a background catalog refresh
     // cannot change the bytes selected by the user midway through a download.
-    let selected = version_package(kind, version)?;
+    if kind == renodx::KIND {
+        ensure!(
+            version == renodx::VERSION,
+            "MFG Unlock Streamline 版本不匹配"
+        );
+        return renodx::install_for_games(targets, github, cancel, progress);
+    }
+    let selected = if kind == "xemfg" && targets.iter().any(|t| renodx::is_host(t).unwrap_or(false))
+    {
+        ensure!(version == renodx::INTEL_VERSION, "XeSS 运行库版本不符");
+        bundled_package("xemfg")?
+    } else {
+        version_package(kind, version)?
+    };
     progress(transfer::Progress::plan(vec![selected.download_file()]));
     if kind == "streamline" {
         return update_native(
@@ -1929,6 +2005,12 @@ fn remove_locked_impl(
         return Ok(());
     }
     r.entries = selected;
+    let rtxmfg_subfolder = kind == "xemfg"
+        && r.entries.iter().any(|entry| {
+            Path::new(&entry.path)
+                .parent()
+                .is_some_and(|p| core::key(p) == core::key(&target.directory.join("RTXMFG-XeSS")))
+        });
     let shared = if share {
         SharedRemoval::prepare(target, kind, &r)?
     } else {
@@ -1997,10 +2079,10 @@ fn remove_locked_impl(
         if kind == opti_accel::KIND {
             opti_accel::clean_dirs(target, &folder)?;
         }
-        if kind == opti_streamline::KIND {
+        if let Some(subdir) = private_directory(kind) {
             let marker = core::no_links(&folder.join("created-streamline-directory"))?;
             if marker.try_exists()? {
-                let directory = core::no_links(&target.directory.join(opti_streamline::DIRECTORY))?;
+                let directory = core::no_links(&target.directory.join(subdir))?;
                 if directory.is_dir() && fs::read_dir(&directory)?.next().is_none() {
                     fs::remove_dir(directory)?;
                 }
@@ -2022,7 +2104,7 @@ fn remove_locked_impl(
     }
     let _ = fs::remove_dir(&folder);
     let _ = fs::remove_dir(target.directory.join(OWN));
-    if kind == "xemfg" {
+    if kind == "xemfg" && rtxmfg_subfolder {
         let _ = fs::remove_dir(core::no_links(&target.directory.join("RTXMFG-XeSS"))?);
     }
     Ok(())

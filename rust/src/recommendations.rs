@@ -489,6 +489,7 @@ impl Recipe {
             crate::encore::SCHEME => "RTX Encore",
             "rtx40mfg-1.3.3-hf2" | crate::recommendation_presets::MFG_161_COMPAT => "MFG Unlocker",
             crate::anr::SCHEME => "ANR FG",
+            crate::mfg_unlock::SCHEME => "MFG Unlock (RenoDX)",
             crate::optiscaler_nr::SCHEME => "OptiScaler NR",
             other => other,
         };
@@ -585,6 +586,14 @@ impl Recipe {
         }
         if let Some(runtimes) = &self.runtimes {
             runtimes.validate()?;
+            ensure!(
+                self.scheme == crate::mfg_unlock::SCHEME
+                    || !runtimes
+                        .components
+                        .iter()
+                        .any(|c| c.kind == crate::runtime_files::renodx::KIND),
+                "此方案不支持 MFG Unlock 专用 Streamline"
+            );
             for ext in runtimes
                 .components
                 .iter()
@@ -651,6 +660,9 @@ impl Recipe {
         ensure!(self.entries.len() <= 6, "每条分享最多包含 6 个 DLL 入口。");
         ensure!(
             !self.entries.is_empty()
+                && (self.scheme != crate::mfg_unlock::SCHEME
+                    || self.entries.len() == 1
+                        && crate::mfg_unlock::PROXIES.contains(&self.entries[0].as_str()))
                 && (self.scheme != crate::rtxmfg_upgrade::SCHEME
                     || !crate::rtxmfg::scene_feed(Some(&self.patch_version))
                     || self.entries.len() == 1)
@@ -1465,6 +1477,7 @@ impl Client {
             .header("X-RTXFG-Yanyun-NR", "1")
             .header("X-RTXFG-Recipe-Installs", "1")
             .header("X-RTXFG-ANR", "1")
+            .header("X-RTXFG-RenoDX", "1")
             .header("X-RTXFG-OptiScaler-NR", "1")
             .header("X-RTXFG-OptiScaler-01010", "1")
             .header("X-RTXFG-OptiScaler-SL", "1")
@@ -1762,9 +1775,21 @@ impl Client {
                 .presets
                 .as_ref()
                 .is_some_and(|s| s.values.keys().any(|k| crate::rtxmfg::is_180_key(k)));
-        if kit || accel || new_mfg || authored_fields || !recipe.cpu_model.is_empty() || with_icon {
+        let renodx = recipe.scheme == crate::mfg_unlock::SCHEME;
+        if kit
+            || accel
+            || new_mfg
+            || renodx
+            || authored_fields
+            || !recipe.cpu_model.is_empty()
+            || with_icon
+        {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
+            ensure!(
+                !renodx || capabilities["renoDx"].as_u64() == Some(1),
+                "推荐服务暂不支持 MFG Unlock (RenoDX)，请稍后再试"
+            );
             ensure!(
                 !new_mfg || capabilities["mfg180"].as_u64() == Some(1),
                 "推荐服务暂不支持 MFG 1.8 新参数，请稍后再试"
@@ -3251,6 +3276,27 @@ mod tests {
         assert_eq!(current.cpu_model, recipe.cpu_model);
         assert_eq!(current.subtitle, recipe.subtitle);
         assert_eq!(server.join().unwrap().len(), 4);
+        Ok(())
+    }
+
+    #[test]
+    fn renodx_sharing_requires_a_capable_service_even_without_runtimes() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let mut recipe = card("RTX 4060 Ti", "", 0).content;
+        recipe.scheme = crate::mfg_unlock::SCHEME.into();
+        recipe.patch_version = "2.0.0".into();
+        recipe.entries = vec!["dxgi.dll".into()];
+        let (origin, server) =
+            mock_service(vec![(200, json!({"mfg180":1})), (200, json!({"renoDx":1}))]);
+        let client = online_test_client(data.path(), origin);
+        assert!(client.check_share_service(&recipe).is_err());
+        assert!(client.check_share_service(&recipe).is_ok());
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 2);
+        for request in requests {
+            assert!(request.starts_with("GET /v1/capabilities "));
+            assert!(request.to_ascii_lowercase().contains("x-rtxfg-renodx: 1"));
+        }
         Ok(())
     }
 

@@ -7,6 +7,7 @@ pub enum IssueKind {
     Residuals,
     AnrResidue,
     Interrupted,
+    Renamed,
     Modified,
     External,
     Unavailable,
@@ -17,6 +18,8 @@ impl IssueKind {
             Some(Self::Residuals)
         } else if status == crate::anr::RESIDUE_STATUS {
             Some(Self::AnrResidue)
+        } else if status == crate::mfg_unlock::RENAMED {
+            Some(Self::Renamed)
         } else if status.starts_with("升级未完成") || status.starts_with("未完成 /") {
             Some(Self::Interrupted)
         } else if status.starts_with("DLL 已调整") || status.contains("参数待恢复") {
@@ -34,6 +37,7 @@ impl IssueKind {
             Self::Residuals => "残留文件待清理",
             Self::AnrResidue => crate::anr::RESIDUE_STATUS,
             Self::Interrupted => "补丁安装未完成",
+            Self::Renamed => crate::mfg_unlock::RENAMED,
             Self::Modified => "补丁文件已变化",
             Self::External => "发现未受管理的文件",
             Self::Unavailable => "无法读取补丁状态",
@@ -48,6 +52,9 @@ impl IssueKind {
                 "补丁入口已移除，仍有配套文件、缓存或安装临时文件待处理。点击“查看可删除文件”确认清理，无需手动清空下载缓存。"
             }
             Self::Interrupted => "安装或升级未完成。可先卸载并恢复原文件，再重新安装所需方案。",
+            Self::Renamed => {
+                "游戏目录中的补丁已改名。请退出游戏，点击“卸载并恢复”，不要手动改回文件名。"
+            }
             Self::Modified => {
                 "文件与安装记录不一致，可能由手动修改或其他 MOD 引起。请先查看详情，勿直接删除 DLL。"
             }
@@ -60,6 +67,10 @@ impl IssueKind {
 
     pub fn can_retry_cleanup(self) -> bool {
         matches!(self, Self::Residuals | Self::AnrResidue)
+    }
+
+    pub fn can_recover(self) -> bool {
+        matches!(self, Self::Interrupted | Self::Modified | Self::Renamed)
     }
 }
 #[derive(Clone, Debug)]
@@ -218,7 +229,10 @@ pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
             && let Some(r) = record.as_ref()
             && matches!(
                 r.backend.as_str(),
-                crate::encore::BACKEND | crate::rtxmfg::BACKEND | crate::optiscaler_nr::BACKEND
+                crate::encore::BACKEND
+                    | crate::rtxmfg::BACKEND
+                    | crate::optiscaler_nr::BACKEND
+                    | crate::mfg_unlock::BACKEND
             )
             && target.validate_record(r).is_ok()
         {
@@ -229,13 +243,20 @@ pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
                     .unwrap_or("0.0.0")
                     .into(),
             );
-            if r.backend == crate::optiscaler_nr::BACKEND {
+            if r.backend == crate::mfg_unlock::BACKEND {
+                nr.renodx = true;
+            } else if r.backend == crate::optiscaler_nr::BACKEND {
                 nr.optiscaler_nr = true;
             } else if r.backend == crate::rtxmfg::BACKEND {
                 nr.mfg_version = version;
             } else {
                 nr.encore_version = version;
             }
+        }
+        if nr.renodx {
+            snapshot
+                .runtimes
+                .extend(crate::runtime_files::renodx::status(&target));
         }
         snapshot.neural.push(nr);
         snapshot

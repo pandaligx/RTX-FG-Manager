@@ -282,6 +282,7 @@ impl CompactCatalog {
             let (ini_policy, max_selected_proxies) = match s.profile.as_str() {
                 crate::optiscaler_nr::PROFILE => ("optiscaler_nr", 1),
                 crate::anr::PROFILE => ("anr_full", 1),
+                crate::mfg_unlock::PROFILE => ("mfg_unlock_ini", 1),
                 "initial" => ("initial", 1),
                 crate::upstream040::PROFILE
                 | crate::upstream040::PROFILE_041
@@ -332,6 +333,7 @@ impl CompactCatalog {
                         crate::transfusion::PROFILE
                             | crate::encore::PROFILE
                             | crate::anr::PROFILE
+                            | crate::mfg_unlock::PROFILE
                             | crate::optiscaler_nr::PROFILE
                     ) {
                         vec!["SM75".into(), "SM86".into(), "SM89".into()]
@@ -469,6 +471,12 @@ impl Catalog {
                             && policy.max_selected_proxies == 1
                             && p.proxy == "dxgi.dll"
                             && p.backends == [crate::optiscaler_nr::BACKEND],
+                    crate::mfg_unlock::PROFILE =>
+                        p.scheme_id == crate::mfg_unlock::SCHEME
+                            && policy.ini_policy == "mfg_unlock_ini"
+                            && policy.max_selected_proxies == 1
+                            && p.proxy == "dxgi.dll"
+                            && p.backends == [crate::mfg_unlock::BACKEND],
                     crate::anr::PROFILE =>
                         policy.ini_policy == "anr_full"
                             && policy.max_selected_proxies == 1
@@ -581,6 +589,7 @@ impl Catalog {
             let encore = policy.parameter_profile == crate::encore::PROFILE;
             let opti = policy.parameter_profile == crate::optiscaler_nr::PROFILE;
             let anr = policy.parameter_profile == crate::anr::PROFILE;
+            let ada = policy.parameter_profile == crate::mfg_unlock::PROFILE;
             let intel = encore && crate::encore::supports_120(p.upstream_version.as_deref());
             let mfg_notice = policy.parameter_profile == crate::rtxmfg::PROFILE
                 && crate::mfg_plugin::supported(p.upstream_version.as_deref());
@@ -596,6 +605,8 @@ impl Catalog {
                     && p.files.len()
                         == if opti {
                             opti_distribution::public_components().count() + 2
+                        } else if ada {
+                            4
                         } else if anr {
                             crate::anr::components(
                                 p.upstream_version.as_deref().or(Some(&p.version)),
@@ -632,6 +643,8 @@ impl Catalog {
                 p.proxy.as_str(),
                 if opti {
                     crate::optiscaler_nr::CONFIG
+                } else if ada {
+                    crate::mfg_unlock::CONFIG
                 } else if anr {
                     crate::anr::CONFIG
                 } else if encore {
@@ -644,6 +657,9 @@ impl Catalog {
                     core::INI
                 },
             ]);
+            if ada {
+                expected_entries.extend([crate::mfg_unlock::CORE, crate::mfg_unlock::NOTICES]);
+            }
             if encore {
                 expected_entries.insert(crate::encore::NOTICES);
             }
@@ -704,6 +720,7 @@ impl Catalog {
                         policy.ini_policy.as_str(),
                         "native"
                             | "anr_full"
+                            | "mfg_unlock_ini"
                             | "optiscaler_nr"
                             | "initial"
                             | "upstream_proxy"
@@ -726,6 +743,8 @@ impl Catalog {
                 );
                 let expected = if b == crate::optiscaler_nr::BACKEND {
                     "optiscaler_nr"
+                } else if b == crate::mfg_unlock::BACKEND {
+                    "mfg_unlock_ini"
                 } else if b == crate::anr::BACKEND {
                     "anr_full"
                 } else if b == crate::rtxmfg::BACKEND {
@@ -755,6 +774,7 @@ impl Catalog {
                                     crate::rtxmfg::PROFILE
                                         | crate::optiscaler_nr::PROFILE
                                         | crate::anr::PROFILE
+                                        | crate::mfg_unlock::PROFILE
                                         | crate::transfusion::PROFILE
                                         | crate::encore::PROFILE
                                 ))))
@@ -825,7 +845,7 @@ impl Catalog {
             .iter()
             .filter(|p| self.is_installable(&p.scheme_id) && seen.insert(&p.scheme_id))
             .collect();
-        const ORDER: [&str; 9] = [
+        const ORDER: [&str; 10] = [
             "upstream-0.3.5-310-9",
             DELTA_041_SCHEME,
             "rtxfg-0.3.5-dx12-vulkan",
@@ -835,6 +855,7 @@ impl Catalog {
             "mfg-unlocker-1.6.1-compat",
             crate::anr::SCHEME,
             crate::optiscaler_nr::SCHEME,
+            crate::mfg_unlock::SCHEME,
         ];
         schemes.sort_by_key(|p| {
             (
@@ -865,6 +886,7 @@ impl Catalog {
         Some(match policy.parameter_profile.as_str() {
             crate::optiscaler_nr::PROFILE => crate::optiscaler_nr::SOURCE,
             crate::anr::PROFILE => crate::anr::SOURCE,
+            crate::mfg_unlock::PROFILE => crate::mfg_unlock::SOURCE,
             crate::encore::PROFILE => crate::encore::SOURCE,
             crate::transfusion::PROFILE => crate::transfusion::SOURCE,
             crate::rtxmfg::PROFILE => "https://github.com/dashdogy/MFG-Unlocker",
@@ -933,6 +955,16 @@ impl Catalog {
         if self
             .scheme_policies
             .get(id)
+            .is_some_and(|p| p.parameter_profile == crate::mfg_unlock::PROFILE)
+        {
+            return crate::mfg_unlock::PROXIES
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect();
+        }
+        if self
+            .scheme_policies
+            .get(id)
             .is_some_and(|p| p.parameter_profile == crate::anr::PROFILE)
         {
             return crate::anr::PROXIES
@@ -995,6 +1027,9 @@ fn package_supports_entry(p: &Package, policy: &Policy, name: &str) -> bool {
     }
     if policy.parameter_profile == crate::optiscaler_nr::PROFILE {
         return p.proxy == "dxgi.dll" && crate::optiscaler_nr::ENTRIES.contains(&name);
+    }
+    if policy.parameter_profile == crate::mfg_unlock::PROFILE {
+        return p.proxy == "dxgi.dll" && crate::mfg_unlock::PROXIES.contains(&name);
     }
     if policy.parameter_profile == crate::anr::PROFILE {
         return p.proxy == "dxgi.dll" && crate::anr::PROXIES.contains(&name);
@@ -1107,6 +1142,10 @@ fn retain_newly_introduced(catalog: &mut Catalog, baseline: &Catalog) {
         "bundles-331fa0797a23b5e1e2d2" => &[crate::optiscaler_nr::SCHEME],
         "bundles-6ae5a179dcf09ec348b7" => &[crate::anr::SCHEME, crate::upstream040::PIPO_SCHEME],
         "bundles-fd7e2a6355153be0583d" => &[crate::upstream040::PIPO_SCHEME],
+        // 4.3.60 and 4.3.61 shipped before MFG Unlock (RenoDX).
+        "bundles-5029dd24b020cbaa19ed" | "bundles-2e145bf7371e66935fd1" => {
+            &[crate::mfg_unlock::SCHEME]
+        }
         _ => &[],
     };
     for &scheme in added {
@@ -1162,8 +1201,8 @@ fn cached_at(root: &Path) -> Catalog {
             c.enable_legacy_delta_sm89();
             retain_newer_baseline(&mut c, &baseline);
             if c.revision == baseline.revision {
-                // A pre-4.3.60 client cached its own filtered view of this same release.
-                for id in [DELTA_041_SCHEME, DELTA_SCHEME] {
+                // Older managers can cache their filtered view of this very index.
+                for id in [DELTA_041_SCHEME, DELTA_SCHEME, crate::mfg_unlock::SCHEME] {
                     if c.skipped_schemes.remove(id).is_some() {
                         add_missing_bundled_scheme(&mut c, &baseline, id);
                     }
@@ -1365,6 +1404,9 @@ pub fn unpack(p: &Package, bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
             ensure!(!b.is_empty(), "Empty ANR model");
         } else {
             std::str::from_utf8(&b).context("INI is not UTF-8")?;
+            if p.backends == [crate::mfg_unlock::BACKEND] {
+                crate::mfg_unlock::validate_template(&f.name, &b)?;
+            }
             if f.name == crate::anr::CONFIG {
                 crate::anr::read(&b)?;
             }
@@ -1525,6 +1567,8 @@ fn selected_package<'a>(
                     }
                     if policy.parameter_profile == crate::optiscaler_nr::PROFILE {
                         b == crate::optiscaler_nr::BACKEND
+                    } else if policy.parameter_profile == crate::mfg_unlock::PROFILE {
+                        b == crate::mfg_unlock::BACKEND
                     } else if policy.parameter_profile == crate::anr::PROFILE {
                         b == crate::anr::BACKEND
                     } else if policy.parameter_profile == crate::rtxmfg::PROFILE {
@@ -1671,6 +1715,8 @@ pub fn prepare_for_host(
                 }
                 if policy.parameter_profile == crate::optiscaler_nr::PROFILE {
                     b.as_str() == crate::optiscaler_nr::BACKEND
+                } else if policy.parameter_profile == crate::mfg_unlock::PROFILE {
+                    b.as_str() == crate::mfg_unlock::BACKEND
                 } else if policy.parameter_profile == crate::anr::PROFILE {
                     b.as_str() == crate::anr::BACKEND
                 } else if policy.parameter_profile == crate::rtxmfg::PROFILE {
@@ -1709,6 +1755,7 @@ pub fn prepare_for_host(
                 crate::rtxmfg::PROFILE
                     | crate::encore::PROFILE
                     | crate::anr::PROFILE
+                    | crate::mfg_unlock::PROFILE
                     | crate::optiscaler_nr::PROFILE
             ) && name == p.proxy
             {
@@ -2057,6 +2104,13 @@ mod tests {
             selected.selected(crate::rtxmfg_upgrade::SCHEME).version,
             "1.7.3"
         );
+        let v4361 = parse()?.expand_for_manager_version(&index, "4.3.61")?;
+        assert!(!v4361.is_installable(crate::mfg_unlock::SCHEME));
+        assert!(current.is_installable(crate::mfg_unlock::SCHEME));
+        assert_eq!(
+            current.proxies(crate::mfg_unlock::SCHEME),
+            crate::mfg_unlock::PROXIES
+        );
         let previous_manager = parse()?.expand_for_manager_version(&index, "4.3.60")?;
         assert_eq!(
             previous_manager
@@ -2098,6 +2152,22 @@ mod tests {
         );
         let cache = tempfile::tempdir()?;
         let cache_file = cache.path().join("cloud-catalog-bundles.json");
+        let ada = crate::mfg_unlock::SCHEME;
+        core::atomic_json(&cache_file, &v4361)?;
+        assert!(cached_at(cache.path()).is_installable(ada));
+        let mut missing = v4361.clone();
+        missing.skipped_schemes.remove(ada);
+        for rev in [
+            "bundles-5029dd24b020cbaa19ed",
+            "bundles-2e145bf7371e66935fd1",
+        ] {
+            missing.revision = rev.into();
+            core::atomic_json(&cache_file, &missing)?;
+            assert!(cached_at(cache.path()).is_installable(ada));
+        }
+        missing.revision = "future-reviewed-catalog".into();
+        core::atomic_json(&cache_file, &missing)?;
+        assert!(!cached_at(cache.path()).is_installable(ada));
         // A later index owns its exclusions, even when this binary has a fallback.
         let mut future = old.clone();
         future.revision = "future-reviewed-catalog".into();
@@ -2156,7 +2226,10 @@ mod tests {
                 .schemes()
                 .iter()
                 .filter(|p| p.scheme_id != fallback
-                    && !matches!(p.scheme_id.as_str(), DELTA_SCHEME | DELTA_041_SCHEME))
+                    && !matches!(
+                        p.scheme_id.as_str(),
+                        DELTA_SCHEME | DELTA_041_SCHEME | crate::mfg_unlock::SCHEME
+                    ))
                 .map(|p| &p.scheme_id)
                 .collect::<Vec<_>>()
         );
@@ -2442,6 +2515,7 @@ mod tests {
             "mfg-unlocker-1.6.1-compat",
             crate::anr::SCHEME,
             crate::optiscaler_nr::SCHEME,
+            crate::mfg_unlock::SCHEME,
             "dlssg-0.4.2-stock-compat",
         ];
         assert_eq!(

@@ -67,18 +67,23 @@ export function feedReader(db,index){
   ON detail.id=selected.id WHERE (detail.status='visible' OR ?=1)
   ORDER BY selected.position`);
   const summary=db.prepare('SELECT n,classic FROM rank_counts WHERE scope=? AND kind=? AND key=?');
+  const renoRaw=db.prepare("SELECT COUNT(*) n FROM rank_cards WHERE raw=? AND scheme='mfg-unlock-renodx'");
   const pages=new Map();
-  return ({game,canonical,group,sort,offset,mine,reported,user,supportsKit,crossStore,t})=>{
+  return ({game,canonical,group,sort,offset,mine,reported,user,supportsKit,supportsReno,crossStore,t})=>{
     need(Object.hasOwn(ranking,sort),'invalid_sort');
     const load=()=>{
       if(!mine && !reported) {
         const counts=crossStore ? summary.get('','game',canonical) : summary.get(canonical,'key',game);
-        const total=(supportsKit?counts?.n:counts?.classic) ?? 0;
+        // Keep offsets and totals consistent for clients predating the new
+        // profile. The per-game count is already maintained by the rank index.
+        const reno=supportsReno ? 0 : summary.get(canonical,'scheme','mfg-unlock-renodx')?.n ?? 0;
+        const hidden=reno && !crossStore ? renoRaw.get(game).n : reno;
+        const total=((supportsKit?counts?.n:counts?.classic) ?? 0)-hidden;
         if(!total || offset>=total) return {ids:[],total};
-        const key=[sort,crossStore,supportsKit].join('/');
+        const key=[sort,crossStore,supportsKit,supportsReno].join('/');
         if(!pages.has(key)) {
           const order=sort==='updated'?'':sort+' DESC,';
-          const where=(crossStore?'game':'raw')+'=?'+(supportsKit?'':' AND classic=1');
+          const where=(crossStore?'game':'raw')+'=?'+(supportsKit?'':' AND classic=1')+(supportsReno?'':" AND scheme<>'mfg-unlock-renodx'");
           pages.set(key,db.prepare('SELECT id FROM rank_cards WHERE '+where+' ORDER BY '+order+'updated DESC,id LIMIT 25 OFFSET ?'));
         }
         return {ids:pages.get(key).all(crossStore?canonical:game,offset).map(r=>r.id),total};
@@ -87,7 +92,7 @@ export function feedReader(db,index){
         'r.id IN (SELECT recipe FROM reports WHERE user=? AND active=1)';
       const scope=` FROM recipes r JOIN users author ON author.id=r.author
         WHERE r.game IN (${group.map(()=>'?')}) AND author.blocked=0 AND r.status!='deleted'
-        AND ${visibility}${kitVisibilitySql(supportsKit)}`;
+        AND ${visibility}${kitVisibilitySql(supportsKit)}${supportsReno?'':" AND json_extract(r.content,'$.scheme')<>'mfg-unlock-renodx'"}`;
       const args=[...group,user.id];
       const order=sort==='updated'?'':ranking[sort]+' DESC,';
       const ids=db.prepare('SELECT r.id'+scope+' ORDER BY '+order+'r.updated DESC,r.id LIMIT 25 OFFSET ?')
@@ -97,7 +102,7 @@ export function feedReader(db,index){
       return {ids,total};
     };
     const {ids,total}=mine || reported ? load() :
-      index(JSON.stringify(['feed',game,sort,offset,crossStore,supportsKit]),t,load);
+      index(JSON.stringify(['feed',game,sort,offset,crossStore,supportsKit,supportsReno]),t,load);
     const viewer=user?.id ?? null;
     const rows=ids.length?details.all(JSON.stringify(ids.slice(0,24)),viewer,viewer,viewer,Number(mine||reported)):[];
     return {rows,total,nextOffset:ids.length>24?offset+24:null};

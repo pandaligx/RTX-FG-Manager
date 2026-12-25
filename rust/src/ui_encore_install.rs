@@ -18,7 +18,12 @@ impl Manager {
             dlssg_options.is_empty(),
             opti_options.is_empty(),
         ) {
-            (true, false, true) => "Dlssg_for_sm86 安装选项",
+            (true, false, true) if dlssg_options.iter().all(|o| o.renodx.is_some()) => {
+                "MFG Unlock 安装选项"
+            }
+            (true, false, true) if dlssg_options.iter().all(|o| o.renodx.is_none()) => {
+                "Dlssg_for_sm86 安装选项"
+            }
             (false, true, true) => "Encore 安装选项",
             _ => "补丁安装选项",
         };
@@ -123,7 +128,7 @@ impl Manager {
             }
             let footer_hint = if !opti_options.is_empty() && dlssg_options.is_empty() && choices.borrow().is_empty() {
                 tr.t("已包含 OptiScaler 专用 Streamline 2.14.16。")
-            } else if dlssg_options.is_empty() {
+            } else if dlssg_options.is_empty() || dlssg_options.iter().any(|o|o.renodx.is_some()) {
                 tr.t("未勾选的现有文件保持不变。恢复原版请使用运行库的恢复按钮。")
             } else {
                 let tip = tr.t("默认不勾选，如部分老游戏不生效，有需要时再勾选以上组件。");
@@ -205,6 +210,9 @@ fn dlssg_components(
             tr.t("补丁与设置文件"),
         ));
     for kind in NativeComponent::ALL {
+        if option.renodx.is_some() && option.unavailable.contains_key(&kind) {
+            continue;
+        }
         let exe = option.exe.clone();
         let selection = selected.clone();
         let checked = selection
@@ -242,6 +250,94 @@ fn dlssg_components(
                     r.tooltip(move |w, cx| Tooltip::new(reason.clone()).build(w, cx))
                 }),
         );
+    }
+    if let Some(route) = option.renodx {
+        use rtx_fg_manager::runtime_files::renodx::Route;
+        if option.anti_cheat {
+            body = body.child(
+                div()
+                    .text_xs()
+                    .whitespace_normal()
+                    .text_color(cx.theme().warning)
+                    .child(tr.t(rtx_fg_manager::mfg_unlock::PROTECTED_WARNING)),
+            );
+        }
+        if route == Route::Native
+            && !option
+                .unavailable
+                .contains_key(&NativeComponent::FrameGeneration)
+            && !option
+                .unavailable
+                .contains_key(&NativeComponent::Streamline)
+        {
+            body = body.child(
+                div()
+                    .text_xs()
+                    .whitespace_normal()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        tr.t("选了高倍率仍只有 2X？请同时更新 DLSS 帧生成和 Streamline 原生插件。"),
+                    ),
+            );
+        }
+        if route.uses_private() || route == Route::GameStreamline {
+            let exe = option.exe.clone();
+            let state = selected.clone();
+            let checked = state.borrow().renodx_fg.contains_key(&exe);
+            body = body.child(row(
+                Checkbox::new(("renodx-add", index))
+                    .label(tr.t("补充帧生成（实验性）"))
+                    .checked(checked)
+                    .on_click(move |value, window, _| {
+                        let mut selections = state.borrow_mut();
+                        if *value {
+                            selections.renodx_fg.insert(exe.clone(), route);
+                        } else {
+                            selections.renodx_fg.remove(&exe);
+                        }
+                        window.refresh();
+                    }),
+                tr.t(match route {
+                    Route::PrivateWithSr => "专用 Streamline 2.14.16 和 DLSS 超分辨率",
+                    Route::Private => "专用 Streamline 2.14.16",
+                    _ => "沿用游戏自带的 Streamline",
+                }),
+            ));
+        }
+        for intel in [true, false] {
+            let exe = option.exe.clone();
+            let state = selected.clone();
+            let checked = if intel {
+                state.borrow().renodx_intel.contains(&exe)
+            } else {
+                state.borrow().opti_nr.contains(&exe)
+            };
+            let (id, name, detail) = if intel {
+                ("renodx-xe", "XeMFG 运行库", "XeSS FG + XeLL  3.0.2")
+            } else {
+                ("renodx-nr", "DLSS 神经渲染", "nvngx_dlssnr.dll  310.9.16")
+            };
+            body = body.child(row(
+                Checkbox::new((id, index))
+                    .checked(checked)
+                    .label(tr.t(name))
+                    .on_click(move |value, window, _| {
+                        let mut selections = state.borrow_mut();
+                        let set = if intel {
+                            &mut selections.renodx_intel
+                        } else {
+                            &mut selections.opti_nr
+                        };
+                        if *value {
+                            set.insert(exe.clone());
+                        } else {
+                            set.remove(&exe);
+                        }
+                        window.refresh();
+                    }),
+                detail.to_owned(),
+            ));
+        }
     }
     if let Some(enabled) = option.yanyun {
         let exe = option.exe.clone();

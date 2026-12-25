@@ -16,6 +16,54 @@ const content=()=>({schema:1,game:{id:'steam:292030',name:'巫师 3'},title:'DX1
 const shared=()=>({...content(),patchVersion:'1.4.2',presets:{schema:1,profile:'rtx_encore_json_v4',values:{nrIntensity:'0.5',nrEnabled:'0'},defaults:{nrIntensity:'1',nrEnabled:'0'}}});
 const complete=()=>({...shared(),runtimes:{schema:1,components:[{kind:'sr',source:'game',versions:['310.9.16.0']},{kind:'nr',source:'game',versions:['310.9.16.0']}]}});
 
+test('RenoDX: independent profiles, private SL, paired XeSS and old-client pagination',async t=>{
+  const f=fixture(t), u=await f.login();
+  const modern={'x-rtxfg-renodx':'1','x-rtxfg-native-streamline':'1','x-rtxfg-yanyun-nr':'1'};
+  const c={...content(),scheme:'mfg-unlock-renodx',patchVersion:'2.0.0',entries:['dxgi.dll'],
+    presets:{schema:1,profile:'mfg_unlock_ini',values:{ada_method:'Xmx',ada_force:'4',ada_add_fg:'1'},
+      defaults:{ada_method:'DLSSG',ada_force:'0',ada_add_fg:'0'}},
+    runtimes:{schema:1,components:[
+      {kind:'renodx-sl',source:'managed',packageVersion:'2.14.16',versions:['2.14.16']},
+      {kind:'xell',source:'managed',packageVersion:'3.0.2',versions:['1.3.2.10']},
+      {kind:'xess_fg',source:'managed',packageVersion:'3.0.2',versions:['1.3.1.78']},
+    ]}};
+  const post=body=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:body},u.token,'test-ip',16,modern);
+  assert.equal((await f.call('GET','/v1/capabilities')).renoDx,1);
+  await assert.rejects(f.call('POST','/v1/recipes',{submission:randomUUID(),content:c},u.token,'test-ip',16),/client_update_required/);
+  const first=await post(c);
+  assert.deepEqual(first.content.presets,c.presets);
+  assert.deepEqual(first.content.runtimes,c.runtimes);
+  const old=await post(content());
+  for (const headers of [modern,{},modern]) {
+    const result=await f.call('GET','/v1/games?q='+c.game.id,null,u.token,'test-ip',16,headers);
+    assert.equal(result.items[0].recipes,headers===modern?2:1);
+  }
+  const legacy=await f.call('GET','/v1/games?q='+encodeURIComponent(c.game.name),null,u.token,'test-ip',2);
+  assert.equal(legacy.items[0].recipes,1);
+  for(const mine of [false,true]){
+    for(const headers of [modern,{},modern]){
+      const page=await f.call('GET','/v1/recipes?game=steam:292030'+(mine?'&mine=1':''),null,u.token,'test-ip',16,headers);
+      assert.equal(page.total,headers===modern?2:1);
+      assert.equal(page.items.length,page.total);
+      assert.ok(page.items.some(r=>r.id===old.id));
+      assert.equal(page.items.some(r=>r.id===first.id),headers===modern);
+    }
+  }
+  await assert.rejects(f.call('GET','/v1/recipes/'+first.id,null,u.token,'test-ip',16),/client_update_required/);
+  for(const name of ['version.dll','dxgi.dll','winmm.dll','dinput8.dll','d3d12.dll','d3d11.dll']) assert.deepEqual(recipe({...c,entries:[name]}).entries,[name]);
+  for(const bad of [{entries:['winmm.dll','version.dll']},{entries:['winhttp.dll']},{patchVersion:'1.8.1'},
+    {presets:{...c.presets,profile:'rtxmfg_universal_133'}},{runtimes:{schema:1,components:c.runtimes.components.slice(0,2)}}]){
+    assert.throws(()=>recipe({...c,...bad}));
+  }
+  assert.throws(()=>recipe({...content(),runtimes:c.runtimes}));
+  for(const key of ['ada_language','ada_overlay']) {
+    const draft=structuredClone(c);
+    draft.presets.values[key]='1';
+    draft.presets.defaults[key]='0';
+    assert.throws(()=>recipe(draft));
+  }
+});
+
 test('standalone OptiScaler presets survive an older client editing the notes', async t => {
   const f = fixture(t), user = await f.login();
   const headers = {'x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-sl':'1'};

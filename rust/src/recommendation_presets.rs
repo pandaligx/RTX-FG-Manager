@@ -40,12 +40,17 @@ pub const PROFILES: &[(&str, &str)] = &[
         crate::upstream040::PROFILE_043,
     ),
     (crate::anr::SCHEME, crate::anr::PROFILE),
+    (crate::mfg_unlock::SCHEME, crate::mfg_unlock::PROFILE),
     (crate::optiscaler_nr::SCHEME, crate::optiscaler_nr::PROFILE),
 ];
 
 pub const MFG_161_COMPAT: &str = "mfg-unlocker-1.6.1-compat";
 
 pub fn validate_scheme_version(scheme: &str, version: &str) -> Result<()> {
+    ensure!(
+        scheme != crate::mfg_unlock::SCHEME || version == "2.0.0",
+        "MFG Unlock 版本不匹配"
+    );
     ensure!(
         scheme != cloud::STOCK_042 || version == "0.4.2",
         "原版 0.4.2 备用方案只能使用 0.4.2 参数"
@@ -175,6 +180,43 @@ pub fn execute_with_options(
     };
     let targets = game.deployment_targets();
     ensure!(!targets.is_empty(), "未找到游戏的部署目录");
+    if recipe.scheme == crate::mfg_unlock::SCHEME {
+        use crate::runtime_files::renodx;
+        for t in &targets {
+            if action.installs() {
+                crate::mfg_unlock::preflight(
+                    t,
+                    core::record(&t.directory)?.is_none(),
+                    &recipe.entries,
+                )?;
+            }
+            if action.runtimes() {
+                if settings.is_some_and(Snapshot::requires_xemfg) {
+                    renodx::intel_preflight(t)?;
+                }
+                if settings.is_some_and(Snapshot::requires_nr)
+                    || recipe.neural_runtime == "310.9.16"
+                {
+                    crate::neural_runtime::OptiScalerCompanion::needs_file(t)?;
+                }
+            }
+            if let Some(s) = settings
+                && s.values.get("ada_add_fg").is_some_and(|v| v == "1")
+                && s.values.get("ada_method").is_none_or(|v| v != "XeMFG")
+                && renodx::Route::inspect(t).uses_private()
+            {
+                ensure!(
+                    (action.runtimes()
+                        && recipe
+                            .runtimes
+                            .as_ref()
+                            .is_some_and(|r| r.components.iter().any(|c| c.kind == renodx::KIND)))
+                        || renodx::installed(t)?,
+                    "请在安装选项中勾选「补充帧生成」，再应用此方案"
+                );
+            }
+        }
+    }
     if action.runtimes() && recipe.neural_runtime == "310.9.16" {
         crate::recommendation_runtimes::ensure_nr_scheme(&recipe.scheme)?;
     }
@@ -282,7 +324,13 @@ pub fn execute_with_options(
                 );
                 ensure!(
                     !settings.requires_xemfg()
-                        || crate::runtime_files::inspect(target, "xemfg").managed,
+                        || if recipe.scheme == crate::mfg_unlock::SCHEME {
+                            crate::runtime_files::installed_package_version(target, "xemfg")?
+                                .as_deref()
+                                == Some(crate::runtime_files::renodx::INTEL_VERSION)
+                        } else {
+                            crate::runtime_files::inspect(target, "xemfg").managed
+                        },
                     "缺少 XeSS 运行库，请使用安装并应用或先安装运行库"
                 );
                 for kind in settings.added_runtime_dependencies() {
@@ -416,6 +464,19 @@ pub fn execute_with_options(
             // No shared overrides in this phase. Existing user configuration is
             // retained until dependencies are ready and all values validated.
             let mut files = prepared.files.clone();
+            if prepared.backend == crate::mfg_unlock::BACKEND
+                && options.language == "zh-CN"
+                && core::record(&target.directory)?.is_none()
+            {
+                let file = files
+                    .get_mut(crate::mfg_unlock::CONFIG)
+                    .context("MFG Unlock 配置不完整")?;
+                *file = crate::mfg_unlock::configure(
+                    file,
+                    &Values::from([("ada_language".into(), "zh-CN".into())]),
+                    false,
+                )?;
+            }
             if installing_encore && core::record(&target.directory)?.is_none() {
                 let mut defaults = presets::Values::from([
                     ("dlssWithoutGameDlss".into(), "0".into()),
@@ -588,6 +649,8 @@ pub fn shareable(profile: &str, key: &str) -> bool {
         && !matches!(
             key,
             "rtx_opti_ui"
+                | "ada_language"
+                | "ada_overlay"
                 | "rtx_diagnostic_logging"
                 | "overlay"
                 | "debug"
@@ -734,12 +797,16 @@ impl Snapshot {
     pub fn requires_nr(&self) -> bool {
         self.profile == crate::optiscaler_nr::PROFILE
             && self.values.get("nr_enabled").is_some_and(|v| v == "true")
-            || ["nrEnabled", "nrWithoutGameDlss", "rtx_nr"]
+            || ["nrEnabled", "nrWithoutGameDlss", "rtx_nr", "ada_nr"]
                 .iter()
                 .any(|key| self.values.get(*key).is_some_and(|v| v == "1"))
     }
     pub fn requires_xemfg(&self) -> bool {
         self.values.get("rtx_xemfg").is_some_and(|v| v == "1")
+            || self
+                .values
+                .get("ada_method")
+                .is_some_and(|v| matches!(v.as_str(), "XeMFG" | "Xmx"))
     }
     pub fn added_runtime_dependencies(&self) -> Vec<&'static str> {
         if self.profile != encore::PROFILE {

@@ -39,12 +39,15 @@ export function gameDirectory(db, entries = []) {
   // Never use hidden/deleted or blocked authors' labels on a public route.
   const visibleGame=db.prepare("SELECT gameName name,'' original FROM rank_cards WHERE raw=? ORDER BY updated DESC,id LIMIT 1");
   const published=id=>key.get(id)||visibleGame.get(id);
-  const describe = (id,admin=false,supportsKit=true) => {
+  const countPublic=db.prepare("SELECT n,classic FROM rank_counts WHERE scope='' AND kind='game' AND key=?");
+  const countReno=db.prepare("SELECT n FROM rank_counts WHERE scope=? AND kind='scheme' AND key='mfg-unlock-renodx'");
+  const describe = (id,admin=false,supportsKit=true,supportsReno=true) => {
     const find=admin?known:published;
     const canonical=admin?resolve(id):publicId(id), data=find(canonical)||find(id);
     const group=admin?ids(id):publicIds(id);
     const recipes=admin ? Number(db.prepare(`SELECT COUNT(*) n FROM recipes r WHERE r.game IN (${group.map(()=>'?')}) AND r.status!='deleted'`).get(...group).n)
-      : db.prepare("SELECT "+(supportsKit?'n':'classic')+" n FROM rank_counts WHERE scope='' AND kind='game' AND key=?").get(canonical)?.n ?? 0;
+      : (countPublic.get(canonical)?.[supportsKit?'n':'classic'] ?? 0) -
+        (supportsReno ? 0 : countReno.get(canonical)?.n ?? 0);
     const title=!admin && !canonical.startsWith('custom:') && publicTitle(canonical,data?.name || '',data?.original);
     return {id:canonical,name:title?.name || data?.name || canonical,original:title?.original || data?.original || '',keys:group,recipes};
   };

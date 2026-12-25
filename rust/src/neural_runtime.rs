@@ -165,10 +165,11 @@ pub struct Status {
     pub encore_version: Option<String>,
     pub mfg_version: Option<String>,
     pub optiscaler_nr: bool,
+    pub renodx: bool,
 }
 impl Status {
     pub fn supports(&self, version: &str) -> bool {
-        if self.optiscaler_nr {
+        if self.optiscaler_nr || self.renodx {
             return version == RECOMMENDED;
         }
         if let Some(mfg) = &self.mfg_version {
@@ -432,9 +433,10 @@ fn preflight_install(target: &core::DeploymentTarget, version: &str) -> Result<(
         core::record(&target.directory)?.context("请先安装 RTX Encore 或 MFG Unlocker 1.7+")?;
     target.validate_record(&record)?;
     let opti = record.backend == crate::optiscaler_nr::BACKEND;
+    let renodx = record.backend == crate::mfg_unlock::BACKEND;
     let mfg = record.backend == crate::rtxmfg::BACKEND;
     ensure!(
-        record.backend == encore::BACKEND || mfg || opti,
+        record.backend == encore::BACKEND || mfg || opti || renodx,
         "请先安装 RTX Encore 或 MFG Unlocker 1.7+"
     );
     ensure!(
@@ -443,7 +445,9 @@ fn preflight_install(target: &core::DeploymentTarget, version: &str) -> Result<(
             && !crate::rtxmfg_upgrade::has_pending(&target.directory)?,
         "请先完成补丁安装或恢复，再添加 NR 运行库"
     );
-    if opti {
+    if renodx {
+        ensure!(version == RECOMMENDED, "MFG Unlock 需要 310.9.16 运行库");
+    } else if opti {
         ensure!(version == RECOMMENDED, "OptiScaler NR 需要 310.9.16 运行库");
     } else if version == RECOMMENDED || mfg {
         ensure!(
@@ -471,6 +475,7 @@ fn preflight_install(target: &core::DeploymentTarget, version: &str) -> Result<(
                     .or(record.payload_version.as_deref())
             )
             || opti
+            || renodx
             || scanner::inspect(&target.game_exe).neural_input(),
         "未发现游戏的 DLSS 超分或光线重建组件；不会添加 NR 运行库"
     );
