@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.62 — 2026-12-25
+
+- Added MFG Unlock (RenoDX) 2.0.0 Standalone. Choose one DLL entry, adjust presets, install matching runtimes, share setups and restore original files on uninstall. MFG Unlocker remains a separate option.
+- The patch version selector now sits just above Install & Apply in setup details. It defaults to the version shared by the author.
+- Improved detection of newly installed games. If a game renames a patch DLL, the uninstaller checks the installation record and file contents before removing a matching copy.
+- The manager warns when it detects anti-cheat software. Online games may restrict third-party patches. Check the game’s rules before use.
+
 ## 4.3.61 — 2026-12-23
 
 - Shared setups open with the author's patch version selected. Choose another version of the same project to see which presets or runtimes need changes before installing.

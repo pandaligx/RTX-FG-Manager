@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.62/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.62/RTXManager-4.3.62-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## Download
 
-**Version 4.3.61** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.62** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Windows x64 | Linux x86_64 | Release notes |
 | :--- | :--- | :--- | :--- |
-| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage) | [v4.3.61](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.61) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/RTXManager-4.3.61-x86_64.AppImage) | [v4.3.61](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.61) |
+| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.62/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.62/RTXManager-4.3.62-x86_64.AppImage) | [v4.3.62](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.62) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.62/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.62/RTXManager-4.3.62-x86_64.AppImage) | [v4.3.62](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.62) |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.61-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.62-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.61-x86_64.AppImage
-./RTXManager-4.3.61-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.62-x86_64.AppImage
+./RTXManager-4.3.62-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.61/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.62/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -80,7 +80,7 @@ Open **Setups shared by other players** in the right sidebar. Sort by likes, las
 
 [![Windows walkthrough of The Witcher 3 shared setups, from the game library to the list and a player's version and preset comparison](docs/player-plan-install-en.webp)](docs/player-plan-install-en.webp)
 
-The author in this example used 0.4.1. Open the full setup to start with the shared version. Choose another version to see which settings and runtimes can be reused. Browse public setups without signing in. Sign in by email to share a setup or vote.
+The author shared version 0.4.1 in this example. Open the full setup and check the version above **Install & Apply**. The author’s version is selected by default. If you switch, review the settings and runtimes first. Sign in by email only when sharing or voting.
 
 Select your avatar in the lower left and choose **Link profiles** to add a Bilibili, Douyin or HeyBox profile. Saved links appear on your existing and future setups and follow your account across devices. Clear a link and save to remove it. Each setup can have its own video tutorial.
 
@@ -90,12 +90,12 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.61 highlights
+## 4.3.62 highlights
 
-- Shared setups open with the author's patch version selected. Choose another version of the same project to see which presets or runtimes need changes before installing.
-- Added MFG Unlocker 1.8.1 and its matching OptiScaler build. Version 1.8.0 remains available. Plugin mode checks existing files, and Vulkan games keep their in-game upscaling settings.
-- Fixed cases where files left behind by ANR blocked OptiScaler NR installation. Other plugins and custom settings are preserved.
-- Fixed startup with redirected Windows user folders. On Linux, the AppImage now restarts correctly after a reset and retains the Wine prefix.
+- Added MFG Unlock (RenoDX) 2.0.0 Standalone. Choose one DLL entry, adjust presets, install matching runtimes, share setups and restore original files on uninstall. MFG Unlocker remains a separate option.
+- The patch version selector now sits just above Install & Apply in setup details. It defaults to the version shared by the author.
+- Improved detection of newly installed games. If a game renames a patch DLL, the uninstaller checks the installation record and file contents before removing a matching copy.
+- The manager warns when it detects anti-cheat software. Online games may restrict third-party patches. Check the game’s rules before use.
 
 [Full changelog →](CHANGELOG.md)
 
@@ -107,6 +107,7 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 | **Earlier Dlssg_for_sm86 releases** | Choose 0.4.3, 0.4.2, 0.4.1 or 0.4.0. Uninstall the current patch first when prompted. | Manager / INI |
 | **Pumpkin** | Formerly the Delta Force profile. Choose 0.4.3 R1, 0.4.2 R3, 0.4.1 R2 or 0.3.5. Defaults to 4X. | Manager / INI |
 | **Dlssg_for_sm86-MFG-version · 0.4.5 · DX12** | Preset C, kernel mode 2 and 4X by default. Choose one of six entries. Upgrades keep `version.dll` if previously selected, otherwise the first selected entry. | Manager / INI |
+| **MFG Unlock (RenoDX) 2.0.0** | Standalone. Choose one entry. Start with `dxgi.dll` for DX12. For XeMFG, install XeSS FG and XeLL when prompted and restart the game. | **Ctrl+Home** menu, **Shift+F10** FPS |
 | **MFG Unlocker 1.8.1** | Choose either a standalone DLL or plugin mode with automatic installation of the matching OptiScaler build. | **Backspace** for standalone, **Insert** for plugin mode |
 | **Earlier MFG Unlocker releases** | Choose 1.7.3, 1.7.2, 1.7.1, 1.7.0 or 1.6.1. Version 1.7.3 has its own matching build. Older releases in plugin mode require an existing compatible OptiScaler installation. | **Backspace** or **Insert** |
 | **RTX Encore · 2.7.0** | SR/RR/FG, DLSSNR, Smooth Motion and XeSS/XeFG. Games without native DLSS can also use MWSR spatial upscaling. | **Insert** by default |
@@ -121,10 +122,13 @@ GPU detection provides information, not an installation gate. Each upstream patc
 | :--- | :--- | :--- | :--- | :--- |
 | Dlssg_for_sm86 · 0.4.3-bugfix2 | Supported | Supported | Supported | Supported |
 | Pumpkin 0.4.3 R1 | Supported | Supported | Supported | Supported |
+| MFG Unlock (RenoDX) 2.0.0 | Supported | Supported | Supported | Supported |
 | MFG Unlocker 1.8.1 | Supported | Supported | Supported | Supported |
 | RTX Encore · 2.7.0 | Supported | Supported | Supported | Supported |
 | ANR FG · V.B20 | Supported | Supported | Supported | Supported |
 | OptiScaler-NR-PreSR-MFG · 0.10.17 | Supported | Supported | Supported | Supported |
+
+[RenoDX Standalone](https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.0.0) and MFG Unlocker are separate projects. Choose one per game. NVIDIA DLSS-G is experimental on RTX 20 and 30. RTX 50 keeps native frame generation. For games without DLSS, add the components offered during installation. XeMFG (CUDA) provides frame generation only.
 
 Pipo 0.4.5 is based on 0.4.3-bugfix2. The author tested an RTX 3070. See the original project for other GPUs. If you have the older Vulkan build, choose **Uninstall and restore** before switching to DX12. [sm86-11 release](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-11)
 
@@ -155,7 +159,7 @@ Close the game before installing, updating or removing a patch. For a supported 
 <details>
 <summary><b>DLL names, ASI and OptiScaler</b></summary>
 
-- Some schemes permit multiple DLL entries; ANR permits only one. Loading multiple copies can conflict; this is a choice, not a compatibility guarantee. ASI/plugin mode remains exclusive with standalone DLL mode.
+- Some schemes permit multiple DLL entries; RenoDX and ANR each permit one. Loading multiple copies can conflict; this is a choice, not a compatibility guarantee. ASI/plugin mode remains exclusive with standalone DLL mode.
 - Encore's `version.dll`, `winmm.dll`, `dxgi.dll`, `dinput8.dll` and `rtx-encore.asi` use their corresponding upstream files. Other supported names use the main DLL. Renaming identical bytes preserves that file's signature; it does not sign separately built proxies or add graphics API support.
 - For Bink loading, preserve the original as `binkw64Hooked.dll` or `bink2w64Hooked.dll` beside the patch. The manager does not automatically rename or delete the game's originals.
 - MFG 1.8.1 defaults to `version.dll` in standalone mode. Choosing `MFGUnlocker.asi` puts the plugin in `OptiScaler/plugins`. The filename selector then applies to the matching OptiScaler host, which defaults to `dxgi.dll` on a fresh install. With a compatible OptiScaler 10 host, choose plugin only. This setup does not require the separate OptiScaler-NR project below. See the [upstream setup guide](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/optiscaler.md).
@@ -241,7 +245,7 @@ Bug reports: [GitHub Issues](https://github.com/pandaligx/RTX-FG-Manager/issues)
 
 ## Credits
 
-Thanks to [sdli1995 / dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86), [pipotoufikxyz-lgtm / MFG](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version), [dashdogy / MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker), [SilyNoMeta / RTX Encore](https://github.com/SilyNoMeta/rtx-encore), [apex-compute / ANR](https://github.com/apex-compute/ANR), [GPUI](https://gpui.rs/), [GPUI Kit](https://github.com/longbridge/gpui-kit), [GPUI Fast](https://github.com/longbridge/gpui-fast) and [reqwest](https://github.com/seanmonstar/reqwest) / [Tokio](https://github.com/tokio-rs/tokio). See [Third-party notices](THIRD_PARTY_NOTICES.txt).
+Thanks to [sdli1995 / dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86), [pipotoufikxyz-lgtm / MFG](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version), [mavismmg / MFG Unlock (RenoDX)](https://github.com/mavismmg/MFGAdaUnlock-RenoDx), [dashdogy / MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker), [SilyNoMeta / RTX Encore](https://github.com/SilyNoMeta/rtx-encore), [apex-compute / ANR](https://github.com/apex-compute/ANR), [GPUI](https://gpui.rs/), [GPUI Kit](https://github.com/longbridge/gpui-kit), [GPUI Fast](https://github.com/longbridge/gpui-fast) and [reqwest](https://github.com/seanmonstar/reqwest) / [Tokio](https://github.com/tokio-rs/tokio). See [Third-party notices](THIRD_PARTY_NOTICES.txt).
 
 Thanks to [@PuerJJJ](https://github.com/PuerJJJ) for faster library scans and additional detection tests in [PR #27](https://github.com/pandaligx/RTX-FG-Manager/pull/27).
 
