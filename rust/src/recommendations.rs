@@ -490,6 +490,7 @@ impl Recipe {
             "rtx40mfg-1.3.3-hf2" | crate::recommendation_presets::MFG_161_COMPAT => "MFG Unlocker",
             crate::anr::SCHEME => "ANR FG",
             crate::mfg_unlock::SCHEME => "MFG Unlock (RenoDX)",
+            crate::mfg_unlock::x86::SCHEME => "MFG Unlock (RenoDX) · 32-bit DXVK",
             crate::optiscaler_nr::SCHEME => "OptiScaler NR",
             other => other,
         };
@@ -565,6 +566,21 @@ impl Recipe {
             regex::Regex::new(r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$").expect("version pattern")
         });
         self.links.normalized()?;
+        if self.scheme == crate::mfg_unlock::x86::SCHEME {
+            ensure!(
+                self.entries.len() == 1
+                    && crate::mfg_unlock::x86::PROXIES.contains(&self.entries[0].as_str()),
+                "请选择 DX9 或 DX11"
+            );
+            ensure!(
+                self.neural_runtime == "none"
+                    && self
+                        .runtimes
+                        .as_ref()
+                        .is_none_or(|s| s.components.is_empty()),
+                "32 位版已包含独立运行库，请勿混用游戏的 64 位运行库。"
+            );
+        }
         ensure!(self.schema == 1, "此推荐需要更新管理器");
         crate::recommendation_presets::validate_scheme_version(&self.scheme, &self.patch_version)?;
         if self.scheme == crate::recommendation_presets::MFG_161_COMPAT {
@@ -745,7 +761,15 @@ pub fn installed_recipe(
             .context("请先为当前游戏安装补丁，再分享已测试的方案")?;
         target.validate_record(&record)?;
         ensure!(!record.cache_pending, "请先处理当前游戏的残留文件");
-        let runtimes = crate::recommendation_runtimes::capture(&target)?;
+        let helper = record.backend == crate::mfg_unlock::x86::BACKEND;
+        let runtimes = if helper {
+            crate::recommendation_runtimes::Snapshot {
+                schema: 1,
+                components: Vec::new(),
+            }
+        } else {
+            crate::recommendation_runtimes::capture(&target)?
+        };
         let nr = neural_runtime::inspect(&target);
         let mut entries = record.selected();
         entries.sort();
@@ -774,7 +798,7 @@ pub fn installed_recipe(
             gpu_model: gpu.clone(),
             driver: driver.clone(),
             gpu_alias: "unknown".into(),
-            neural_runtime: if nr.present && !runtimes.has_yanyun() {
+            neural_runtime: if !helper && nr.present && !runtimes.has_yanyun() {
                 nr.version
                     .filter(|v| v == "310.9.16")
                     .unwrap_or("unknown".into())
@@ -782,7 +806,7 @@ pub fn installed_recipe(
                 "none".into()
             },
             presets: None,
-            runtimes: Some(runtimes),
+            runtimes: (!helper).then_some(runtimes),
         };
         let mut current = current;
         current.title = current.suggested_title();
@@ -1478,6 +1502,7 @@ impl Client {
             .header("X-RTXFG-Recipe-Installs", "1")
             .header("X-RTXFG-ANR", "1")
             .header("X-RTXFG-RenoDX", "1")
+            .header("X-RTXFG-RenoDX-21","1")
             .header("X-RTXFG-OptiScaler-NR", "1")
             .header("X-RTXFG-OptiScaler-01010", "1")
             .header("X-RTXFG-OptiScaler-SL", "1")
@@ -1775,7 +1800,10 @@ impl Client {
                 .presets
                 .as_ref()
                 .is_some_and(|s| s.values.keys().any(|k| crate::rtxmfg::is_180_key(k)));
-        let renodx = recipe.scheme == crate::mfg_unlock::SCHEME;
+        let renodx = matches!(
+            recipe.scheme.as_str(),
+            crate::mfg_unlock::SCHEME | crate::mfg_unlock::x86::SCHEME
+        );
         if kit
             || accel
             || new_mfg
@@ -1787,7 +1815,10 @@ impl Client {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
             ensure!(
-                !renodx || capabilities["renoDx"].as_u64() == Some(1),
+                !renodx
+                    || (capabilities["renoDx"].as_u64() == Some(1)
+                        && (recipe.patch_version == "2.0.0"
+                            || capabilities["renoDx21"].as_u64() == Some(1))),
                 "推荐服务暂不支持 MFG Unlock (RenoDX)，请稍后再试"
             );
             ensure!(

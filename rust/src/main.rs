@@ -65,12 +65,25 @@ fn run() -> anyhow::Result<()> {
                 catalog.schemes().iter().any(|p| &p.scheme_id == scheme),
                 "Unknown scheme"
             );
+            // The x86 package only contains DX9 and DX11 entries. This is a
+            // cache-only check; UI installation still needs a detected or
+            // explicitly chosen renderer.
+            let entry = if scheme == rtx_fg_manager::mfg_unlock::x86::SCHEME {
+                let name = args.get(4).map(String::as_str).unwrap_or("d3d11.dll");
+                anyhow::ensure!(
+                    rtx_fg_manager::mfg_unlock::x86::PROXIES.contains(&name),
+                    "请选择 DX9 或 DX11"
+                );
+                name
+            } else {
+                "version.dll"
+            };
             let mut events = Vec::new();
             let prepared = rtx_fg_manager::cloud::prepare(
                 &catalog,
                 scheme,
                 1,
-                &["version.dll".into()],
+                &[entry.into()],
                 &AtomicBool::new(false),
                 |event| events.push(event),
             )?;

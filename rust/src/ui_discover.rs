@@ -164,6 +164,7 @@ fn brand(id: &str) -> &str {
         "rtxfg-0.4.1-dx12-vulkan" => "Dlssg Vulkan",
         "anr-fg" => "ANR FG",
         "mfg-unlock-renodx" => "MFG Unlock (RenoDX)",
+        "mfg-unlock-renodx-x86" => "MFG Unlock (RenoDX) · 32-bit",
         "pipotoufik-mfg-vulkan-sm86-7" => "MFG Vulkan",
         "pipo-sm86-10" => "Dlssg MFG",
         _ => id,

@@ -36,7 +36,8 @@ pub const PROXIES: [&str; 23] = [
     "rtx-encore.asi",
     "OptiScaler.asi",
 ];
-pub const BACKENDS: [&str; 14] = [
+pub const BACKENDS: [&str; 15] = [
+    crate::mfg_unlock::x86::BACKEND,
     crate::optiscaler_nr::BACKEND,
     crate::anr::BACKEND,
     crate::mfg_unlock::BACKEND,
@@ -248,6 +249,9 @@ pub fn pe64(path: &Path, dll: bool) -> Result<()> {
     Ok(())
 }
 /// Adding an EXE to the library does not imply it supports the x64 payload.
+pub fn is_x86_game(exe: &Path) -> bool {
+    pe_machine(exe, false).is_ok_and(|machine| machine == 0x14c)
+}
 pub fn library_location(exe: &Path) -> Result<PathBuf> {
     let p = location(exe, false)?;
     pe_machine(&p, false)?;
@@ -345,6 +349,17 @@ impl DeploymentTarget {
             mfg_menu_language: self.mfg_menu_language,
         })
     }
+    pub fn validate_for_scheme(&self, scheme: &str) -> Result<Self> {
+        if scheme != crate::mfg_unlock::x86::SCHEME {
+            return self.validate(true);
+        }
+        let target = self.validate(false)?;
+        ensure!(
+            !target.is_custom() && pe_machine(&target.game_exe, false)? == 0x14c,
+            "请选择 32 位游戏主程序，64 位游戏请使用独立版。"
+        );
+        Ok(target)
+    }
     pub fn is_custom(&self) -> bool {
         self.game_exe
             .parent()
@@ -407,6 +422,12 @@ pub fn blocking_processes(target: &DeploymentTarget) -> Result<Vec<win::Blocking
             processes.insert(p.pid, p);
         }
     }
+    let helper = target.directory.join(crate::mfg_unlock::x86::HELPER);
+    if helper.is_dir() {
+        for p in win::processes_in_directory(&no_links(&helper)?, None)? {
+            processes.insert(p.pid, p);
+        }
+    }
     Ok(processes.into_values().collect())
 }
 pub fn assert_target_stopped(target: &DeploymentTarget) -> Result<()> {
@@ -446,6 +467,8 @@ pub fn normalize_proxies(proxies: &[String]) -> Result<Vec<String>> {
 pub fn config_name(backend: &str) -> &'static str {
     if backend == crate::optiscaler_nr::BACKEND {
         crate::optiscaler_nr::CONFIG
+    } else if backend == crate::mfg_unlock::x86::BACKEND {
+        crate::mfg_unlock::x86::CONFIG
     } else if backend == crate::mfg_unlock::BACKEND {
         crate::mfg_unlock::CONFIG
     } else if backend == crate::anr::BACKEND {
@@ -466,6 +489,7 @@ pub fn backend_matches_profile(backend: &str, profile: &str) -> bool {
     match profile {
         crate::anr::PROFILE => backend == crate::anr::BACKEND,
         crate::mfg_unlock::PROFILE => backend == crate::mfg_unlock::BACKEND,
+        crate::mfg_unlock::x86::PROFILE => backend == crate::mfg_unlock::x86::BACKEND,
         crate::optiscaler_nr::PROFILE => backend == crate::optiscaler_nr::BACKEND,
         crate::upstream040::PROFILE
         | crate::upstream040::PROFILE_041
@@ -516,6 +540,9 @@ pub(crate) fn deployment_names_for_version(
                 .map(str::to_owned),
         );
         return Ok(names);
+    }
+    if backend == crate::mfg_unlock::x86::BACKEND {
+        return crate::mfg_unlock::x86::deployment_names(&names, version);
     }
     if backend == crate::mfg_unlock::BACKEND {
         ensure!(
@@ -636,7 +663,10 @@ pub fn package(backend: &str, proxies: &[String]) -> Result<BTreeMap<String, Vec
 pub fn configure_package(backend: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
     if matches!(
         backend,
-        crate::mfg_unlock::BACKEND | crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+        crate::mfg_unlock::BACKEND
+            | crate::mfg_unlock::x86::BACKEND
+            | crate::anr::BACKEND
+            | crate::optiscaler_nr::BACKEND
     ) {
         return Ok(());
     }
@@ -831,6 +861,17 @@ impl Record {
                 .as_deref()
                 .or(self.payload_version.as_deref()),
         )?;
+        if self.backend == crate::mfg_unlock::x86::BACKEND {
+            use crate::mfg_unlock::x86;
+            ensure!(
+                self.scheme_id.as_deref() == Some(x86::SCHEME)
+                    && self.game_exe.is_none()
+                    && self.upstream_version.as_deref() == Some(x86::VERSION)
+                    && self.payload_version.as_deref() == Some(x86::VERSION),
+                "MFG Unlock 版本不匹配"
+            );
+            x86::verify_hashes(&self.hashes, &self.proxy)?;
+        }
         // Split-package candidates tracked these six files in a separate runtime journal.
         if self.backend == crate::optiscaler_nr::BACKEND
             && !self
@@ -944,8 +985,26 @@ pub fn preflight_install(exe: &Path, proxies: &[String]) -> Result<()> {
     preflight_install_at(&DeploymentTarget::for_game(exe), proxies)
 }
 pub fn preflight_install_at(target: &DeploymentTarget, proxies: &[String]) -> Result<()> {
-    let target = target.validate(true)?;
+    preflight_for_scheme(target, proxies, "")
+}
+pub fn preflight_for_scheme(
+    target: &DeploymentTarget,
+    proxies: &[String],
+    scheme: &str,
+) -> Result<()> {
+    let target = target.validate_for_scheme(scheme)?;
     assert_target_stopped(&target)?;
+    if scheme == crate::mfg_unlock::x86::SCHEME {
+        crate::mfg_unlock::x86::deployment_names(proxies, None)?;
+        let old = record(&target.directory)?;
+        ensure!(
+            old.as_ref().is_none_or(
+                |r| r.backend == crate::mfg_unlock::x86::BACKEND && r.selected() == proxies
+            ),
+            "请先卸载当前方案，再安装所选方案"
+        );
+        crate::mfg_unlock::x86::preflight(&target, old.as_ref())?;
+    }
     let dir = &target.directory;
     if crate::encore_upgrade::has_pending(dir)?
         || crate::rtxmfg_upgrade::has_pending(dir)?
@@ -990,7 +1049,7 @@ pub fn apply_parameters_at(
     context: &crate::presets::Context,
     values: &crate::presets::Values,
 ) -> Result<()> {
-    let target = target.validate(true)?;
+    let target = target.validate_for_scheme(&context.scheme)?;
     let dir = &target.directory;
     let _lock = win::game_lock(dir)?;
     assert_target_stopped(&target)?;
@@ -1033,7 +1092,17 @@ pub fn apply_parameters_at(
     );
     let ini = no_links(&dir.join(record.config_name()))?;
     let before = read_config(&ini)?;
-    let after = if record.backend == crate::encore::BACKEND {
+    let after = if record.backend == crate::mfg_unlock::BACKEND {
+        crate::mfg_unlock::configure_for_version(
+            &before,
+            values,
+            false,
+            record
+                .upstream_version
+                .as_deref()
+                .or(record.payload_version.as_deref()),
+        )?
+    } else if record.backend == crate::encore::BACKEND {
         crate::encore::configure_for_version(
             &before,
             values,
@@ -1056,7 +1125,7 @@ pub fn apply_parameters_at(
     {
         crate::runtime_files::validate_encore_features(&target, &after)?;
     }
-    if record.backend == crate::mfg_unlock::BACKEND {
+    if crate::mfg_unlock::is_backend(&record.backend) {
         return crate::rtxmfg_settings::apply_standalone_locked(&target, &before, &after, values);
     }
     if record.backend == crate::rtxmfg::BACKEND {
@@ -1117,6 +1186,8 @@ pub fn status_at(target: &DeploymentTarget) -> String {
                     if n == r.config_name()
                         || (r.backend == crate::anr::BACKEND && n == "OptiScaler.ini")
                         || (r.backend == crate::mfg_unlock::BACKEND && n == crate::mfg_unlock::CORE)
+                        || (r.backend == crate::mfg_unlock::x86::BACKEND
+                            && n == crate::mfg_unlock::x86::CORE)
                         || (r.backend == crate::optiscaler_nr::BACKEND
                             && crate::optiscaler_nr::owned_sm86_ini(n, &q)?)
                     {
@@ -1137,7 +1208,9 @@ pub fn status_at(target: &DeploymentTarget) -> String {
                 r.selected().join(", "),
                 if matches!(
                     r.backend.as_str(),
-                    crate::rtxmfg::BACKEND | crate::mfg_unlock::BACKEND
+                    crate::rtxmfg::BACKEND
+                        | crate::mfg_unlock::BACKEND
+                        | crate::mfg_unlock::x86::BACKEND
                 ) && crate::rtxmfg_settings::has_pending(dir)?
                 {
                     " / 参数待恢复，请重新应用或卸载"
@@ -1417,7 +1490,16 @@ fn deploy_prepared_files(
     if let Some(v) = payload_version {
         crate::updater::version(v)?;
     }
-    let target = target.validate(true)?;
+    let target = if backend == crate::mfg_unlock::x86::BACKEND {
+        use crate::mfg_unlock::x86;
+        ensure!(
+            context.is_some_and(|c| c.scheme == x86::SCHEME && c.profile == x86::PROFILE),
+            "MFG Unlock 版本不匹配"
+        );
+        target.validate_for_scheme(x86::SCHEME)?
+    } else {
+        target.validate(true)?
+    };
     let p = &target.game_exe;
     let dir = &target.directory;
     let _lock = win::game_lock(dir)?;
@@ -1446,6 +1528,16 @@ fn deploy_prepared_files(
         )?;
     }
     let mut existing = record(dir)?;
+    if backend == crate::mfg_unlock::x86::BACKEND {
+        use crate::mfg_unlock::x86;
+        x86::preflight(&target, existing.as_ref())?;
+        if existing.is_none() {
+            for (name, is_core) in [(x86::CONFIG, false), (x86::CORE, true)] {
+                let file = data.get_mut(name).context("MFG Unlock 配置不完整")?;
+                *file = x86::configure(file, mfg_overrides, is_core)?;
+            }
+        }
+    }
     if backend == crate::mfg_unlock::BACKEND {
         crate::mfg_unlock::preflight(&target, existing.is_none(), proxies)?;
         if existing.is_none() {
@@ -1454,7 +1546,18 @@ fn deploy_prepared_files(
                 (crate::mfg_unlock::CORE, true),
             ] {
                 let file = data.get_mut(name).context("MFG Unlock 配置不完整")?;
-                *file = crate::mfg_unlock::configure(file, mfg_overrides, is_core)?;
+                *file = crate::mfg_unlock::configure_for_version(
+                    file,
+                    mfg_overrides,
+                    is_core,
+                    version,
+                )?;
+            }
+            if version.is_some_and(crate::mfg_unlock::supported)
+                && crate::scanner::is_steam_miles(p)
+            {
+                use crate::mfg_unlock::{CONFIG, CORE, miles_core};
+                data.insert(CORE.into(), miles_core(&data[CONFIG], &data[CORE])?);
             }
         }
     }
@@ -1562,7 +1665,7 @@ fn deploy_prepared_files(
     if let Some(level) = level {
         ensure!(
             backend != crate::rtxmfg::BACKEND
-                && backend != crate::mfg_unlock::BACKEND
+                && !crate::mfg_unlock::is_backend(backend)
                 && backend != crate::transfusion::BACKEND
                 && backend != crate::encore::BACKEND,
             "此方案使用独立 JSON 参数协议"
@@ -1703,7 +1806,7 @@ fn deploy_prepared_files(
         && backend != crate::encore::BACKEND
         && !scene
         && backend != crate::anr::BACKEND
-        && backend != crate::mfg_unlock::BACKEND
+        && !crate::mfg_unlock::is_backend(backend)
         && backend != crate::optiscaler_nr::BACKEND
         && !mfg_plugin
         && context.is_some()
@@ -1775,6 +1878,8 @@ fn deploy_prepared_files(
                     .filter(|(name, _)| name.as_str() != config
                         && !(backend == crate::mfg_unlock::BACKEND
                             && name.as_str() == crate::mfg_unlock::CORE)
+                        && !(backend == crate::mfg_unlock::x86::BACKEND
+                            && name.as_str() == crate::mfg_unlock::x86::CORE)
                         && !(backend == crate::anr::BACKEND && name.as_str() == "OptiScaler.ini"))
                     .all(|(name, bytes)| r.hashes.get(name) == Some(&hash(bytes))),
                 "当前安装与内置文件版本不同，请先卸载补丁，再安装新版；已有文件未覆盖"
@@ -1797,8 +1902,15 @@ fn deploy_prepared_files(
                         crate::optiscaler_nr::PROFILE,
                         explicit_overrides.unwrap_or(&no_overrides),
                     )?
+                } else if backend == crate::mfg_unlock::x86::BACKEND {
+                    crate::mfg_unlock::x86::configure(&current, mfg_overrides, false)?
                 } else if backend == crate::mfg_unlock::BACKEND {
-                    crate::mfg_unlock::configure(&current, mfg_overrides, false)?
+                    crate::mfg_unlock::configure_for_version(
+                        &current,
+                        mfg_overrides,
+                        false,
+                        version,
+                    )?
                 } else if backend == crate::anr::BACKEND {
                     crate::anr::configure(&current, explicit_overrides.unwrap_or(&no_overrides))?
                 } else if backend == crate::rtxmfg::BACKEND {
@@ -1834,7 +1946,7 @@ fn deploy_prepared_files(
                     // cannot orphan runtime files released by the new settings.
                     atomic_json(&root.join(MARKER), &r)?;
                 }
-                if backend == crate::mfg_unlock::BACKEND {
+                if crate::mfg_unlock::is_backend(backend) {
                     crate::rtxmfg_settings::apply_standalone_locked(
                         &target,
                         &current,
@@ -1894,7 +2006,10 @@ fn deploy_prepared_files(
     }
     if matches!(
         backend,
-        crate::mfg_unlock::BACKEND | crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+        crate::mfg_unlock::BACKEND
+            | crate::mfg_unlock::x86::BACKEND
+            | crate::anr::BACKEND
+            | crate::optiscaler_nr::BACKEND
     ) || backend == "upstream_sm86"
         || backend == crate::upstream040::BACKEND
         || backend == crate::rtxmfg::BACKEND
@@ -1914,7 +2029,10 @@ fn deploy_prepared_files(
     }
     let conflicts = if matches!(
         backend,
-        crate::mfg_unlock::BACKEND | crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+        crate::mfg_unlock::BACKEND
+            | crate::mfg_unlock::x86::BACKEND
+            | crate::anr::BACKEND
+            | crate::optiscaler_nr::BACKEND
     ) || backend.starts_with("native")
         || backend == "upstream_sm86"
         || backend == crate::upstream040::BACKEND
@@ -2006,7 +2124,17 @@ fn deploy_prepared_files(
         // before its configuration and bundled runtime components are present.
         let entries = r.selected();
         let mut ordered = data.iter().collect::<Vec<_>>();
-        ordered.sort_by_key(|(name, _)| entries.contains(name));
+        ordered.sort_by_key(|(name, _)| {
+            if entries.contains(name) {
+                2
+            } else if backend == crate::mfg_unlock::x86::BACKEND
+                && matches!(name.as_str(), "dxgi.dll" | "vulkan-1.dll")
+            {
+                1
+            } else {
+                0
+            }
+        });
         for (n, b) in ordered {
             let stage = root.join(stage_name(n));
             write_new(&stage, b)?;

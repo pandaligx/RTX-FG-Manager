@@ -92,6 +92,8 @@ impl Issue {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
+    pub x86: bool,
+    pub dxvk_entry: Option<&'static str>,
     pub status: String,
     pub cleanup_pending: bool,
     pub cleanup_details: Vec<String>,
@@ -112,9 +114,27 @@ pub struct Snapshot {
     pub parameter_versions: std::collections::BTreeMap<String, BTreeSet<String>>,
     issues: Vec<Issue>,
 }
+// A multi-directory game may ship several renderers. Do not guess the
+// second executable's API from the first one's import table.
+fn suggested_dxvk_entry(targets: &[core::DeploymentTarget]) -> Option<&'static str> {
+    let (first, others) = targets.split_first()?;
+    let api = crate::game_engines::dxvk_entry(&first.game_exe)?;
+    others
+        .iter()
+        .all(|target| crate::game_engines::dxvk_entry(&target.game_exe) == Some(api))
+        .then_some(api)
+}
+
 pub fn inspect(game: &Game, catalog: &Catalog) -> Snapshot {
     let targets = game.deployment_targets();
+    let x86 = !targets.is_empty() && targets.iter().all(|t| core::is_x86_game(&t.game_exe));
     let mut snapshot = Snapshot {
+        x86,
+        dxvk_entry: if x86 {
+            suggested_dxvk_entry(&targets)
+        } else {
+            None
+        },
         total: targets.len(),
         ..Default::default()
     };

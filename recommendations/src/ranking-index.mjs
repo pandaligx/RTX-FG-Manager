@@ -1,6 +1,7 @@
 // Rebuildable public index. Original recipes, users, votes and installation
 // receipts are authoritative. No tokens, mail, links, comments or files here.
 import {digest,need} from './contracts.mjs';
+import {setupRenoIndex} from './renodx.mjs';
 import {reviewIndex} from './review.mjs';
 import {ranking,transaction} from './store.mjs';
 
@@ -104,6 +105,7 @@ export function rankingIndex(db,directory) {
   db.function('rank_tag',{deterministic:true,directOnly:true},tagOf);
   transaction(db,()=>{
     const first=setup(db);
+    setupRenoIndex(db);
     insert=db.prepare('INSERT INTO rank_cards VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     if(first)populate(db,visible,add);
     review=reviewIndex(db,first);

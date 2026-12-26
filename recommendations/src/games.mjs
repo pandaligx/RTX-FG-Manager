@@ -4,6 +4,7 @@ import {legacyRoutes,publicTitle} from './cloud-titles.mjs';
 
 // Only bundled reviewed mappings or an administrator can associate identities.
 // Player names are suggestions, never automatic cross-title matching rules.
+import {hiddenRenoCount} from './renodx.mjs';
 import { rankingIndex } from './ranking-index.mjs';
 
 export function gameDirectory(db, entries = []) {
@@ -40,14 +41,14 @@ export function gameDirectory(db, entries = []) {
   const visibleGame=db.prepare("SELECT gameName name,'' original FROM rank_cards WHERE raw=? ORDER BY updated DESC,id LIMIT 1");
   const published=id=>key.get(id)||visibleGame.get(id);
   const countPublic=db.prepare("SELECT n,classic FROM rank_counts WHERE scope='' AND kind='game' AND key=?");
-  const countReno=db.prepare("SELECT n FROM rank_counts WHERE scope=? AND kind='scheme' AND key='mfg-unlock-renodx'");
-  const describe = (id,admin=false,supportsKit=true,supportsReno=true) => {
+  const hiddenReno=hiddenRenoCount(db);
+  const describe = (id,admin=false,supportsKit=true,renoTier=2) => {
     const find=admin?known:published;
     const canonical=admin?resolve(id):publicId(id), data=find(canonical)||find(id);
     const group=admin?ids(id):publicIds(id);
     const recipes=admin ? Number(db.prepare(`SELECT COUNT(*) n FROM recipes r WHERE r.game IN (${group.map(()=>'?')}) AND r.status!='deleted'`).get(...group).n)
       : (countPublic.get(canonical)?.[supportsKit?'n':'classic'] ?? 0) -
-        (supportsReno ? 0 : countReno.get(canonical)?.n ?? 0);
+        hiddenReno(canonical,renoTier);
     const title=!admin && !canonical.startsWith('custom:') && publicTitle(canonical,data?.name || '',data?.original);
     return {id:canonical,name:title?.name || data?.name || canonical,original:title?.original || data?.original || '',keys:group,recipes};
   };

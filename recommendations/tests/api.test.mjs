@@ -16,6 +16,91 @@ const content=()=>({schema:1,game:{id:'steam:292030',name:'巫师 3'},title:'DX1
 const shared=()=>({...content(),patchVersion:'1.4.2',presets:{schema:1,profile:'rtx_encore_json_v4',values:{nrIntensity:'0.5',nrEnabled:'0'},defaults:{nrIntensity:'1',nrEnabled:'0'}}});
 const complete=()=>({...shared(),runtimes:{schema:1,components:[{kind:'sr',source:'game',versions:['310.9.16.0']},{kind:'nr',source:'game',versions:['310.9.16.0']}]}});
 
+test('RenoDX 2.1: x86 and standalone cards stay isolated across client generations, caches and edits',async t=>{
+  const f=fixture(t),user=await f.login();
+  const old={'x-rtxfg-renodx':'1','x-rtxfg-yanyun-nr':'1'};
+  const next={...old,'x-rtxfg-renodx-21':'1'};
+  const previous={...content(),scheme:'mfg-unlock-renodx',patchVersion:'2.0.0'};
+  const current={...previous,patchVersion:'2.1.1',presets:{schema:1,profile:'mfg_unlock_ini',
+    values:{ada_jitter:'0',ada_scene_force:'1',ada_scene_fg:'0',ada_add_fg:'1',ada_sr:'1'},
+    defaults:{ada_jitter:'1',ada_scene_force:'0',ada_scene_fg:'1',ada_add_fg:'0',ada_sr:'0'}}};
+  const x86={...current,scheme:'mfg-unlock-renodx-x86',renderer:'dx11',entries:['d3d11.dll'],
+    presets:{schema:1,profile:'mfg_unlock32_ini',values:{ada_add_fg:'1',ada_sr_mode:'dlaa',ada_force:'4'},
+      defaults:{ada_add_fg:'1',ada_sr_mode:'dlaa',ada_force:'0'}}};
+  const post=(body,h=next)=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:body},user.token,'ip',16,h);
+  const get=(route,h)=>f.call('GET',route,null,user.token,'ip',16,h);
+  assert.equal((await get('/v1/capabilities',next)).renoDx21,1);
+  assert.throws(()=>recipe({...current,patchVersion:'2.0.0'}),/unsupported_preset_version/);
+  for(const entries of [['dxgi.dll'],['d3d11.dll','d3d9.dll'],['version.dll']])
+    assert.throws(()=>recipe({...x86,entries}),/invalid_entries/);
+  assert.deepEqual(recipe({...x86,entries:['d3d9.dll']}).entries,['d3d9.dll']);
+  for(const fields of [{patchVersion:'2.0.0'},{neuralRuntime:'310.9.16'},{runtimes:complete().runtimes},
+    {presets:current.presets},{presets:{...x86.presets,values:{...x86.presets.values,ada_add_fg:'0'}}}])
+    assert.throws(()=>recipe({...x86,...fields}));
+  await assert.rejects(post(current,old),/client_update_required/);
+  await assert.rejects(post(x86,old),/client_update_required/);
+  const all=[];
+  for(const c of [content(),previous,current,x86])all.push(await post(c));
+  const list='/v1/recipes?game='+previous.game.id;
+  for(const [h,n] of [[next,4],[old,2],[{},1],[{'x-rtxfg-renodx-21':'1'},1],[next,4],[old,2]]) {
+    const ids=all.slice(0,n).map(c=>c.id).sort();
+    const matches=await get('/v1/games?q='+previous.game.id,h);
+    assert.equal(matches.items[0].recipes,n);
+    for(const suffix of ['','&mine=1','&sort=updated','&sort=downloads']){
+      const result=await get(list+suffix,h);
+      assert.equal(result.total,n);
+      assert.deepEqual(result.items.map(c=>c.id).sort(),ids);
+      assert.equal(result.nextOffset,null);
+    }
+  }
+  for(const c of all.slice(2)) {
+    await assert.rejects(get('/v1/recipes/'+c.id,old),/client_update_required/);
+    assert.deepEqual((await get('/v1/recipes/'+c.id,next)).content.presets,c.content.presets);
+  }
+  const legacy=await f.call('GET','/v1/games?q='+encodeURIComponent(previous.game.name),null,user.token,'ip',2);
+  assert.equal(legacy.items[0].recipes,1);
+  f.db.prepare('UPDATE recipes SET content=? WHERE id=?').run(JSON.stringify(previous),all[2].id);
+  assert.equal((await get(list,old)).total,3);
+  f.db.prepare("UPDATE recipes SET status='hidden' WHERE id=?").run(all[3].id);
+  assert.equal((await get(list,next)).total,3);
+  assert.equal((await get(list,old)).total,3);
+  assert.equal((await get(list,{})).total,1);
+});
+
+test('RenoDX pagination filters by client before counting, sorting and slicing the feed',async t=>{
+  const f=fixture(t);
+  const old={'x-rtxfg-renodx':'1','x-rtxfg-yanyun-nr':'1'};
+  const current={...old,'x-rtxfg-renodx-21':'1'};
+  const plain=content();
+  const v2={...plain,scheme:'mfg-unlock-renodx',patchVersion:'2.0.0'};
+  const v21={...v2,patchVersion:'2.1.1'};
+  const helper={...v21,scheme:'mfg-unlock-renodx-x86',renderer:'dx11',entries:['d3d11.dll']};
+  const items=[plain,v2,v21,helper].map(body=>JSON.stringify(recipe(body)));
+  f.db.prepare('INSERT INTO users VALUES(?,?,0,0)').run('author','author@example.invalid');
+  const add=f.db.prepare('INSERT INTO recipes(id,author,game,content,updated,submission,created) VALUES(?,?,?,?,?,?,?)');
+  const ids=[];
+  for(let i=0;i<109;i++){
+    const id=randomUUID(),time=1800000000-i;
+    add.run(id,'author',plain.game.id,items[i%4],time,randomUUID(),time);
+    ids.push(id);
+  }
+  // Interleave headers to exercise a warm cache as well as the indexed paths.
+  for(const [headers,visible] of [[current,4],[old,2],[{},1],[old,2],[current,4]]){
+    const expected=ids.filter((_,i)=>i%4<visible);
+    const seen=[];
+    for(let offset=0;offset!==null;){
+      const route='/v1/recipes?game='+plain.game.id+'&sort=updated&offset='+offset;
+      const page=await f.call('GET',route,null,null,'ip',16,headers);
+      assert.equal(page.total,expected.length);
+      assert.deepEqual(page.items.map(item=>item.id),expected.slice(offset,offset+24));
+      seen.push(...page.items.map(item=>item.id));
+      assert.equal(page.nextOffset,seen.length===expected.length?null:offset+24);
+      offset=page.nextOffset;
+    }
+    assert.deepEqual(seen,expected);
+  }
+});
+
 test('RenoDX: independent profiles, private SL, paired XeSS and old-client pagination',async t=>{
   const f=fixture(t), u=await f.login();
   const modern={'x-rtxfg-renodx':'1','x-rtxfg-native-streamline':'1','x-rtxfg-yanyun-nr':'1'};

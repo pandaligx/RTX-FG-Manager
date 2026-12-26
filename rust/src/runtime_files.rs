@@ -1,6 +1,6 @@
 //! Opt-in runtime updates. Existing game files are backed up; later edits win.
 //! Added FG is a separate matched set for Encore 2 games with no native FG.
-//! Native Streamline updates include the existing interposer only for the tested Miles patch.
+//! Matched Streamline upgrades only replace the existing entry for supported Miles packages.
 use crate::{assets, core, scanner, transfer, win};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,13 @@ const STREAMLINE_PLUGINS: [&str; 10] = [
 pub const NATIVE_STREAMLINE_VERSION: &str = "2.14.16";
 const STREAMLINE_LICENSE: &str = "RTXFG-Streamline-LICENSE.txt";
 const INTERPOSER: &str = "sl.interposer.dll";
+
+/// Select the native SDK files only. RenoDX does not use Delta's INI or driver profile.
+pub fn miles_streamline_pair(scheme: Option<&str>, version: Option<&str>) -> bool {
+    crate::delta::uses_miles_ini(scheme, version)
+        || (scheme == Some(crate::mfg_unlock::SCHEME)
+            && version.is_some_and(crate::mfg_unlock::supported))
+}
 // These game-supplied companions may coexist with the matching SDK. They are
 // never download targets and must not enter the install or restore journal.
 const GAME_STREAMLINE_PLUGINS: [&str; 2] = ["sl.dlss_nr.dll", "sl.latewarp.dll"];
@@ -110,7 +117,7 @@ fn native_streamline_plan(
         } else if let Some(installed) = core::record(&target.directory)? {
             target.validate_record(&installed)?;
             !installed.cache_pending
-                && crate::delta::uses_miles_ini(
+                && miles_streamline_pair(
                     installed.scheme_id.as_deref(),
                     installed
                         .upstream_version

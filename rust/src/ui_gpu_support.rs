@@ -131,7 +131,16 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "仅适用于 GeForce RTX。RTX 20 的平滑动态需匹配驱动，RTX 50 的神经渲染仅限 Vulkan。带 * 的功能仍在试验中。",
             source: "https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/COMPATIBILITY.md",
         },
-        (rtx_fg_manager::mfg_unlock::SCHEME, "2.0.0") => Guide {
+        (rtx_fg_manager::mfg_unlock::x86::SCHEME, "2.1.1") => Guide {
+            columns: &["显卡系列", "DX9", "DX11", "DLAA"],
+            rows: &[
+                ("RTX 4070 SUPER", &["已测试", "已测试", "已测试"]),
+                ("RTX 20 / 30 / 40 / 50", &["实验性", "实验性", "实验性"]),
+            ],
+            note: "上游实测为 RTX 4070 SUPER。32 位游戏需 DXVK 和 Vulkan，游戏自带 MSAA 需关闭。请勿用于带反作弊的游戏。",
+            source: "https://github.com/mavismmg/MFGAdaUnlock-RenoDx/blob/2.1.1/docs/32-bit-games.md",
+        },
+        (rtx_fg_manager::mfg_unlock::SCHEME, "2.0.0" | "2.1.1") => Guide {
             columns: &["显卡系列", "NVIDIA DLSS-G", "XeMFG (CUDA)", "XeMFG DLSS-G"],
             rows: &[
                 ("RTX 20", &["实验性", "2X–6X", "待验证"]),

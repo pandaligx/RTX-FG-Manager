@@ -14,7 +14,7 @@ mod backups;
 mod models;
 pub use models::NAMES;
 
-fn action_name(action: &str) -> Result<Option<&'static str>> {
+pub(crate) fn action_name(action: &str) -> Result<Option<&'static str>> {
     match action {
         "restore" => Ok(None),
         "4060" => Ok(Some(NAMES[0])),
@@ -210,7 +210,7 @@ fn property(
         Err(e) => Err(e.into()),
     }
 }
-pub fn enumerate() -> Result<Vec<Device>> {
+fn device_rows() -> Result<Vec<Device>> {
     let mut rows = Vec::new();
     devices(|set, dev, id| {
         let driver = property(set, dev, SPDRP_DRIVER)?.context("显示驱动注册表位置无效")?;
@@ -233,6 +233,11 @@ pub fn enumerate() -> Result<Vec<Device>> {
         rows.push(d);
         Ok(())
     })?;
+    Ok(rows)
+}
+
+pub fn enumerate() -> Result<Vec<Device>> {
+    let mut rows = device_rows()?;
     for device in &mut rows {
         let backend = WindowsBackend(device.clone());
         // Read the installed driver's description, not its mutable display
@@ -246,8 +251,13 @@ pub fn enumerate() -> Result<Vec<Device>> {
                 .as_ref()
                 .map(|v| v.data.clone())
         });
-        let current = backend.read("DriverDesc").ok().flatten().map(|v| v.data);
-        device.modified_name = current.filter(|s| original.as_ref().is_some_and(|o| s != o));
+        if let Some(stock) = &original {
+            let fields = FIELDS.map(|f| backend.read(f).ok().flatten());
+            device.modified_name = displayed_alias(&fields, stock);
+            if let Some(alias) = &device.modified_name {
+                device.name.clone_from(alias);
+            }
+        }
         device.original_name = original;
     }
     Ok(rows)
@@ -373,7 +383,31 @@ fn named_value(name: &str, value: &Option<Value>) -> Option<Value> {
     Some(Value { kind, data })
 }
 fn is_our_alias(value: &Option<Value>) -> bool {
-    NAMES.iter().any(|n| *value == named_value(n, value))
+    known_name(value).is_some()
+}
+fn known_name(value: &Option<Value>) -> Option<&'static str> {
+    let v = value.as_ref()?;
+    if v.kind == 3 {
+        return NAMES
+            .iter()
+            .copied()
+            .find(|n| *value == named_value(n, value));
+    }
+    NAMES.iter().copied().find(|n| *n == v.data)
+}
+fn displayed_alias(values: &[Option<Value>; 4], stock: &str) -> Option<String> {
+    // FriendlyName can outlive DriverDesc after a partial restore.
+    values
+        .iter()
+        .filter_map(known_name)
+        .find(|n| *n != stock)
+        .map(str::to_owned)
+        .or_else(|| {
+            values[1]
+                .as_ref()
+                .filter(|v| v.kind != 3 && v.data != stock)
+                .map(|v| v.data.clone())
+        })
 }
 fn same_instance(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     match (a["instance"].as_str(), b["instance"].as_str()) {
@@ -475,6 +509,57 @@ fn migrate_record(
         written: current.clone(),
     })
 }
+// Only an explicit restore can repair missing history. Never infer a name from
+// another card, a UI selection, or a stale backup from another PCI instance.
+fn orphan_restore(
+    b: &impl Backend,
+    identity: &serde_json::Value,
+    current: &Fields,
+) -> Result<Option<Fields>> {
+    if !current.values().any(is_our_alias) {
+        return Ok(None);
+    }
+    let Ok(Some(installed)) = b.driver_description() else {
+        return Ok(None);
+    };
+    if !installed.starts_with("NVIDIA ")
+        || installed.len() > 256
+        || installed.chars().any(char::is_control)
+        || !identity["instance"]
+            .as_str()
+            .is_some_and(backups::is_nvidia_instance)
+    {
+        return Ok(None);
+    }
+    let mut original = current.clone();
+    let mut alias = None;
+    for (field, value) in current {
+        if stock_value(field, value, &installed) {
+            continue;
+        }
+        let Some(candidate) = known_name(value) else {
+            return Ok(None);
+        };
+        if alias
+            .replace(candidate)
+            .is_some_and(|prior| prior != candidate)
+        {
+            return Ok(None);
+        }
+        // Remove the display override. Keep any intact localized INF reference
+        // and preserve the type of other fields, including UTF-16 REG_BINARY.
+        original.insert(
+            field.clone(),
+            if field == "FriendlyName" {
+                None
+            } else {
+                named_value(&installed, value)
+            },
+        );
+    }
+    Ok(alias.map(|_| original))
+}
+
 pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
     if let Some(n) = name {
         ensure!(NAMES.contains(&n), "请选择支持的显示名称")
@@ -492,6 +577,16 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
             record = Some(migrate_record(b, r, &identity, &current)?);
             migrated = true;
         }
+    } else if let Some(original) = orphan_restore(b, &identity, &current)? {
+        ensure!(name.is_none(), "检测到上次修改的名称，请先还原原始名称");
+        record = Some(Record {
+            schema: 2,
+            identity: identity.clone(),
+            original: original.clone(),
+            previous: current.clone(),
+            written: original,
+        });
+        migrated = true;
     }
     let target = if let Some(name) = name {
         let target = current
@@ -512,7 +607,7 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
         })?;
         target
     } else {
-        let mut r = record.context("此显卡没有本工具的名称备份")?;
+        let mut r = record.context("没有名称备份或无法确认需要还原的名称，未修改")?;
         if migrated {
             r.written = r.original.clone();
             ensure!(b.identity()? == identity, "驱动已变化，请刷新后重试");
@@ -533,6 +628,10 @@ pub fn change(b: &mut impl Backend, name: Option<&str>) -> Result<String> {
                 b.write(f, v.as_ref())?;
             }
             ensure!(b.read(f)? == *v, "名称写入后核对失败：{f}")
+        }
+        ensure!(b.identity()? == identity, "驱动已变化，请刷新后重试");
+        for (f, value) in &target {
+            ensure!(b.read(f)? == *value, "名称写入后核对失败：{f}");
         }
         Ok(())
     })();
@@ -593,8 +692,89 @@ impl WindowsBackend {
         result.context("目标显卡不再存在")
     }
 }
-impl Backend for WindowsBackend {
-    fn driver_description(&self) -> Result<Option<String>> {
+// Match both the driver section and its exact hardware ID. Several GPU
+// variants and multiple Windows builds commonly share one NVIDIA INF.
+fn inf_model(text: &str, section: &str, hardware: &str, instance: &str) -> Option<String> {
+    let hardware = hardware.to_ascii_uppercase();
+    let instance = instance.to_ascii_uppercase();
+    if !hardware.starts_with(r"PCI\VEN_10DE&DEV_")
+        || !instance
+            .strip_prefix(&hardware)
+            .is_some_and(|s| s.starts_with(['&', '\\']))
+    {
+        return None;
+    }
+    let mut key = None;
+    let mut strings = false;
+    let mut model = None;
+    for line in text.lines() {
+        let line = line.split(';').next()?.trim();
+        if line.starts_with('[') {
+            strings = line.eq_ignore_ascii_case("[Strings]");
+            continue;
+        }
+        let Some((token, value)) = line.split_once('=') else {
+            continue;
+        };
+        let token = token.trim();
+        if strings {
+            if key.is_some_and(|k: &str| k.eq_ignore_ascii_case(token)) {
+                let value = value.trim().trim_matches('"');
+                if !value.starts_with("NVIDIA ")
+                    || value.contains(['%', '"'])
+                    || model.replace(value).is_some_and(|old| old != value)
+                {
+                    return None;
+                }
+            }
+        } else if let Some((name, ids)) = value.split_once(',')
+            && name.trim().eq_ignore_ascii_case(section)
+            && ids
+                .split(',')
+                .next()?
+                .trim()
+                .eq_ignore_ascii_case(&hardware)
+        {
+            let token = token.strip_prefix('%')?.strip_suffix('%')?;
+            if key
+                .replace(token)
+                .is_some_and(|old| !old.eq_ignore_ascii_case(token))
+            {
+                return None;
+            }
+        }
+    }
+    model.map(str::to_owned)
+}
+
+impl WindowsBackend {
+    fn inf_description(&self) -> Result<Option<String>> {
+        let inf = &self.0.inf;
+        if !regex::Regex::new(r"(?i)^oem[0-9]+\.inf$")?.is_match(inf) {
+            return Ok(None);
+        }
+        let driver = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(self.0.path("DriverDesc")?, KEY_READ | KEY_WOW64_64KEY)?;
+        let section: String = driver.get_value("InfSection")?;
+        let hardware: String = driver.get_value("MatchingDeviceId")?;
+        let mut buf = [0; 1024];
+        // SAFETY: API receives a bounded output slice. Use the system directory,
+        // never an environment override or a caller-supplied directory.
+        let len = unsafe {
+            windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW(Some(&mut buf))
+        } as usize;
+        if len == 0 || len >= buf.len() {
+            return Ok(None);
+        }
+        let path = Path::new(&String::from_utf16(&buf[..len])?)
+            .join("INF")
+            .join(inf);
+        let bytes = crate::core::read_bounded(&path, 16 * 1024 * 1024)?;
+        let (text, _) = crate::diagnostics::decode_ini(&bytes)?;
+        Ok(inf_model(&text, &section, &hardware, &self.0.instance))
+    }
+
+    fn installed_description(&self) -> Result<Option<String>> {
         self.friendly(|set, dev| {
             // SAFETY: Operates on an owned temporary SetupAPI set. Building the
             // installed-driver list only reads metadata; no install/restart API.
@@ -619,8 +799,18 @@ impl Backend for WindowsBackend {
             }
         })
     }
+}
+impl Backend for WindowsBackend {
+    fn driver_description(&self) -> Result<Option<String>> {
+        // Some driver installations expose the mutable label or no class
+        // driver entry. Prefer the exact model from the installed INF.
+        match self.inf_description() {
+            Ok(Some(name)) => Ok(Some(name)),
+            _ => self.installed_description(),
+        }
+    }
     fn identity(&self) -> Result<serde_json::Value> {
-        let current = enumerate()?
+        let current = device_rows()?
             .into_iter()
             .find(|d| d.instance == self.0.instance)
             .context("显卡已断开，请刷新后重试")?;
@@ -647,7 +837,11 @@ impl Backend for WindowsBackend {
     fn write(&mut self, field: &str, value: Option<&Value>) -> Result<()> {
         if field == "FriendlyName" {
             let raw = value.map(Value::raw).transpose()?;
-            return self.friendly(|s, d| {
+            let key = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+                self.0.path("DeviceDesc")?,
+                KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+            )?;
+            self.friendly(|s, d| {
                 // SAFETY: Only the enumerated GPU's FriendlyName property is changed, with a stable encoded buffer.
                 unsafe {
                     SetupDiSetDeviceRegistryPropertyW(
@@ -658,10 +852,13 @@ impl Backend for WindowsBackend {
                     )?;
                 }
                 Ok(())
-            });
+            })?;
+            return flush(&key);
         }
-        let key = RegKey::predef(HKEY_LOCAL_MACHINE)
-            .open_subkey_with_flags(self.0.path(field)?, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
+        let key = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+            self.0.path(field)?,
+            KEY_SET_VALUE | KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+        )?;
         if let Some(v) = value {
             key.set_raw_value(field, &v.raw()?)?;
         } else {
@@ -686,14 +883,23 @@ impl Backend for WindowsBackend {
     }
     fn save(&mut self, r: &Record) -> Result<()> {
         let (k, _) = RegKey::predef(HKEY_LOCAL_MACHINE)
-            .create_subkey_with_flags(BACKUPS, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
-        k.set_value(self.token(), &serde_json::to_string(r)?)?;
+            .create_subkey_with_flags(BACKUPS, KEY_SET_VALUE | KEY_QUERY_VALUE | KEY_WOW64_64KEY)?;
+        let serialized = serde_json::to_string(r)?;
+        ensure!(
+            serialized.encode_utf16().count() < 65536,
+            "显卡名称备份无效"
+        );
+        k.set_value(self.token(), &serialized)?;
         flush(&k)?;
+        ensure!(
+            k.get_value::<String, _>(self.token())? == serialized,
+            "显卡名称备份无效"
+        );
         Ok(())
     }
     fn clear(&mut self) -> Result<()> {
         let k = RegKey::predef(HKEY_LOCAL_MACHINE)
-            .open_subkey_with_flags(BACKUPS, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
+            .open_subkey_with_flags(BACKUPS, KEY_SET_VALUE | KEY_QUERY_VALUE | KEY_WOW64_64KEY)?;
         k.delete_value(self.token())?;
         flush(&k)?;
         Ok(())
@@ -750,6 +956,43 @@ pub fn restore_all() -> Result<()> {
 #[cfg(test)]
 mod windows_read_only_tests {
     use super::*;
+    #[test]
+    fn partial_gpu_restore_exposes_the_alias_even_with_original_driver_desc() {
+        let stock = "NVIDIA GeForce RTX 3070";
+        let clean = [
+            None,
+            named_value(stock, &None),
+            None,
+            named_value("@oem1.inf,%gpu%;NVIDIA GeForce RTX 3070", &None),
+        ];
+        assert_eq!(displayed_alias(&clean, stock), None);
+        for index in 0..4 {
+            let mut values = clean.clone();
+            values[index] = named_value(NAMES[1], &None);
+            assert_eq!(displayed_alias(&values, stock).as_deref(), Some(NAMES[1]));
+        }
+    }
+    #[test]
+    fn gpu_inf_requires_exact_hardware_section_and_unambiguous_model() {
+        let text = "[Models]\n%Other%=Section002,PCI\\VEN_10DE&DEV_2484\n%Card%=Section001, PCI\\VEN_10DE&DEV_2484\n[Strings]\nOther=\"NVIDIA GeForce RTX 5090\"\nCard = \"NVIDIA GeForce RTX 3070\" ; installed";
+        let instance = r"PCI\VEN_10DE&DEV_2484&SUBSYS_000110DE\4&123&0&0008";
+        let parse = |s: &str| inf_model(s, "Section001", r"pci\ven_10de&dev_2484", instance);
+        assert_eq!(parse(text).as_deref(), Some("NVIDIA GeForce RTX 3070"));
+        assert_eq!(parse(&text.replace("Section001", "Section010")), None);
+        assert_eq!(
+            parse(&format!("{text}\nCard=NVIDIA GeForce RTX 5090")),
+            None
+        );
+        assert_eq!(
+            inf_model(
+                text,
+                "Section001",
+                r"PCI\VEN_10DE&DEV_2484",
+                r"PCI\VEN_10DE&DEV_24840\1"
+            ),
+            None
+        );
+    }
     #[test]
     fn desktop_catalogue_and_helper_reject_unknown_names() {
         let unique = NAMES.iter().collect::<std::collections::BTreeSet<_>>();

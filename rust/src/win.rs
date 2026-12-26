@@ -376,6 +376,73 @@ pub fn processes_in_directory(
     }
     Ok(result)
 }
+/// One fresh snapshot for the library. Never terminate a game to change a GPU name.
+pub fn ensure_games_stopped_for_gpu(games: &[crate::scanner::Game]) -> Result<()> {
+    let mut paths = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for g in games {
+        for exe in std::iter::once(&g.exe)
+            .chain(&g.targets)
+            .chain(&g.cleanup_only)
+        {
+            let path = Path::new(exe);
+            if let Some(file) = path.file_name() {
+                names.insert(file.to_string_lossy().to_lowercase());
+                paths.insert(crate::core::key(path));
+            }
+        }
+    }
+    if names.is_empty() {
+        return Ok(());
+    }
+    // SAFETY: Snapshot and process handles are scoped by Handle. Each call
+    // receives an initialized entry or a live, sized UTF-16 buffer.
+    unsafe {
+        let snapshot = Handle(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?);
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        Process32FirstW(snapshot.0, &mut entry)?;
+        loop {
+            let name = from_wide(&entry.szExeFile);
+            if names.contains(&name.to_lowercase()) && entry.th32ProcessID != std::process::id() {
+                let path = OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    entry.th32ProcessID,
+                )
+                .ok()
+                .map(Handle)
+                .and_then(|handle| {
+                    let mut buf = vec![0; 32768];
+                    let mut len = buf.len() as u32;
+                    QueryFullProcessImageNameW(
+                        handle.0,
+                        PROCESS_NAME_WIN32,
+                        PWSTR(buf.as_mut_ptr()),
+                        &mut len,
+                    )
+                    .ok()?;
+                    Some(PathBuf::from(from_wide(&buf[..len as usize])))
+                });
+                ensure!(
+                    path.is_some_and(|p| !paths.contains(&crate::core::key(&p))),
+                    "请先退出游戏再修改或还原显卡名称：{name}"
+                );
+            }
+            match Process32NextW(snapshot.0, &mut entry) {
+                Ok(()) => {}
+                Err(e) if e.code() == windows::core::HRESULT::from_win32(ERROR_NO_MORE_FILES.0) => {
+                    break;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn is_admin() -> bool {
     // SAFETY: IsUserAnAdmin takes no pointers and only queries the current token.
     unsafe { IsUserAnAdmin().as_bool() }
@@ -433,7 +500,10 @@ pub fn elevated_gpu_action(encoded: &str, action: &str) -> Result<()> {
         "无效设备参数"
     );
     ensure!(
-        ["restore", "4060", "5090"].contains(&action),
+        crate::gpu_alias::action_name(action).is_ok()
+            && action
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b':'),
         "无效名称操作"
     );
     let exe = wide(std::env::current_exe()?);

@@ -31,13 +31,21 @@ fn path(target: &core::DeploymentTarget, name: &str) -> Result<PathBuf> {
     let record = core::record(&target.directory)?;
     if record
         .as_ref()
-        .is_some_and(|r| r.backend == crate::mfg_unlock::BACKEND)
+        .is_some_and(|r| crate::mfg_unlock::is_backend(&r.backend))
     {
         ensure!(
             matches!(name, crate::mfg_unlock::CONFIG | crate::mfg_unlock::CORE),
             "MFG Unlock 参数恢复记录的文件范围无效"
         );
-        return core::no_links(&target.directory.join(name));
+        let dir = if record
+            .as_ref()
+            .is_some_and(|r| r.backend == crate::mfg_unlock::x86::BACKEND)
+        {
+            target.directory.join(crate::mfg_unlock::x86::HELPER)
+        } else {
+            target.directory.clone()
+        };
+        return core::no_links(&dir.join(name));
     }
     let modern = record.is_some_and(|r| r.config_name() == rtxmfg::MOD_CONFIG);
     if modern {
@@ -194,7 +202,7 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<()> {
     ensure!(
         matches!(
             record.backend.as_str(),
-            rtxmfg::BACKEND | crate::mfg_unlock::BACKEND
+            rtxmfg::BACKEND | crate::mfg_unlock::BACKEND | crate::mfg_unlock::x86::BACKEND
         ),
         "MFG 参数恢复的方案不匹配"
     );

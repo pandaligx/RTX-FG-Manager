@@ -269,7 +269,15 @@ pub(crate) fn normalized(value: &str) -> String {
 /// Require a graphics import as independent renderer evidence. Dynamically
 /// loaded renderers still use explicit platform or engine declarations.
 pub(crate) fn graphics_import(exe: &Path) -> bool {
-    fn imports(exe: &Path) -> Option<bool> {
+    graphics_api(exe, false).is_some()
+}
+/// Prefer the game's actual graphics import. Engines which load their DLL at
+/// runtime still allow a manual choice in the 32-bit deployment panel.
+pub(crate) fn dxvk_entry(exe: &Path) -> Option<&'static str> {
+    graphics_api(exe, true)
+}
+fn graphics_api(exe: &Path, dxvk_only: bool) -> Option<&'static str> {
+    fn imports(exe: &Path, dxvk_only: bool) -> Option<&'static str> {
         let mut f = File::open(exe).ok()?;
         let dos = bytes::<64>(&mut f, 0)?;
         if &dos[..2] != b"MZ" {
@@ -315,6 +323,7 @@ pub(crate) fn graphics_import(exe: &Path) -> bool {
                 (delta.checked_add(length)? <= size).then(|| raw + delta)
             })
         };
+        let mut selected = None;
         for ix in 0..(size / 20).min(256) {
             let h = bytes::<20>(&mut f, offset(rva + ix * 20, 20)?)?;
             if h == [0; 20] {
@@ -333,22 +342,32 @@ pub(crate) fn graphics_import(exe: &Path) -> bool {
                 .iter()
                 .map(u8::to_ascii_lowercase)
                 .collect::<Vec<_>>();
-            if [
-                b"d3d9.dll".as_slice(),
-                b"d3d11.dll",
-                b"d3d12.dll",
-                b"dxgi.dll",
-                b"opengl32.dll",
-                b"vulkan-1.dll",
+            if let Some(api) = [
+                "d3d9.dll",
+                "d3d11.dll",
+                "d3d12.dll",
+                "dxgi.dll",
+                "opengl32.dll",
+                "vulkan-1.dll",
             ]
-            .contains(&dll.as_slice())
-            {
-                return Some(true);
+            .into_iter()
+            .find(|name| {
+                name.as_bytes() == dll.as_slice()
+                    && (!dxvk_only || crate::mfg_unlock::x86::PROXIES.contains(name))
+            }) {
+                if !dxvk_only {
+                    return Some(api);
+                }
+                // A game can offer both renderers. Import order is not a preference.
+                if selected.is_some_and(|other| other != api) {
+                    return None;
+                }
+                selected = Some(api);
             }
         }
-        Some(false)
+        selected
     }
-    imports(exe).unwrap_or(false)
+    imports(exe, dxvk_only)
 }
 pub(crate) fn probe(exe: &Path, names: &HashSet<String>) -> Option<Entry> {
     if external_pck(&exe.with_extension("pck")) || embedded_pck(exe) {
@@ -381,6 +400,24 @@ mod tests {
         data[576..585].copy_from_slice(b"D3D12.dll");
         fs::write(&exe, &data).unwrap();
         assert!(graphics_import(&exe));
+        assert_eq!(dxvk_entry(&exe), None);
+        let mut legacy = data.clone();
+        legacy[132..134].copy_from_slice(&0x14cu16.to_le_bytes());
+        legacy[148..150].copy_from_slice(&224u16.to_le_bytes());
+        legacy[152..154].copy_from_slice(&0x10bu16.to_le_bytes());
+        legacy.copy_within(392..432, 376);
+        legacy[256..260].copy_from_slice(&0x1000u32.to_le_bytes());
+        legacy[260..264].copy_from_slice(&60u32.to_le_bytes());
+        legacy[576..585].copy_from_slice(b"D3D11.dll");
+        fs::write(&exe, &legacy).unwrap();
+        assert_eq!(dxvk_entry(&exe), Some("d3d11.dll"));
+        legacy[544..548].copy_from_slice(&0x1060u32.to_le_bytes());
+        legacy[608..616].copy_from_slice(b"D3D9.dll");
+        fs::write(&exe, &legacy).unwrap();
+        assert_eq!(dxvk_entry(&exe), None);
+        legacy[576..585].copy_from_slice(b"other.dll");
+        fs::write(&exe, &legacy).unwrap();
+        assert_eq!(dxvk_entry(&exe), Some("d3d9.dll"));
         data[524..528].copy_from_slice(&u32::MAX.to_le_bytes());
         fs::write(&exe, &data).unwrap();
         assert!(!graphics_import(&exe));

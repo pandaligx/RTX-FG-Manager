@@ -41,6 +41,8 @@ const SKIP: &[&str] = &[
     "dlssg_sm75_cache_r2",
     "dlssg_sm75_logs",
     "dlssg_sm75_logs_r2",
+    "mfgunlock-helper64",
+    "mfgunlock-streamline",
 ];
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Game {
@@ -299,7 +301,10 @@ pub fn is_gpu_diagnostic_tool(exe: &Path) -> bool {
 }
 fn auxiliary_exe(name: &str) -> bool {
     let path = Path::new(name);
-    if is_nixxes_reporter(path) || is_gpu_diagnostic_tool(path) {
+    if name.eq_ignore_ascii_case("MFGUnlockHelper64.exe")
+        || is_nixxes_reporter(path)
+        || is_gpu_diagnostic_tool(path)
+    {
         return true;
     }
     let role = executable_role(name);
@@ -369,6 +374,48 @@ mod engine_scan_tests {
         bytes[132..134].copy_from_slice(&0x8664u16.to_le_bytes());
         fs::write(path, bytes).unwrap();
     }
+    #[test]
+    fn mixed_renderers_keep_old_dxvk_install_for_cleanup_only() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let apps = temp.path().join("steamapps");
+        let game = apps.join("common").join("Orchid");
+        let legacy = game.join("win32").join("Orchid.exe");
+        let modern = game.join("win64").join("Orchid.exe");
+        exe(&legacy);
+        let mut pe = fs::read(&legacy)?;
+        pe[132..134].copy_from_slice(&0x14cu16.to_le_bytes());
+        fs::write(&legacy, pe)?;
+        let win32 = legacy.parent().unwrap();
+        fs::create_dir(win32.join(core::OWN))?;
+        let helper = win32.join(crate::mfg_unlock::x86::HELPER);
+        exe(&helper.join("MFGUnlockHelper64.exe"));
+        fs::write(helper.join("libxess_fg.dll"), b"x64 helper")?;
+        fs::write(helper.join("sl.dlss_g.dll"), b"private runtime")?;
+        fs::write(
+            apps.join("appmanifest_123.acf"),
+            "\"appid\" \"123\"\n\"name\" \"Orchid\"\n\"installdir\" \"Orchid\"",
+        )?;
+        let rescan = || {
+            scan_with_records(
+                std::slice::from_ref(&game),
+                &AtomicBool::new(false),
+                |_, _, _| {},
+                vec![Install::new(game.clone(), "Steam", "Orchid")],
+            )
+        };
+        let first = rescan()?;
+        assert_eq!(first.rows.len(), 1);
+        assert_eq!(first.rows[0].targets, [legacy.to_string_lossy()]);
+        assert!(!inspect(&legacy).frame_generation);
+        exe(&modern);
+        let after = rescan()?;
+        assert_eq!(after.rows.len(), 1);
+        assert_eq!(after.rows[0].targets, [modern.to_string_lossy()]);
+        assert_eq!(after.rows[0].cleanup_only, [legacy.to_string_lossy()]);
+        assert_eq!(after.rows[0].deployment_targets().len(), 1);
+        Ok(())
+    }
+
     #[test]
     fn scan_keeps_mixed_case_markers_among_unrelated_assets() -> Result<()> {
         let t = tempfile::tempdir()?;
@@ -945,6 +992,7 @@ pub(crate) fn patch_runtime_directory(name: &str) -> bool {
         "rtxmfg-xess",
         "rtxmfg-streamline",
         "mfgunlock-streamline",
+        "mfgunlock-helper64",
         "mfg-unlocker",
         "optiscaler",
         ".rtx-fg-nr",
@@ -1383,6 +1431,7 @@ fn scan_with_records(
     let mut steam_dirs = HashSet::new();
     let mut engine_entries = HashSet::new();
     let mut platform_entries = HashSet::new();
+    let mut dxvk_games = HashSet::new();
     for root in roots {
         if cancel.load(Ordering::Relaxed) {
             break;
@@ -1505,13 +1554,20 @@ fn scan_with_records(
                     continue;
                 }
                 if let Err(error) = core::pe64(&path, false) {
-                    if error.chain().any(|e| {
-                        e.downcast_ref::<std::io::Error>()
-                            .is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied)
-                    }) {
-                        report.skip(&path, &crate::xbox::access_hint(&path));
+                    if core::is_x86_game(&path)
+                        && (crate::game_engines::dxvk_entry(&path).is_some()
+                            || dir.join(core::OWN).is_dir())
+                    {
+                        dxvk_games.insert(core::key(&path));
+                    } else {
+                        if error.chain().any(|e| {
+                            e.downcast_ref::<std::io::Error>()
+                                .is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied)
+                        }) {
+                            report.skip(&path, &crate::xbox::access_hint(&path));
+                        }
+                        continue;
                     }
-                    continue;
                 }
                 let xbox = crate::xbox::identified(&path);
                 let wegame = crate::game_installations::wegame_renderer(&path);
@@ -1715,6 +1771,8 @@ fn scan_with_records(
         }
         let mut targets = Vec::new();
         let mut directories = HashSet::new();
+        let mut legacy_targets = Vec::new();
+        let mut legacy_dirs = HashSet::new();
         for row in &rows {
             let path = Path::new(&row.exe);
             let unreal = unreal_binary_dir(path.parent().unwrap())
@@ -1751,9 +1809,18 @@ fn scan_with_records(
             {
                 continue;
             }
-            if directories.insert(core::key(path.parent().unwrap())) {
+            let directory = core::key(path.parent().unwrap());
+            if dxvk_games.contains(&core::key(path)) {
+                if legacy_dirs.insert(directory) {
+                    legacy_targets.push(row.exe.clone());
+                }
+            } else if directories.insert(directory) {
                 targets.push(row.exe.clone());
             }
+        }
+        // A launcher with both architectures must never receive a mixed deployment.
+        if targets.is_empty() {
+            targets = std::mem::take(&mut legacy_targets);
         }
         if targets.is_empty() {
             continue;
@@ -1764,6 +1831,15 @@ fn scan_with_records(
             .expect("first deployment target belongs to scan group");
         // The first surviving renderer is the display icon and parameter target.
         primary.targets = targets;
+        // Preserve the recovery path if a game gains a 64-bit renderer after
+        // the user installed the 32-bit helper in a separate subdirectory.
+        primary
+            .cleanup_only
+            .extend(legacy_targets.into_iter().filter(|exe| {
+                Path::new(exe).parent().is_some_and(|dir| {
+                    !directories.contains(&core::key(dir)) && has_deployment_files(dir)
+                })
+            }));
         primary.repair_renderer();
         report.rows.push(primary);
     }

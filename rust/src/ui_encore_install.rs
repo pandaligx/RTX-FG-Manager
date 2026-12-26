@@ -12,7 +12,7 @@ impl Manager {
         let choices = Rc::new(RefCell::new(plan.choices.clone()));
         let dlssg_options = plan.dlssg_options.clone();
         let opti_options = plan.opti_options.clone();
-        let selected_native = Rc::new(RefCell::new(NativeSelections::default()));
+        let selected_native = Rc::new(RefCell::new(NativeSelections::for_dialog(&dlssg_options)));
         let title = match (
             plan.choices.is_empty(),
             dlssg_options.is_empty(),
@@ -263,6 +263,7 @@ fn dlssg_components(
             );
         }
         if route == Route::Native
+            && !option.miles_profile
             && !option
                 .unavailable
                 .contains_key(&NativeComponent::FrameGeneration)

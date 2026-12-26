@@ -1,12 +1,12 @@
 {
   "default_scheme": "upstream-0.3.5-310-9",
   "index": {
-    "bytes": 327147,
-    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-0b271a712924e363c8af.json",
-    "sha256": "1cdcde9415453f8d689e51937b92002e0a3aeb0d5f6a98536ccfef63a64803e8",
-    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-0b271a712924e363c8af.json"
+    "bytes": 331882,
+    "fallback_url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/bundles-79c6c158cdf173310012.json",
+    "sha256": "631b1351df7ba9bc50ee5c124459786bb5971ecab9ce4dbcff40c2c63b239820",
+    "url": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/bundles-79c6c158cdf173310012.json"
   },
-  "revision": "bundles-0b271a712924e363c8af",
+  "revision": "bundles-79c6c158cdf173310012",
   "schema": 3,
   "schemes": [
     {
@@ -635,6 +635,12 @@
       ],
       "capabilities": [],
       "defaults": {},
+      "history": [
+        {
+          "archive": "mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
+          "min_manager_version": "4.3.63"
+        }
+      ],
       "id": "mfg-unlock-renodx",
       "min_manager_version": "4.3.62",
       "name": "MFG Unlock (RenoDX) · 2.0.0",
@@ -645,7 +651,41 @@
         "ru": "MFG Unlock (RenoDX) · 2.0.0",
         "zh": "MFG Unlock (RenoDX) · 2.0.0"
       },
-      "profile": "mfg_unlock_ini"
+      "profile": "mfg_unlock_ini",
+      "releases": [
+        {
+          "archives": [
+            "mfg-unlock-renodx-2.1.1-standalone-de4e91efd2f7.zip"
+          ],
+          "min_manager_version": "4.3.63",
+          "name": "MFG Unlock (RenoDX) · 2.1.1",
+          "names": {
+            "en": "MFG Unlock (RenoDX) · 2.1.1",
+            "ja": "MFG Unlock (RenoDX) · 2.1.1",
+            "ko": "MFG Unlock (RenoDX) · 2.1.1",
+            "ru": "MFG Unlock (RenoDX) · 2.1.1",
+            "zh": "MFG Unlock (RenoDX) · 2.1.1"
+          }
+        }
+      ]
+    },
+    {
+      "archives": [
+        "mfg-unlock-renodx-2.1.1-x86-dxvk-c399be2bba73.zip"
+      ],
+      "capabilities": [],
+      "defaults": {},
+      "id": "mfg-unlock-renodx-x86",
+      "min_manager_version": "4.3.63",
+      "name": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+      "names": {
+        "en": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ja": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ko": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ru": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "zh": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1"
+      },
+      "profile": "mfg_unlock32_ini"
     }
   ],
   "sources": {

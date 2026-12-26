@@ -1022,6 +1022,11 @@ impl Manager {
             return;
         };
         let id = self.c.project_package(&p.scheme_id).scheme_id.clone();
+        if self.c.x86_target(self.c.focus.as_deref())
+            != (id == rtx_fg_manager::mfg_unlock::x86::SCHEME)
+        {
+            return;
+        }
         if !self.c.catalog.supports_series(&id, series) {
             self.c.notice = Some(self.c.text("此方案不支持当前显卡系列，请选择兼容方案。"));
             return;
@@ -1069,18 +1074,22 @@ impl Manager {
                     return;
                 }
                 if let Some((target, name)) = gpu_choice(&self.c, action) {
+                    #[cfg(windows)]
+                    let games = self.c.games.clone();
                     self.c.busy = true;
                     self.c.critical = true;
                     self.c.channel.operation(move |c| {
+                        #[cfg(windows)]
+                        win::ensure_games_stopped_for_gpu(&games)?;
                         match gpu_alias::apply_with_elevation(target, name) {
                             Ok(s) => {
                                 c.send(Event::Log(s));
                                 c.send(Event::Notice("修改和还原后请重启电脑。".into()));
-                                if let Ok(d) = gpu_alias::enumerate() {
-                                    c.send(Event::Devices(d));
-                                }
                             }
                             Err(e) => c.send(Event::Warning(e.to_string())),
+                        }
+                        if let Ok(d) = gpu_alias::enumerate() {
+                            c.send(Event::Devices(d));
                         }
                         Ok(())
                     });
@@ -2535,10 +2544,24 @@ impl Manager {
                     .child(self.t("仅修改当前选中游戏的此方案参数。")),
             );
             for param in context.parameters() {
-                if context.profile == rtx_fg_manager::mfg_unlock::PROFILE
-                    && !context.parameter_enabled(param.key, &options)
-                {
-                    continue;
+                if rtx_fg_manager::mfg_unlock::is_profile(&context.profile) {
+                    let versions = self
+                        .c
+                        .focus
+                        .as_ref()
+                        .and_then(|exe| self.c.deployments.get(exe))
+                        .and_then(|d| d.parameter_versions.get(&context.scheme))
+                        .filter(|v| !v.is_empty());
+                    let supports =
+                        |v: &str| rtx_fg_manager::mfg_unlock::supports_field(param.key, v);
+                    if !context.parameter_enabled(param.key, &options)
+                        || !versions.map_or_else(
+                            || supports(self.c.current_package().release()),
+                            |v| v.iter().all(|s| supports(s)),
+                        )
+                    {
+                        continue;
+                    }
                 }
                 if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE
                     && rtx_fg_manager::optiscaler_nr::field_since(param.key).is_some()
@@ -2747,6 +2770,7 @@ impl Manager {
             .when(self.c.boolean("preset_help_open", false), |d| d.child(Alert::info("preset-inline-help", self.t(if context.profile == rtx_fg_manager::rtxmfg::PROFILE {
                 "独立安装按 Backspace 打开菜单。插件模式在 OptiScaler 中选择帧生成输出。"
             } else if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE { rtx_fg_manager::optiscaler_nr::HELP
+            } else if context.profile == rtx_fg_manager::mfg_unlock::x86::PROFILE { rtx_fg_manager::mfg_unlock::x86::HELP
             } else if context.profile == rtx_fg_manager::mfg_unlock::PROFILE { rtx_fg_manager::mfg_unlock::HELP
             } else if context.profile == rtx_fg_manager::anr::PROFILE {
                 "ANR FG：Insert（Ins）打开菜单。游戏内开启帧生成；默认最高6X，实际倍率由游戏请求。修改参数后重启游戏。"
@@ -2972,7 +2996,8 @@ impl Manager {
         let allowed = catalog.proxies(&id);
         let single = catalog.selection_limit(&id) == 1;
         let standalone = id == mfg_unlock::SCHEME;
-        let protected = standalone
+        let dxvk = id == mfg_unlock::x86::SCHEME;
+        let protected = (standalone || dxvk)
             && self.c.focus.as_ref().is_some_and(|exe| {
                 self.c
                     .evidence
@@ -2994,7 +3019,11 @@ impl Manager {
                 continue;
             }
             let direct3d = standalone && mfg_unlock::direct3d_entry(n);
-            let tooltip = if direct3d && protected {
+            let tooltip = if dxvk && protected {
+                self.t(mfg_unlock::x86::BLOCKED)
+            } else if dxvk {
+                self.t(mfg_unlock::x86::HELP)
+            } else if direct3d && protected {
                 self.t(mfg_unlock::PROTECTED_WARNING)
             } else if direct3d {
                 self.t(mfg_unlock::DIRECT3D_WARNING)
@@ -3014,11 +3043,19 @@ impl Manager {
                             .min_h(rems(1.5))
                             .min_w_0()
                             .truncate()
-                            .child(n),
+                            .child(if dxvk {
+                                if n == "d3d9.dll" {
+                                    "DX9 · d3d9.dll"
+                                } else {
+                                    "DX11 · d3d11.dll"
+                                }
+                            } else {
+                                n
+                            }),
                     )
                     .tooltip(tooltip)
                     .checked(proxies.iter().any(|s| s == n))
-                    .disabled(self.c.busy)
+                    .disabled(self.c.busy || (dxvk && protected))
                     .w_full()
                     .min_w_0()
                     .flex_shrink_0()
@@ -3070,6 +3107,14 @@ impl Manager {
             "仅用 version.dll，不要改名或混装其他 DLL。"
         } else if self.c.parameter_profile() == rtx_fg_manager::optiscaler_nr::PROFILE {
             rtx_fg_manager::optiscaler_nr::HELP
+        } else if dxvk {
+            if protected {
+                mfg_unlock::x86::BLOCKED
+            } else if proxies.is_empty() {
+                "未识别游戏的 DirectX 版本，请选择 DX9 或 DX11。"
+            } else {
+                mfg_unlock::x86::HELP
+            }
         } else if protected {
             mfg_unlock::PROTECTED_WARNING
         } else if standalone && proxies.iter().any(|n| mfg_unlock::direct3d_entry(n)) {
@@ -3485,6 +3530,10 @@ impl Manager {
         let items = schemes
             .iter()
             .enumerate()
+            .filter(|(_, p)| {
+                self.c.x86_target(self.c.focus.as_deref())
+                    == (p.scheme_id == rtx_fg_manager::mfg_unlock::x86::SCHEME)
+            })
             .filter(|(_, p)| self.c.catalog.project(&p.scheme_id) == p.scheme_id)
             .map(|(i, p)| {
                 (
@@ -4143,8 +4192,8 @@ impl Manager {
                     ),
             );
         }
-        panel = panel
-            .child(
+        if !self.c.x86_target(self.c.focus.as_deref()) {
+            panel = panel.child(
                 self.button(
                     "runtime-files",
                     "DLSS / XeSS 运行库",
@@ -4154,8 +4203,9 @@ impl Manager {
                 .small()
                 .w_full()
                 .disabled(self.c.busy || self.c.focus.is_none()),
-            )
-            .child(self.proxy_panel(window, cx));
+            );
+        }
+        panel = panel.child(self.proxy_panel(window, cx));
         if self.c.cloud_scheme().starts_with("upstream") {
             panel =
                 panel.child(Alert::info("upstream-scope", self.t("此版本仅支持 DX12。")).small());
@@ -4631,6 +4681,23 @@ impl Manager {
             if matches!(version.as_str(), "0.10.16" | "0.10.17") {
                 sections.push((self.t("多轮神经渲染"), self.t("选择运行两轮或三轮后可分别设置画质。复用首轮计算需要 DX12 和兼容的神经渲染运行库，请让各轮分辨率设置保持自动。重复上次变化时，该轮不再运行模型。")));
             }
+        } else if profile == rtx_fg_manager::mfg_unlock::x86::PROFILE {
+            sections = vec![
+                (
+                    self.t("当前方案"),
+                    self.c.cloud_label(self.c.current_package()).into(),
+                ),
+                (
+                    self.t("使用说明"),
+                    self.t(rtx_fg_manager::mfg_unlock::x86::HELP),
+                ),
+                (self.t("DX9"), "d3d9.dll".into()),
+                (self.t("DX11"), "d3d11.dll + dxgi.dll".into()),
+                (
+                    self.t("DLAA"),
+                    self.t("请在游戏里关闭 MSAA。只用 DLAA 时，关闭「生成中间帧」。"),
+                ),
+            ];
         } else if profile == rtx_fg_manager::mfg_unlock::PROFILE {
             sections = vec![
                 (self.t("当前方案"),self.c.cloud_label(self.c.current_package()).into()),
@@ -4639,6 +4706,12 @@ impl Manager {
                 (self.t("倍率上限"),self.t("选了高倍率仍只有 2X？请同时更新 DLSS 帧生成和 Streamline 原生插件。")),
                 (self.t("兼容性"),self.t("游戏没有 DLSS 帧生成时，可在安装时勾选「补充帧生成」。已有 ReShade 的游戏请先处理冲突。")),
             ];
+            if self.c.current_package().release() == "2.1.1" {
+                sections.push((
+                    self.t("DLAA"),
+                    self.t("保留「补充帧生成」，关闭「生成中间帧」，即可单独使用 DLSS 或 DLAA。"),
+                ));
+            }
         } else if profile == rtx_fg_manager::anr::PROFILE {
             sections = vec![
                 (self.t("当前方案"), self.c.cloud_label(self.c.current_package()).into()),
@@ -5028,6 +5101,12 @@ impl Manager {
                 "reset_manager" => {
                     "请先退出所有游戏。将卸载已记录的补丁，还原运行库和当前显卡名称，清空设置、登录状态与缓存并重启。未连接显卡的名称备份会保留。"
                 }
+                #[cfg(windows)]
+                "restore" => {
+                    "请先退出游戏。若备份缺失，将用当前显卡驱动的原名修复可识别的残留名称。还原后请重启电脑。"
+                }
+                #[cfg(windows)]
+                "alias" => "请先退出游戏。仅修改显卡显示名称，修改后请重启电脑。",
                 _ => "仅修改 Windows 显示名称，不改变显卡性能或硬件能力。修改和还原后请重启电脑。",
             };
             let mut message = self.c.text(text);
@@ -5042,7 +5121,9 @@ impl Manager {
                 ));
             }
             if let Some((device, alias)) = gpu_choice(&self.c, &a) {
-                let target = alias.map_or_else(|| self.c.text("还原原始名称"), str::to_owned);
+                let target = alias
+                    .or(device.original_name.as_deref())
+                    .map_or_else(|| self.c.text("还原原始名称"), str::to_owned);
                 message.push_str(&format!("\n\n{} → {}", device.name, target));
             }
             if a == "delete_cleanup" {

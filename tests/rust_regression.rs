@@ -804,6 +804,162 @@ fn renamed_gpu() -> Result<FakeGpu> {
     b.id = Some(driver_identity("0002"));
     Ok(b)
 }
+#[cfg(windows)]
+fn interrupted_3070() -> FakeGpu {
+    let model = "NVIDIA GeForce RTX 3070";
+    let mut id = driver_identity("0001");
+    id["instance"] = serde_json::json!(r"PCI\VEN_10DE&DEV_2484&SUBSYS_000110DE\4&123&0&0008");
+    let mut b = FakeGpu {
+        id: Some(id),
+        installed_name: Some(model.into()),
+        ..Default::default()
+    };
+    for f in gpu_alias::FIELDS {
+        b.fields.insert(f.into(), registry_name(model));
+    }
+    b.fields.insert(
+        "DeviceDesc".into(),
+        registry_name("@oem0001.inf,%gpu%;NVIDIA GeForce RTX 3070"),
+    );
+    b.fields.insert(
+        "FriendlyName".into(),
+        registry_name("NVIDIA GeForce RTX 5090"),
+    );
+    b
+}
+#[test]
+#[cfg(windows)]
+fn gpu_interrupted_3070_restores_orphaned_5090_without_overwriting_inf() -> Result<()> {
+    let mut b = interrupted_3070();
+    let mut expected = b.fields.clone();
+    expected.insert("FriendlyName".into(), None);
+    gpu_alias::change(&mut b, None)?;
+    assert_eq!(b.fields, expected);
+    assert!(b.record.is_none());
+    Ok(())
+}
+#[cfg(windows)]
+#[test]
+fn gpu_all_partial_restore_combinations_recover_and_can_rename_again() -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let binary = |name: &str| {
+        Some(gpu_alias::Value {
+            kind: 3,
+            data: STANDARD.encode(
+                win::wide(name)
+                    .into_iter()
+                    .flat_map(u16::to_le_bytes)
+                    .collect::<Vec<_>>(),
+            ),
+        })
+    };
+    let stock = "NVIDIA GeForce RTX 3070";
+    for mask in 1..16 {
+        let mut b = interrupted_3070();
+        b.fields.insert("FriendlyName".into(), None);
+        b.fields
+            .insert("HardwareInformation.AdapterString".into(), binary(stock));
+        let mut expected = b.fields.clone();
+        for (i, field) in gpu_alias::FIELDS.iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                b.fields.insert(
+                    (*field).into(),
+                    if i == 2 {
+                        binary(gpu_alias::NAMES[1])
+                    } else {
+                        registry_name(gpu_alias::NAMES[1])
+                    },
+                );
+                if i == 3 {
+                    expected.insert("DeviceDesc".into(), registry_name(stock));
+                }
+            }
+        }
+        let before = b.fields.clone();
+        assert!(gpu_alias::change(&mut b, Some(gpu_alias::NAMES[0])).is_err());
+        assert_eq!(b.fields, before);
+        assert!(b.record.is_none());
+        gpu_alias::change(&mut b, None)?;
+        assert_eq!(b.fields, expected, "mask {mask}");
+        gpu_alias::change(&mut b, Some(gpu_alias::NAMES[1]))?;
+        gpu_alias::change(&mut b, None)?;
+        assert_eq!(b.fields, expected);
+    }
+    Ok(())
+}
+#[cfg(windows)]
+#[test]
+fn gpu_orphan_restore_journals_before_repair_and_can_retry_after_interruption() -> Result<()> {
+    let mut b = interrupted_3070();
+    b.fields
+        .insert("DeviceDesc".into(), registry_name(gpu_alias::NAMES[1]));
+    let before = b.fields.clone();
+    b.fail = Some("FriendlyName".into());
+    assert!(gpu_alias::change(&mut b, None).is_err());
+    assert_eq!(b.fields, before);
+    let serialized = serde_json::to_vec(b.record.as_ref().unwrap())?;
+    b.record = Some(serde_json::from_slice(&serialized)?);
+    b.fields.insert(
+        "DeviceDesc".into(),
+        registry_name("NVIDIA GeForce RTX 3070"),
+    );
+    gpu_alias::change(&mut b, None)?;
+    assert_eq!(b.fields["FriendlyName"], None);
+    assert!(b.record.is_none());
+    Ok(())
+}
+#[cfg(windows)]
+#[test]
+fn gpu_orphan_restore_refuses_ambiguous_or_unverified_names() {
+    for case in 0..5 {
+        let mut b = interrupted_3070();
+        match case {
+            0 => b.installed_name = None,
+            1 => {
+                b.fields
+                    .insert("DeviceDesc".into(), registry_name("external label"));
+            }
+            2 => {
+                b.fields
+                    .insert("DriverDesc".into(), registry_name(gpu_alias::NAMES[0]));
+            }
+            3 => b.id = None,
+            _ => {
+                b.fields.insert("FriendlyName".into(), None);
+            }
+        }
+        let before = b.fields.clone();
+        assert!(gpu_alias::change(&mut b, None).is_err());
+        assert_eq!(b.fields, before);
+        assert!(b.record.is_none());
+    }
+}
+#[cfg(windows)]
+#[test]
+fn gpu_guard_detects_live_secondary_game_executable_and_allows_exit() -> Result<()> {
+    use std::process::{Command, Stdio};
+    let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+        .join("System32")
+        .join("more.com");
+    let mut child = Command::new(&exe)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?;
+    let mut game = scanner::Game {
+        exe: r"C:\fake\launcher.exe".into(),
+        targets: vec![exe.display().to_string()],
+        ..Default::default()
+    };
+    let blocked = win::ensure_games_stopped_for_gpu(std::slice::from_ref(&game));
+    game.targets[0] = r"C:\fake\more.com".into();
+    let unrelated = win::ensure_games_stopped_for_gpu(std::slice::from_ref(&game));
+    drop(child.stdin.take());
+    child.wait()?;
+    assert!(blocked.unwrap_err().to_string().contains("请先退出游戏"));
+    unrelated?;
+    game.targets[0] = exe.display().to_string();
+    win::ensure_games_stopped_for_gpu(&[game])
+}
 #[test]
 fn gpu_pascal_names_round_trip_in_both_directions() -> Result<()> {
     for model in [

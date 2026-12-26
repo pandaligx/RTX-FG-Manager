@@ -140,6 +140,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn renodx_compatibility_errors_preserve_the_specific_file_or_setting() {
+        for locale in ["en", "ru", "ja", "ko"] {
+            let tr = Translator::new(locale);
+            for (prefix, detail) in [
+                ("此版本不支持分享参数：", "ada_jitter"),
+                ("运行库文件校验失败：", "sl.dlss.dll"),
+                ("已有其他文件占用 DLL 入口，请先处理冲突：", "dxgi.dll"),
+            ] {
+                let key = format!("{prefix}{detail}");
+                let msg = tr.t(&key);
+                assert_ne!(msg, key, "{locale}");
+                assert!(
+                    msg.contains(detail) && !msg.contains('{'),
+                    "{locale}: {msg}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn sharing_and_detection_labels_follow_the_selected_language() {
         let keys = [
             "访问他的抖音",
@@ -164,6 +184,11 @@ mod tests {
             "取消全选搜索结果",
             "没有匹配的游戏",
             "更多操作",
+            "生成中间帧",
+            "未启用原生 DLSS 时估算深度和运动（需重启）",
+            "亚像素抖动（文字闪烁时关闭）",
+            crate::mfg_unlock::x86::HELP,
+            crate::mfg_unlock::x86::BLOCKED,
         ];
         let english = Translator::new("en");
         for locale in ["en", "ru", "ja", "ko"] {

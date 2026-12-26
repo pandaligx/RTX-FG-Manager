@@ -41,6 +41,10 @@ pub const PROFILES: &[(&str, &str)] = &[
     ),
     (crate::anr::SCHEME, crate::anr::PROFILE),
     (crate::mfg_unlock::SCHEME, crate::mfg_unlock::PROFILE),
+    (
+        crate::mfg_unlock::x86::SCHEME,
+        crate::mfg_unlock::x86::PROFILE,
+    ),
     (crate::optiscaler_nr::SCHEME, crate::optiscaler_nr::PROFILE),
 ];
 
@@ -48,7 +52,9 @@ pub const MFG_161_COMPAT: &str = "mfg-unlocker-1.6.1-compat";
 
 pub fn validate_scheme_version(scheme: &str, version: &str) -> Result<()> {
     ensure!(
-        scheme != crate::mfg_unlock::SCHEME || version == "2.0.0",
+        (scheme != crate::mfg_unlock::SCHEME || crate::mfg_unlock::supported(version))
+            && (scheme != crate::mfg_unlock::x86::SCHEME
+                || version == crate::mfg_unlock::x86::VERSION),
         "MFG Unlock 版本不匹配"
     );
     ensure!(
@@ -274,7 +280,7 @@ pub fn execute_with_options(
             crate::silver_palace::check_shared(target, &recipe.scheme, &version, &normalized)?;
         }
         if action.installs() {
-            core::preflight_install_at(target, entries)?;
+            core::preflight_for_scheme(target, entries, &recipe.scheme)?;
         } else {
             let record = core::record(&target.directory)?.context("请先安装当前方案再应用参数")?;
             target.validate_record(&record)?;
@@ -464,12 +470,12 @@ pub fn execute_with_options(
             // No shared overrides in this phase. Existing user configuration is
             // retained until dependencies are ready and all values validated.
             let mut files = prepared.files.clone();
-            if prepared.backend == crate::mfg_unlock::BACKEND
+            if crate::mfg_unlock::is_backend(&prepared.backend)
                 && options.language == "zh-CN"
                 && core::record(&target.directory)?.is_none()
             {
                 let file = files
-                    .get_mut(crate::mfg_unlock::CONFIG)
+                    .get_mut(core::config_name(&prepared.backend))
                     .context("MFG Unlock 配置不完整")?;
                 *file = crate::mfg_unlock::configure(
                     file,
@@ -666,6 +672,9 @@ pub fn supported(profile: &str, key: &str, version: &str) -> bool {
     if profile == encore::PROFILE {
         return encore::field(key).is_some_and(|f| encore::field_available(f, Some(version)));
     }
+    if crate::mfg_unlock::is_profile(profile) {
+        return crate::mfg_unlock::supports_field(key, version);
+    }
     if profile == crate::optiscaler_nr::PROFILE {
         return crate::optiscaler_nr::supports_field(key, version);
     }
@@ -802,6 +811,10 @@ impl Snapshot {
                 .any(|key| self.values.get(*key).is_some_and(|v| v == "1"))
     }
     pub fn requires_xemfg(&self) -> bool {
+        // The x86 package owns an isolated, mandatory helper runtime.
+        if self.profile == crate::mfg_unlock::x86::PROFILE {
+            return false;
+        }
         self.values.get("rtx_xemfg").is_some_and(|v| v == "1")
             || self
                 .values
@@ -934,6 +947,10 @@ pub fn contracts() -> Value {
                 if p.key == "smoothMotionForce" {
                     rule["until"] = json!("1.2.0-beta.1");
                 }
+            } else if profile == crate::mfg_unlock::PROFILE
+                && !crate::mfg_unlock::supports_field(p.key, "2.0.0")
+            {
+                rule["since"] = json!("2.1.1");
             } else if profile == rtxmfg::PROFILE {
                 if matches!(
                     p.key,

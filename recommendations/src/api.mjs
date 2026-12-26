@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {requiredRenoTier} from './renodx.mjs';
 import {presetMetadata} from './presets.mjs';
 import { ApiError, exact, need, recipe, gameId, text, uuid, legacyNotes, NOTES_LIMIT, creatorLinks as validateLinks } from './contracts.mjs';
 import { hasYanyunKit } from './runtimes.mjs';
@@ -91,7 +92,7 @@ export function createApi(db, options) {
     }
     if (method==='GET' && route==='/v1/discover') return discover(url,t);
     if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
-    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, opti01017:1, mfg180:1, renoDx:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, opti01017:1, mfg180:1, renoDx:1, renoDx21:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'POST' && route === '/v1/auth/code') return auth.request(body,ip);
     if (method === 'POST' && route === '/v1/auth/verify') return auth.verify(body,ip);
@@ -120,9 +121,10 @@ export function createApi(db, options) {
       ...(linksV1 ? {linkedProfiles:profiles(id)} : {})});
     const feedback=headers['x-rtxfg-feedback'];
     const supportsKit = feedback === '16' && headers['x-rtxfg-yanyun-nr'] === '1';
-    const supportsReno = feedback === '16' && headers['x-rtxfg-renodx'] === '1';
+    const renoTier = feedback!=='16' || headers['x-rtxfg-renodx']!=='1' ? 0 :
+      (headers['x-rtxfg-renodx-21']==='1' ? 2 : 1);
     const checkCompatibility = content => need((supportsKit || !hasYanyunKit(content.runtimes)) &&
-      (supportsReno || content.scheme!=='mfg-unlock-renodx'),'client_update_required',409);
+      requiredRenoTier(content)<=renoTier,'client_update_required',409);
     const delta041=headers['x-rtxfg-delta041']==='1';
     const supportsDelta6=headers['x-rtxfg-delta6']==='1';
     const delta6=content=>content.scheme==='rtxfg-0.4.1-dx12-vulkan' && content.presets
@@ -266,7 +268,7 @@ export function createApi(db, options) {
       need(!(mine || reported) || user,'login_required',401);
       const group=crossStore?games.ids(game):[game];
       const sort = url.searchParams.get('sort') || 'likes';
-      const {rows,total,nextOffset}=feed({game,canonical:games.resolve(game),group,sort,offset,mine,reported,user,supportsKit,supportsReno,crossStore,t});
+      const {rows,total,nextOffset}=feed({game,canonical:games.resolve(game),group,sort,offset,mine,reported,user,supportsKit,renoTier,crossStore,t});
       // Do not advertise a cursor which that client would reject on receipt.
       return { items: rows.map(row=>card(row,game)), total,nextOffset:nextOffset>maxOffset ? null : nextOffset,
         ...(cardsV2 && crossStore && offset===0 && group.length<=512 ? {groupKeys:group} : {}),
@@ -277,7 +279,7 @@ export function createApi(db, options) {
       if(crossStore) {
         const q=text(url.searchParams.get('q') || '',120);
         const ids=index(JSON.stringify(['games',q,supportsKit]),t,()=>games.matches(q,false,supportsKit));
-        return {items:ids.map(id=>games.describe(id,false,supportsKit,supportsReno))};
+        return {items:ids.map(id=>games.describe(id,false,supportsKit,renoTier))};
       }
       const q = text(url.searchParams.get('q') || '',120);
       need(q.length>=2,'query_too_short');
@@ -285,7 +287,7 @@ export function createApi(db, options) {
       refresh();
       const rows = db.prepare(`SELECT raw id,name,
         SUM(classic - (SELECT count(*) FROM rank_cards c WHERE c.raw=n.raw AND c.gameName=n.name
-          AND c.scheme='mfg-unlock-renodx')) recipes FROM rank_names n
+          AND c.scheme IN ('mfg-unlock-renodx','mfg-unlock-renodx-x86'))) recipes FROM rank_names n
         WHERE classic>0 AND name LIKE ? ESCAPE '\\' GROUP BY raw HAVING recipes>0 ORDER BY recipes DESC LIMIT 20`).all('%'+escaped+'%');
       return { items:rows };
     }

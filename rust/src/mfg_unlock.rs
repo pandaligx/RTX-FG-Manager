@@ -11,7 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod x86;
 pub const SCHEME: &str = "mfg-unlock-renodx";
+pub const VERSION: &str = "2.1.1";
 pub const PROFILE: &str = "mfg_unlock_ini";
 pub const BACKEND: &str = "mfg_unlock";
 pub const SOURCE: &str = "https://github.com/mavismmg/MFGAdaUnlock-RenoDx";
@@ -52,6 +54,21 @@ pub const LOGS: &[&str] = &[
     "MFGAdaUnlock-crash.txt",
 ];
 
+pub fn supported(version: &str) -> bool {
+    matches!(version, "2.0.0" | VERSION)
+}
+pub fn supports_field(key: &str, version: &str) -> bool {
+    match key {
+        "ada_scene_fg" | "ada_scene_force" | "ada_jitter" => version == VERSION,
+        _ => supported(version),
+    }
+}
+pub fn is_backend(backend: &str) -> bool {
+    matches!(backend, BACKEND | x86::BACKEND)
+}
+pub fn is_profile(profile: &str) -> bool {
+    matches!(profile, PROFILE | x86::PROFILE)
+}
 pub fn parameters() -> Vec<Parameter> {
     let field = |key, section, ini_key, label, default, choices| Parameter {
         key,
@@ -183,6 +200,30 @@ pub fn parameters() -> Vec<Parameter> {
                 ("ultra_performance", "超高性能"),
             ],
         ),
+        field(
+            "ada_scene_fg",
+            "SceneFeed",
+            "FrameGeneration",
+            "生成中间帧",
+            "1",
+            toggle(),
+        ),
+        field(
+            "ada_scene_force",
+            "SceneFeed",
+            "Force",
+            "未启用原生 DLSS 时估算深度和运动（需重启）",
+            "0",
+            toggle(),
+        ),
+        field(
+            "ada_jitter",
+            "SceneFeed",
+            "Jitter",
+            "亚像素抖动（文字闪烁时关闭）",
+            "1",
+            toggle(),
+        ),
         field("ada_nr", "DLSS5", "Enabled", "DLSS 神经渲染", "0", toggle()),
         field(
             "ada_nr_scale",
@@ -283,8 +324,9 @@ pub fn enabled(key: &str, values: &Values) -> bool {
         "ada_dynamic" | "ada_fg" => method == "DLSSG",
         "ada_target" | "ada_max" => dynamic,
         "ada_cap" => !cuda && !dynamic,
-        "ada_sr" => on("ada_add_fg") && !cuda,
-        "ada_sr_mode" => enabled("ada_sr", values) && on("ada_sr"),
+        "ada_sr" | "ada_scene_fg" => on("ada_add_fg") && !cuda,
+        "ada_scene_force" => on("ada_add_fg"),
+        "ada_jitter" | "ada_sr_mode" => enabled("ada_sr", values) && on("ada_sr"),
         "ada_nr_scale" => on("ada_nr"),
         _ => true,
     }
@@ -331,12 +373,42 @@ pub fn read(bytes: &[u8]) -> Result<Values> {
 }
 
 pub fn read_at(target: &DeploymentTarget) -> Result<Values> {
-    let mut v = read(&core::read_config(&target.directory.join(CONFIG))?)?;
-    v.extend(read_ini(
-        &core::read_config(&target.directory.join(CORE))?,
-        true,
-    )?);
+    let mut v = values_at(&target.directory)?;
+    if let Some(record) = core::record(&target.directory)?
+        && let Some(version) = record.upstream_version.or(record.payload_version)
+    {
+        v.retain(|key, _| supports_field(key, &version));
+    }
     Ok(v)
+}
+fn values_at(dir: &Path) -> Result<Values> {
+    let mut v = read(&core::read_config(&dir.join(CONFIG))?)?;
+    v.extend(read_ini(&core::read_config(&dir.join(CORE))?, true)?);
+    Ok(v)
+}
+
+// A full editor snapshot can include the defaults of a newer client.
+// Never materialize those keys in the legacy mod's INI. A changed, unsupported
+// setting must instead be explained to the player.
+pub(crate) fn configure_for_version(
+    bytes: &[u8],
+    values: &Values,
+    core_ini: bool,
+    version: Option<&str>,
+) -> Result<Vec<u8>> {
+    if version != Some("2.0.0") {
+        return configure(bytes, values, core_ini);
+    }
+    let mut compatible = values.clone();
+    for p in parameters()
+        .into_iter()
+        .filter(|p| !supports_field(p.key, "2.0.0"))
+    {
+        if let Some(v) = compatible.remove(p.key) {
+            ensure!(v == p.default, "此版本不支持分享参数：{}", p.key);
+        }
+    }
+    configure(bytes, &compatible, core_ini)
 }
 
 pub fn configure(bytes: &[u8], values: &Values, core_ini: bool) -> Result<Vec<u8>> {
@@ -367,7 +439,27 @@ pub fn configure(bytes: &[u8], values: &Values, core_ini: bool) -> Result<Vec<u8
     Ok(out)
 }
 
-pub(crate) fn validate_template(name: &str, bytes: &[u8]) -> Result<()> {
+// The standalone otherwise learns this on the first launch, after Miles
+// has already enumerated Streamline features. Only seed a new template.
+pub(crate) fn miles_core(config: &[u8], core_ini: &[u8]) -> Result<Vec<u8>> {
+    let (backend, _) = decode_ini(config)?;
+    let (settings, _) = decode_ini(core_ini)?;
+    if ini_value(&settings, "MFGUNLOCK", "EarlyLoad")?.is_some()
+        || ini_value(&backend, "DLSSG", "AutoEarlyLoad")?.is_some_and(|v| v != "1")
+        || ini_value(&backend, "Backend", "Selected")?.as_deref() != Some("DLSSG")
+    {
+        return Ok(core_ini.to_vec());
+    }
+    edit_ini(core_ini, "MFGUNLOCK", "EarlyLoad", "1")
+}
+
+pub(crate) fn validate_template(name: &str, bytes: &[u8], version: &str, x32: bool) -> Result<()> {
+    let name = if x32 {
+        name.strip_prefix("MFGUnlock-Helper64/")
+            .context("Missing helper directory")?
+    } else {
+        name
+    };
     if name == NOTICES {
         ensure!(
             !std::str::from_utf8(bytes)?.trim().is_empty(),
@@ -378,9 +470,10 @@ pub(crate) fn validate_template(name: &str, bytes: &[u8]) -> Result<()> {
     ensure!(matches!(name, CONFIG | CORE), "Unexpected MFG Unlock file");
     let core_ini = name == CORE;
     let values = read_ini(bytes, core_ini)?;
-    for p in parameters()
+    let fields = if x32 { x86::parameters() } else { parameters() };
+    for p in fields
         .into_iter()
-        .filter(|p| (p.section == SECTION) == core_ini)
+        .filter(|p| (p.section == SECTION) == core_ini && supports_field(p.key, version))
     {
         ensure!(
             values.get(p.key).is_some_and(|v| v == p.default),
@@ -560,6 +653,33 @@ pub(crate) fn numbered_entry(dir: &Path, record: &core::Record) -> Result<Option
 }
 
 /// Only retire verified side effects of this game's recorded installation.
+// Concurrent helper processes (e.g. crs-video.exe) use a numbered log.
+// Keep unrecognized files even when their names match.
+pub(crate) fn secondary_logs(dir: &Path) -> Result<Vec<(PathBuf, String)>> {
+    let mut logs = Vec::new();
+    for index in 1..=9 {
+        let path = dir.join(format!("MFGUnlock-Core.log{index}"));
+        if let Ok(meta) = fs::symlink_metadata(&path)
+            && meta.is_file()
+            && !core::is_link(&meta)
+            && let Ok(bytes) = core::read_config(&core::no_links(&path)?)
+        {
+            let text = String::from_utf8_lossy(&bytes[..bytes.len().min(16384)]);
+            if text.lines().next().is_some_and(|line| {
+                let line = line.to_ascii_lowercase();
+                line.contains("initializing crosire's reshade version ")
+                    && PROXIES
+                        .iter()
+                        .any(|name| line.contains(&format!("\\{name}' into ")))
+            }) && text.contains("MFG Unlock core:")
+            {
+                logs.push((path, core::hash(&bytes)));
+            }
+        }
+    }
+    Ok(logs)
+}
+
 pub(crate) fn generated_files(
     dir: &Path,
     record: &core::Record,
@@ -567,6 +687,13 @@ pub(crate) fn generated_files(
     kept: &mut BTreeSet<PathBuf>,
 ) -> Result<()> {
     let sha = record.hashes.get(&record.proxy).context("入口记录不完整")?;
+    generated_settings(dir, targets)?;
+    // The panel can rename this standalone. Check only its supported names
+    // and transaction suffixes, and only the exact recorded DLL.
+    collect_renamed(dir, record, targets, kept, sha)
+}
+fn generated_settings(dir: &Path, targets: &mut BTreeMap<PathBuf, String>) -> Result<()> {
+    targets.extend(secondary_logs(dir)?);
     for name in MARKERS {
         let path = core::no_links(&dir.join(name))?;
         if path.is_file()
@@ -586,8 +713,15 @@ pub(crate) fn generated_files(
     {
         targets.insert(reshade, core::hash(&bytes));
     }
-    // The panel can rename this standalone. Check only its supported names
-    // and transaction suffixes, and only the exact recorded DLL.
+    Ok(())
+}
+fn collect_renamed(
+    dir: &Path,
+    record: &core::Record,
+    targets: &mut BTreeMap<PathBuf, String>,
+    kept: &mut BTreeSet<PathBuf>,
+    sha: &String,
+) -> Result<()> {
     let original = core::no_links(&dir.join(&record.proxy))?;
     let moved = !original.try_exists()?;
     let mut check_panel_rename = moved;

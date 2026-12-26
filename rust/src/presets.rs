@@ -206,7 +206,10 @@ pub fn normalize(profile: &str, values: &mut Values) -> bool {
     false
 }
 pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
-    if profile == crate::mfg_unlock::PROFILE {
+    if profile == crate::mfg_unlock::x86::PROFILE && matches!(key, "ada_add_fg" | "ada_sr_mode") {
+        return false;
+    }
+    if crate::mfg_unlock::is_profile(profile) {
         return crate::mfg_unlock::enabled(key, values);
     }
     if profile == crate::optiscaler_nr::PROFILE && key.contains("_borrow_") {
@@ -282,6 +285,9 @@ pub fn parameters(profile: &str) -> Vec<Parameter> {
     }
     if profile == crate::mfg_unlock::PROFILE {
         return crate::mfg_unlock::parameters();
+    }
+    if profile == crate::mfg_unlock::x86::PROFILE {
+        return crate::mfg_unlock::x86::parameters();
     }
     if profile == crate::anr::PROFILE {
         return crate::anr::parameters();
@@ -421,6 +427,7 @@ pub fn validate(profile: &str, values: &Values) -> Result<()> {
                 | crate::optiscaler_nr::PROFILE
                 | crate::anr::PROFILE
                 | crate::mfg_unlock::PROFILE
+                | crate::mfg_unlock::x86::PROFILE
                 | crate::upstream040::PROFILE
                 | crate::upstream040::PROFILE_041
                 | crate::upstream040::PROFILE_043
@@ -499,6 +506,9 @@ pub fn defaults(profile: &str, overrides: &Values) -> Values {
     values
 }
 pub fn configure(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>> {
+    if profile == crate::mfg_unlock::x86::PROFILE {
+        return crate::mfg_unlock::x86::configure(bytes, values, false);
+    }
     if profile == crate::mfg_unlock::PROFILE {
         return crate::mfg_unlock::configure(bytes, values, false);
     }
@@ -728,6 +738,11 @@ fn mfg_parameters() -> Vec<Parameter> {
 }
 
 pub fn read_values(bytes: &[u8], profile: &str) -> Result<Values> {
+    if profile == crate::mfg_unlock::x86::PROFILE {
+        return Ok(crate::mfg_unlock::x86::filter_values(
+            crate::mfg_unlock::read(bytes)?,
+        ));
+    }
     if profile == crate::mfg_unlock::PROFILE {
         return crate::mfg_unlock::read(bytes);
     }
@@ -817,15 +832,16 @@ pub fn inspect_at(
                 .packages
                 .iter()
                 .find(|p| {
-                    p.files.iter().any(|f| {
-                        f.sha256 == sha
-                            && (f.name == name
-                                || (f.name == p.proxy
-                                    && catalog.scheme_policies.get(&p.scheme_id).is_some_and(
-                                        |s| s.parameter_profile == crate::encore::PROFILE,
-                                    )
-                                    && crate::encore::PROXIES.contains(&name)))
-                    })
+                    p.scheme_id != crate::mfg_unlock::x86::SCHEME
+                        && p.files.iter().any(|f| {
+                            f.sha256 == sha
+                                && (f.name == name
+                                    || (f.name == p.proxy
+                                        && catalog.scheme_policies.get(&p.scheme_id).is_some_and(
+                                            |s| s.parameter_profile == crate::encore::PROFILE,
+                                        )
+                                        && crate::encore::PROXIES.contains(&name)))
+                        })
                 })
                 .map(|p| p.scheme_id.clone());
             if scheme.is_some() {
@@ -856,6 +872,8 @@ pub fn inspect_at(
                 crate::transfusion::CONFIG
             } else if policy.parameter_profile == crate::optiscaler_nr::PROFILE {
                 crate::optiscaler_nr::CONFIG
+            } else if policy.parameter_profile == crate::mfg_unlock::x86::PROFILE {
+                crate::mfg_unlock::x86::CONFIG
             } else if policy.parameter_profile == crate::mfg_unlock::PROFILE {
                 crate::mfg_unlock::CONFIG
             } else if policy.parameter_profile == crate::anr::PROFILE {
@@ -875,6 +893,9 @@ pub fn inspect_at(
     )?;
     if !ini.is_file() {
         return Ok(None);
+    }
+    if policy.parameter_profile == crate::mfg_unlock::x86::PROFILE {
+        return Ok(Some((scheme, crate::mfg_unlock::x86::read_at(&target)?)));
     }
     if policy.parameter_profile == crate::mfg_unlock::PROFILE {
         return Ok(Some((scheme, crate::mfg_unlock::read_at(&target)?)));

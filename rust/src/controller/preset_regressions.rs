@@ -2,6 +2,58 @@
 use super::*;
 use rtx_fg_manager::{presets, recommendation_presets as shared, recommendations};
 
+#[test]
+fn miles_renodx_preselection_is_local_to_one_eligible_target() {
+    use runtime_files::{NativeComponent as N, renodx::Route};
+    let option = DlssgInstallOption {
+        exe: "miles".into(),
+        game: "Miles".into(),
+        patch_label: "RenoDX".into(),
+        miles_profile: true,
+        renodx: Some(Route::Native),
+        anti_cheat: false,
+        yanyun: None,
+        unavailable: BTreeMap::new(),
+    };
+    let options = [
+        DlssgInstallOption {
+            exe: "another".into(),
+            miles_profile: false,
+            ..option.clone()
+        },
+        DlssgInstallOption {
+            exe: "delta".into(),
+            renodx: None,
+            ..option.clone()
+        },
+        DlssgInstallOption {
+            exe: "protected".into(),
+            anti_cheat: true,
+            ..option.clone()
+        },
+        DlssgInstallOption {
+            exe: "private".into(),
+            renodx: Some(Route::Private),
+            ..option.clone()
+        },
+        DlssgInstallOption {
+            exe: "partial".into(),
+            unavailable: BTreeMap::from([(N::Streamline, "blocked".into())]),
+            ..option.clone()
+        },
+        option,
+    ];
+    let selected = NativeSelections::for_dialog(&options);
+    assert_eq!(
+        selected.runtimes,
+        BTreeMap::from([(
+            "miles".into(),
+            BTreeSet::from([N::FrameGeneration, N::Streamline])
+        )])
+    );
+    assert!(selected.renodx_fg.is_empty());
+}
+
 fn controller() -> (tempfile::TempDir, Controller) {
     let dir = tempfile::tempdir().unwrap();
     let c = Controller::new(
@@ -83,6 +135,15 @@ fn incomplete_or_stale_uninstall_never_resets_any_scheme() {
     c.tick_close();
 }
 
+fn undeployed_for(scheme: &str) -> Box<rtx_fg_manager::deployment::Snapshot> {
+    let mut state = snapshot("未部署", 0);
+    if scheme == rtx_fg_manager::mfg_unlock::x86::SCHEME {
+        state.x86 = true;
+        state.dxvk_entry = Some("d3d11.dll");
+    }
+    state
+}
+
 #[test]
 fn every_scheme_preserves_new_manual_edits_but_discard_and_restart_return_to_defaults() {
     let (_dir, mut c) = controller();
@@ -98,13 +159,18 @@ fn every_scheme_preserves_new_manual_edits_but_discard_and_restart_return_to_def
             ..Default::default()
         }];
         c.focus = Some("A.exe".into());
-        c.set_selection(scheme.clone(), 1, vec!["version.dll".into()]);
+        c.set_selection(
+            scheme.clone(),
+            1,
+            c.catalog.proxies(&scheme).into_iter().take(1).collect(),
+        );
         c.channel.send(Event::Deployments(
             c.status_epoch,
             "A.exe".into(),
-            snapshot("未部署", 0),
+            undeployed_for(&scheme),
         ));
         c.events();
+        assert_eq!(c.cloud_scheme(), scheme);
         let defaults = c.preset_values("A.exe");
         let (key, value) = changed_parameter(&c.parameter_profile(), &defaults);
         c.set_game_option("A.exe", &key, &value);
@@ -112,7 +178,7 @@ fn every_scheme_preserves_new_manual_edits_but_discard_and_restart_return_to_def
         c.channel.send(Event::Deployments(
             c.status_epoch,
             "A.exe".into(),
-            snapshot("未部署", 0),
+            undeployed_for(&scheme),
         ));
         c.events();
         assert_eq!(
@@ -159,7 +225,18 @@ fn completed_uninstall_discards_old_drafts_and_rejects_stale_completion() {
         .map(|p| p.scheme_id.clone())
         .collect::<Vec<_>>();
     for scheme in schemes {
-        c.set_selection(scheme.clone(), 1, vec!["version.dll".into()]);
+        c.set_selection(
+            scheme.clone(),
+            1,
+            c.catalog.proxies(&scheme).into_iter().take(1).collect(),
+        );
+        c.channel.send(Event::Deployments(
+            c.status_epoch,
+            "A.exe".into(),
+            undeployed_for(&scheme),
+        ));
+        c.events();
+        assert_eq!(c.cloud_scheme(), scheme);
         let defaults = c.preset_values("A.exe");
         let (key, value) = changed_parameter(&c.parameter_profile(), &defaults);
         c.set_game_option("A.exe", &key, &value);
@@ -199,6 +276,62 @@ fn finish(c: &mut Controller) -> Result<()> {
         std::thread::sleep(Duration::from_millis(10));
     }
     anyhow::ensure!(c.warning.is_none(), "{:?}", c.warning);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed x86 DXVK bundle and pinned NVIDIA and Intel archives"]
+fn signed_x86_controller_uses_only_the_selected_32_bit_renderer() -> Result<()> {
+    use rtx_fg_manager::mfg_unlock::x86;
+    let (_data, mut c) = controller();
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("Vintage.exe");
+    let exe = path.display().to_string();
+    let mut pe = vec![0; 512];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[60..64].copy_from_slice(&128u32.to_le_bytes());
+    pe[128..132].copy_from_slice(b"PE\0\0");
+    pe[132..134].copy_from_slice(&0x14cu16.to_le_bytes());
+    pe[148..150].copy_from_slice(&224u16.to_le_bytes());
+    pe[150..152].copy_from_slice(&2u16.to_le_bytes());
+    pe[152..154].copy_from_slice(&0x10bu16.to_le_bytes());
+    std::fs::write(&path, pe)?;
+    c.games = vec![Game {
+        exe: exe.clone(),
+        ..Default::default()
+    }];
+    c.focus = Some(exe.clone());
+    c.devices.clear();
+    c.gpu = "NVIDIA GeForce RTX 3060".into();
+    c.refresh();
+    finish(&mut c)?;
+    assert_eq!(c.cloud_scheme(), x86::SCHEME);
+    assert_eq!(c.parameter_profile(), x86::PROFILE);
+    assert!(c.proxies().is_empty());
+    c.request_patch(false);
+    assert!(c.warning.take().is_some());
+    assert!(!c.busy);
+    assert!(core::record(dir.path())?.is_none());
+    c.set_selection(x86::SCHEME.into(), 1, vec!["d3d11.dll".into()]);
+    c.set_game_option(&exe, "ada_force", "4");
+    assert_eq!(c.proxies(), ["d3d11.dll"]);
+    c.request_patch(false);
+    finish(&mut c)?;
+    let target = c.games[0].deployment_target(&path);
+    let record = core::record(&target.directory)?.context("missing x86 receipt")?;
+    assert_eq!(record.backend, x86::BACKEND);
+    assert_eq!(record.proxy, "d3d11.dll");
+    assert_eq!(x86::read_at(&target)?["ada_force"], "4");
+    assert_eq!(x86::read_at(&target)?["ada_language"], "zh-CN");
+    assert!(!dir.path().join("d3d9.dll").exists());
+    assert!(dir.path().join("dxgi.dll").is_file());
+    c.request_patch(true);
+    finish(&mut c)?;
+    assert!(core::record(&target.directory)?.is_none());
+    assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
+    assert!(path.is_file());
+    c.close();
+    c.tick_close();
     Ok(())
 }
 

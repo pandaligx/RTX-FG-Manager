@@ -219,6 +219,24 @@ pub struct NativeSelections {
     pub renodx_intel: BTreeSet<String>,
 }
 impl NativeSelections {
+    pub fn for_dialog(options: &[DlssgInstallOption]) -> Self {
+        use runtime_files::{NativeComponent as N, renodx::Route};
+        let mut selections = Self::default();
+        for option in options {
+            let pair = [N::FrameGeneration, N::Streamline];
+            if option.miles_profile
+                && option.renodx == Some(Route::Native)
+                && !option.anti_cheat
+                && pair
+                    .iter()
+                    .all(|kind| !option.unavailable.contains_key(kind))
+            {
+                selections.runtimes.insert(option.exe.clone(), pair.into());
+            }
+        }
+        selections
+    }
+
     fn clear(&mut self) {
         *self = Self::default();
     }
@@ -351,6 +369,7 @@ fn uses_explicit_edits(profile: &str) -> bool {
             | rtx_fg_manager::optiscaler_nr::PROFILE
             | rtx_fg_manager::anr::PROFILE
             | rtx_fg_manager::mfg_unlock::PROFILE
+            | rtx_fg_manager::mfg_unlock::x86::PROFILE
             | rtx_fg_manager::rtxmfg::PROFILE
             | rtx_fg_manager::upstream040::PROFILE
             | rtx_fg_manager::upstream040::PROFILE_041
@@ -365,6 +384,9 @@ fn read_json_preset_values(
     let config = match profile {
         rtx_fg_manager::optiscaler_nr::PROFILE => rtx_fg_manager::optiscaler_nr::CONFIG,
         rtx_fg_manager::anr::PROFILE => rtx_fg_manager::anr::CONFIG,
+        rtx_fg_manager::mfg_unlock::x86::PROFILE => {
+            return rtx_fg_manager::mfg_unlock::x86::read_at(target);
+        }
         rtx_fg_manager::mfg_unlock::PROFILE => return rtx_fg_manager::mfg_unlock::read_at(target),
         rtx_fg_manager::encore::PROFILE => rtx_fg_manager::encore::CONFIG,
         rtx_fg_manager::rtxmfg::PROFILE => core::record(&target.directory)?
@@ -430,6 +452,8 @@ fn display_stamp(target: &core::DeploymentTarget) -> Result<Vec<(u64, u64)>> {
             rtx_fg_manager::anr::CONFIG,
             rtx_fg_manager::mfg_unlock::CONFIG,
             rtx_fg_manager::mfg_unlock::CORE,
+            rtx_fg_manager::mfg_unlock::x86::CONFIG,
+            rtx_fg_manager::mfg_unlock::x86::CORE,
             "OptiScaler.ini",
             rtx_fg_manager::encore::CONFIG,
             rtx_fg_manager::encore::NOTICES,
@@ -922,6 +946,7 @@ impl Controller {
             rtx_fg_manager::encore::SCHEME => "RTX Encore",
             rtx_fg_manager::anr::SCHEME => "ANR FG",
             rtx_fg_manager::mfg_unlock::SCHEME => "MFG Unlock (RenoDX)",
+            rtx_fg_manager::mfg_unlock::x86::SCHEME => "MFG Unlock (RenoDX) · 32-bit DXVK",
             rtx_fg_manager::optiscaler_nr::SCHEME => "OptiScaler-NR-PreSR-MFG",
             _ => return self.cloud_label(self.catalog.selected(id)),
         };
@@ -1036,7 +1061,17 @@ impl Controller {
     pub fn cloud_scheme(&self) -> String {
         self.scheme_for(self.focus.as_deref())
     }
+    pub fn x86_target(&self, exe: Option<&str>) -> bool {
+        exe.and_then(|e| self.deployments.get(e))
+            .is_some_and(|s| s.x86)
+            && self
+                .catalog
+                .is_installable(rtx_fg_manager::mfg_unlock::x86::SCHEME)
+    }
     pub fn scheme_for(&self, exe: Option<&str>) -> String {
+        if self.x86_target(exe) {
+            return rtx_fg_manager::mfg_unlock::x86::SCHEME.to_owned();
+        }
         let requested = exe
             .and_then(|exe| self.games.iter().find(|g| g.exe == exe))
             .and_then(|g| g.extra.get("deployment_choice"))
@@ -1055,6 +1090,9 @@ impl Controller {
             .scheme_id
             .clone();
         let series = self.series_for(exe);
+        if id == rtx_fg_manager::mfg_unlock::x86::SCHEME {
+            return self.catalog.default_scheme.clone();
+        }
         if self.catalog.supports_series(&id, series) {
             id
         } else {
@@ -1112,7 +1150,10 @@ impl Controller {
             .and_then(Value::as_str);
         remembered
             .map(Self::saved_scheme_id)
-            .filter(|id| self.catalog.supports_series(id, series))
+            .filter(|id| {
+                *id != rtx_fg_manager::mfg_unlock::x86::SCHEME
+                    && self.catalog.supports_series(id, series)
+            })
             .map(str::to_owned)
             .or_else(|| {
                 self.catalog
@@ -1358,6 +1399,14 @@ impl Controller {
         names
             .into_iter()
             .filter_map(|key| {
+                if scheme == rtx_fg_manager::mfg_unlock::SCHEME
+                    && !rtx_fg_manager::mfg_unlock::supports_field(
+                        key,
+                        self.package_for(Some(exe), scheme).release(),
+                    )
+                {
+                    return None;
+                }
                 let value = saved?.get(key)?.as_str()?;
                 let item = BTreeMap::from([(key.to_owned(), value.to_owned())]);
                 rtx_fg_manager::presets::validate(
@@ -2606,7 +2655,7 @@ impl Controller {
                 let scheme = self.scheme_for(Some(&g.exe));
                 self.has_patch_options(&g.exe, &scheme).then(|| {
                     let package = self.package_for(Some(&g.exe), &scheme);
-                    let miles_patch = rtx_fg_manager::delta::uses_miles_ini(
+                    let miles_patch = runtime_files::miles_streamline_pair(
                         Some(&scheme),
                         package
                             .upstream_version
@@ -2907,6 +2956,19 @@ impl Controller {
         }
     }
     fn dispatch_patch(&mut self, clean: bool, targets: BTreeSet<String>) {
+        if !clean
+            && self.games.iter().any(|game| {
+                self.x86_target(Some(&game.exe))
+                    && game
+                        .deployment_executables()
+                        .iter()
+                        .any(|path| targets.contains(path))
+                    && self.proxies_for(Some(&game.exe)).is_empty()
+            })
+        {
+            self.warning = Some(self.text("未识别游戏的 DirectX 版本，请选择 DX9 或 DX11。"));
+            return;
+        }
         self.selected_native_components.clear();
         self.encore_install_values.clear();
         self.encore_components.clear();
@@ -3692,9 +3754,9 @@ impl Controller {
                                 &game.deployment_target(std::path::Path::new(exe)).directory,
                                 &data,
                             )?;
-                            core::preflight_install_at(
+                            core::preflight_for_scheme(
                                 &game.deployment_target(std::path::Path::new(exe)),
-                                &proxies,
+                                &proxies, &scheme,
                             )?;
                             if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
                             let target = game.deployment_target(std::path::Path::new(exe));
@@ -3745,7 +3807,7 @@ impl Controller {
                         }
                         for (kind, group) in &native_groups {
                             let package = catalog.selected(&scheme);
-                            let miles_patch = rtx_fg_manager::delta::uses_miles_ini(Some(&scheme), package.upstream_version.as_deref().or(Some(&package.version)));
+                            let miles_patch = runtime_files::miles_streamline_pair(Some(&scheme), package.upstream_version.as_deref().or(Some(&package.version)));
                             kind.prepare(group, miles_patch, catalog.prefer_github, &cancel, &mut runtime_progress)?;
                         }
                         if scheme==rtx_fg_manager::encore::SCHEME && catalog.packages.iter().any(|p|p.scheme_id==scheme && rtx_fg_manager::encore::supports_200(p.upstream_version.as_deref().or(Some(&p.version)))) {
@@ -3816,7 +3878,7 @@ impl Controller {
                             let name = core::config_name(&payload.backend);
                         let fresh=core::record(&game.deployment_target(&p).directory)?.is_none();
                         let mut overrides=std::borrow::Cow::Borrowed(&overrides);
-                        if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
+                        if rtx_fg_manager::mfg_unlock::is_backend(&payload.backend) {
                             if selected_native.renodx_fg.contains_key(&exe) {
                                 overrides.to_mut().insert("ada_add_fg".into(),"1".into());
                             }
@@ -3867,7 +3929,7 @@ impl Controller {
                                     &available,
                                     version,
                                 )?
-                            } else if matches!(payload.backend.as_str(), rtx_fg_manager::upstream040::BACKEND | rtx_fg_manager::anr::BACKEND | rtx_fg_manager::mfg_unlock::BACKEND | rtx_fg_manager::optiscaler_nr::BACKEND) {
+                            } else if matches!(payload.backend.as_str(), rtx_fg_manager::upstream040::BACKEND | rtx_fg_manager::anr::BACKEND | rtx_fg_manager::mfg_unlock::BACKEND | rtx_fg_manager::mfg_unlock::x86::BACKEND | rtx_fg_manager::optiscaler_nr::BACKEND) {
                                 if core::record(&game.deployment_target(&p).directory)?.is_some() {
                                     // Existing installations preserve their disk values.
                                     files[name].clone()
@@ -4230,6 +4292,11 @@ impl Controller {
                     rtx_fg_manager::optiscaler_nr::SCHEME | rtx_fg_manager::mfg_unlock::SCHEME
                 ) {
                     json!(["dxgi.dll"])
+                } else if scheme == rtx_fg_manager::mfg_unlock::x86::SCHEME {
+                    let entry = exe
+                        .and_then(|e| self.deployments.get(e))
+                        .and_then(|d| d.dxvk_entry);
+                    json!(entry.into_iter().collect::<Vec<_>>())
                 } else if pipo_single {
                     json!(["version.dll"])
                 } else {
@@ -4252,7 +4319,7 @@ impl Controller {
         if pipo_single && selected.len() > 1 {
             return upstream040::pipo_single_entry(&selected).to_vec();
         }
-        if selected.is_empty() {
+        if selected.is_empty() && scheme != rtx_fg_manager::mfg_unlock::x86::SCHEME {
             vec![if allowed.iter().any(|p| p == "version.dll") {
                 "version.dll".into()
             } else {

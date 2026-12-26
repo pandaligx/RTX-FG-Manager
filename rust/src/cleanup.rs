@@ -799,6 +799,9 @@ pub fn blocking_processes(target: &core::DeploymentTarget) -> Result<Vec<win::Bl
             add(path)?;
         }
         add(dir.join(crate::mfg_unlock::CORE))?;
+        for (path, _) in crate::mfg_unlock::secondary_logs(dir)? {
+            add(path)?;
+        }
         for path in crate::mfg_unlock::LOGS
             .iter()
             .copied()
@@ -995,6 +998,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         crate::optiscaler_nr::BACKEND,
         crate::anr::BACKEND,
         crate::mfg_unlock::BACKEND,
+        crate::mfg_unlock::x86::BACKEND,
         crate::rtxmfg::BACKEND,
         crate::transfusion::BACKEND,
         crate::encore::BACKEND,
@@ -1020,8 +1024,15 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         merge(&mut roots, p, kind);
     }
     for name in PROXIES {
-        if pending_only {
+        if pending_only || record.backend == crate::mfg_unlock::x86::BACKEND {
             break;
+        }
+        // A standalone RenoDX host can only use its own entry names. Native
+        // libraries such as Miles' bink2w64.dll are not failed removals.
+        if record.backend == crate::mfg_unlock::BACKEND
+            && !crate::mfg_unlock::PROXIES.contains(&name)
+        {
+            continue;
         }
         let q = core::no_links(&dir.join(name))?;
         if !q.exists() {
@@ -1044,6 +1055,9 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     if record.backend == crate::mfg_unlock::BACKEND && !pending_only {
         crate::mfg_unlock::generated_files(dir, &record, &mut targets, &mut kept)?;
         kept.retain(|q| !targets.contains_key(q));
+    }
+    if record.backend == crate::mfg_unlock::x86::BACKEND && !pending_only {
+        crate::mfg_unlock::x86::cleanup(dir, &record, &mut targets, &mut kept, &mut dirs)?;
     }
     let mut component_pending = Vec::new();
     if record.backend == crate::anr::BACKEND {
@@ -1093,7 +1107,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     }
     if !pending_only {
         let helper = core::no_links(&dir.join(HELPER))?;
-        if helper.exists() {
+        if record.backend != crate::mfg_unlock::x86::BACKEND && helper.exists() {
             if helper.is_file() && known_helper(&helper)? {
                 targets.insert(helper.clone(), core::digest(&helper)?);
             } else {
@@ -1108,7 +1122,10 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         }
         let logs: Vec<&str> = if matches!(
             record.backend.as_str(),
-            crate::encore::BACKEND | crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+            crate::encore::BACKEND
+                | crate::anr::BACKEND
+                | crate::optiscaler_nr::BACKEND
+                | crate::mfg_unlock::x86::BACKEND
         ) || config == crate::rtxmfg::MOD_CONFIG
         {
             Vec::new()
@@ -1320,7 +1337,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
     // redirected cache must not leave a half-uninstalled patch behind.
     if matches!(
         record.backend.as_str(),
-        crate::anr::BACKEND | crate::optiscaler_nr::BACKEND
+        crate::anr::BACKEND | crate::optiscaler_nr::BACKEND | crate::mfg_unlock::x86::BACKEND
     ) {
         for path in &dirs {
             core::no_links(path)?;
@@ -1363,7 +1380,9 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
         fs::remove_file(&q)
             .with_context(|| format!("卸载未完成，恢复记录已保留：{}", q.display()))?;
     }
-    dirs.insert(dir.join("dlssg_sm86"));
+    if record.backend != crate::mfg_unlock::x86::BACKEND {
+        dirs.insert(dir.join("dlssg_sm86"));
+    }
     let mut dirs = dirs.into_iter().collect::<Vec<_>>();
     dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
     for d in dirs {

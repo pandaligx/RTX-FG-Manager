@@ -4397,6 +4397,59 @@
         }
       ]
     ],
+    "mfg-unlock-renodx": [
+      [
+        {
+          "archive": "mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
+          "archive_prefix": "mfg-unlock-renodx-2.0.0-standalone-1bbf75b560f7",
+          "backends": [
+            "mfg_unlock"
+          ],
+          "bytes": 8368740,
+          "component": false,
+          "files": [
+            {
+              "bytes": 232,
+              "name": "MFGAdaUnlock.ini",
+              "sha256": "a0326833f11717a2a424b84cf24d65cfc28ae8b45b4a847ec5e26760b1f5b157"
+            },
+            {
+              "bytes": 267,
+              "name": "MFGUnlock-Core.ini",
+              "sha256": "b01dbc47b767c58d913ff0cd74cf1bd49c994319c6d22825f5f4dd9f58db2379"
+            },
+            {
+              "bytes": 2663,
+              "name": "MFGUnlock-NOTICES.txt",
+              "sha256": "96aca9aede7a1f10bf54251607a94a9c457b16c3d302bd2f61fb5406a6177c86"
+            },
+            {
+              "bytes": 22054664,
+              "name": "dxgi.dll",
+              "sha256": "1bbf75b560f7a87bfcfbee67182874570ac4bdd133f0fb6559405ce669b02731"
+            }
+          ],
+          "id": "mfg-unlock-renodx-2.0.0",
+          "label": "MFG Unlock (RenoDX) · 2.0.0",
+          "labels": {
+            "en": "MFG Unlock (RenoDX) · 2.0.0",
+            "ja": "MFG Unlock (RenoDX) · 2.0.0",
+            "ko": "MFG Unlock (RenoDX) · 2.0.0",
+            "ru": "MFG Unlock (RenoDX) · 2.0.0",
+            "zh": "MFG Unlock (RenoDX) · 2.0.0"
+          },
+          "proxy": "dxgi.dll",
+          "scheme_id": "mfg-unlock-renodx",
+          "sha256": "8ad278fd392b71ce63f25880f6adf572674f4574db2bec257c277a11b05f2878",
+          "upstream_version": "2.0.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip"
+          },
+          "version": "2.0.0"
+        }
+      ]
+    ],
     "optiscaler-nr-presr-mfg": [
       [
         {
@@ -12735,18 +12788,18 @@
       "version": "0.10.17"
     },
     {
-      "archive": "mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
-      "archive_prefix": "mfg-unlock-renodx-2.0.0-standalone-1bbf75b560f7",
+      "archive": "mfg-unlock-renodx-2.1.1-standalone-de4e91efd2f7.zip",
+      "archive_prefix": "mfg-unlock-renodx-2.1.1-standalone-7c04a220869e",
       "backends": [
         "mfg_unlock"
       ],
-      "bytes": 8368740,
+      "bytes": 8396033,
       "component": false,
       "files": [
         {
-          "bytes": 232,
+          "bytes": 270,
           "name": "MFGAdaUnlock.ini",
-          "sha256": "a0326833f11717a2a424b84cf24d65cfc28ae8b45b4a847ec5e26760b1f5b157"
+          "sha256": "860d22b6d9a6480696d90c42fe4736040dd6dce4f5af67347a34c5f1a300e0a0"
         },
         {
           "bytes": 267,
@@ -12754,37 +12807,111 @@
           "sha256": "b01dbc47b767c58d913ff0cd74cf1bd49c994319c6d22825f5f4dd9f58db2379"
         },
         {
-          "bytes": 2663,
+          "bytes": 8202,
           "name": "MFGUnlock-NOTICES.txt",
-          "sha256": "96aca9aede7a1f10bf54251607a94a9c457b16c3d302bd2f61fb5406a6177c86"
+          "sha256": "bb38dbf415d64d4c641ce409eb5b3e6d5f09c5982443f1d59b17e9a2f69a6d4f"
         },
         {
-          "bytes": 22054664,
+          "bytes": 22113024,
           "name": "dxgi.dll",
-          "sha256": "1bbf75b560f7a87bfcfbee67182874570ac4bdd133f0fb6559405ce669b02731"
+          "sha256": "7c04a220869ef489266d9b6a7f267c01a1ffa7356b4cd9b4cb3a618983efee68"
         }
       ],
-      "id": "mfg-unlock-renodx-2.0.0",
-      "label": "MFG Unlock (RenoDX) · 2.0.0",
+      "id": "mfg-unlock-renodx-2.1.1",
+      "label": "MFG Unlock (RenoDX) · 2.1.1",
       "labels": {
-        "en": "MFG Unlock (RenoDX) · 2.0.0",
-        "ja": "MFG Unlock (RenoDX) · 2.0.0",
-        "ko": "MFG Unlock (RenoDX) · 2.0.0",
-        "ru": "MFG Unlock (RenoDX) · 2.0.0",
-        "zh": "MFG Unlock (RenoDX) · 2.0.0"
+        "en": "MFG Unlock (RenoDX) · 2.1.1",
+        "ja": "MFG Unlock (RenoDX) · 2.1.1",
+        "ko": "MFG Unlock (RenoDX) · 2.1.1",
+        "ru": "MFG Unlock (RenoDX) · 2.1.1",
+        "zh": "MFG Unlock (RenoDX) · 2.1.1"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "mfg-unlock-renodx",
-      "sha256": "8ad278fd392b71ce63f25880f6adf572674f4574db2bec257c277a11b05f2878",
-      "upstream_version": "2.0.0",
+      "sha256": "de4e91efd2f7c547febf4e0e20d036e49dbdc32cd85e794ae3c164a5f5a46db1",
+      "upstream_version": "2.1.1",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlock-renodx-2.0.0-standalone-8ad278fd392b.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlock-renodx-2.1.1-standalone-de4e91efd2f7.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlock-renodx-2.1.1-standalone-de4e91efd2f7.zip"
       },
-      "version": "2.0.0"
+      "version": "2.1.1"
+    },
+    {
+      "archive": "mfg-unlock-renodx-2.1.1-x86-dxvk-c399be2bba73.zip",
+      "archive_prefix": "mfg-unlock-renodx-2.1.1-x86-dxvk-ccb82a5beda6",
+      "backends": [
+        "mfg_unlock32"
+      ],
+      "bytes": 17881123,
+      "component": false,
+      "files": [
+        {
+          "bytes": 263,
+          "name": "MFGUnlock-Helper64/MFGAdaUnlock.ini",
+          "sha256": "271d7ef0f27f686e2e6d2c2a5308da1758edfa057d5994cbb90888a184c3e5b7"
+        },
+        {
+          "bytes": 267,
+          "name": "MFGUnlock-Helper64/MFGUnlock-Core.ini",
+          "sha256": "b01dbc47b767c58d913ff0cd74cf1bd49c994319c6d22825f5f4dd9f58db2379"
+        },
+        {
+          "bytes": 9341,
+          "name": "MFGUnlock-Helper64/MFGUnlock-NOTICES.txt",
+          "sha256": "53dca95a6748388298f8cc757c3f1f07081ca3e8ba54a29895a228f315499a08"
+        },
+        {
+          "bytes": 121408,
+          "name": "MFGUnlock-Helper64/MFGUnlockHelper64.exe",
+          "sha256": "11164ead25432beac9449ab84245af3fe3e0083e136ef9b65a9361a486510a46"
+        },
+        {
+          "bytes": 22113024,
+          "name": "MFGUnlock-Helper64/winmm.dll",
+          "sha256": "ccb82a5beda605ff91fe00959bfb6b622e6dc68cb5563ceb2579da8a5cfae244"
+        },
+        {
+          "bytes": 8477760,
+          "name": "d3d11.dll",
+          "sha256": "8077dc6d57aafa3f98a41022b50a65f6ae7d1355bcb88ce717315482d82a0995"
+        },
+        {
+          "bytes": 8188520,
+          "name": "d3d9.dll",
+          "sha256": "c9a7752dfffd01ed83b5a480367b8403a1c3b3d13dbd5490554ecb5a8b8567ec"
+        },
+        {
+          "bytes": 6180352,
+          "name": "dxgi.dll",
+          "sha256": "ee4864310959ae480c2b3a21c3436c2be396e7767b2bff7317d83f3a1e4eaecb"
+        },
+        {
+          "bytes": 386408,
+          "name": "vulkan-1.dll",
+          "sha256": "78dc94e006f447ac61061e93b3a05785d5a0dfb06a3653ede06cbb701b5c14c6"
+        }
+      ],
+      "id": "mfg-unlock-renodx-x86-2.1.1",
+      "label": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+      "labels": {
+        "en": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ja": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ko": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "ru": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1",
+        "zh": "MFG Unlock (RenoDX) · 32-bit DXVK · 2.1.1"
+      },
+      "proxy": "d3d9.dll",
+      "scheme_id": "mfg-unlock-renodx-x86",
+      "sha256": "c399be2bba73e6b7b28fc2c2a18ec0cfb12fa81f8c6eaa10f39440f079fc64b4",
+      "upstream_version": "2.1.1",
+      "urls": {
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-unlock-renodx-2.1.1-x86-dxvk-c399be2bba73.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-unlock-renodx-2.1.1-x86-dxvk-c399be2bba73.zip"
+      },
+      "version": "2.1.1"
     }
   ],
-  "revision": "bundles-0b271a712924e363c8af",
+  "revision": "bundles-79c6c158cdf173310012",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {
@@ -12967,6 +13094,18 @@
       "ini_policy": "mfg_unlock_ini",
       "max_selected_proxies": 1,
       "parameter_profile": "mfg_unlock_ini"
+    },
+    "mfg-unlock-renodx-x86": {
+      "capabilities": [],
+      "defaults": {},
+      "gpu_paths": [
+        "SM75",
+        "SM86",
+        "SM89"
+      ],
+      "ini_policy": "mfg_unlock32_ini",
+      "max_selected_proxies": 1,
+      "parameter_profile": "mfg_unlock32_ini"
     },
     "mfg-unlocker-1.6.1-compat": {
       "capabilities": [],

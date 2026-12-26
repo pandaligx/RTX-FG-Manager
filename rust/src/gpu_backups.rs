@@ -8,7 +8,7 @@ pub(super) fn token(instance: &str) -> String {
     crate::core::hash(instance.to_ascii_uppercase().as_bytes())
 }
 
-fn is_nvidia_instance(instance: &str) -> bool {
+pub(super) fn is_nvidia_instance(instance: &str) -> bool {
     let upper = instance.to_ascii_uppercase();
     let Some((device, location)) = upper
         .strip_prefix("PCI\\VEN_10DE&")

@@ -179,6 +179,79 @@ pub fn downloads(route: Route) -> Result<Vec<transfer::DownloadFile>> {
         .collect())
 }
 
+// The x86 Vulkan bridge runs its own x64 host. Resolve the exact same
+// immutable SDK payloads as the standalone, but never use the game's x64
+// runtime journal or write an x64 DLL beside a 32-bit executable.
+fn helper_packages() -> Result<Vec<Package>> {
+    let mut packages = packages(Route::PrivateWithSr)?;
+    let intel = bundled_package("xemfg")?;
+    ensure!(intel.version == INTEL_VERSION, "XeMFG 版本不匹配");
+    packages.push(intel);
+    Ok(packages)
+}
+
+pub(crate) fn helper_downloads() -> Result<Vec<transfer::DownloadFile>> {
+    Ok(helper_packages()?
+        .iter()
+        .map(Package::download_file)
+        .collect())
+}
+
+fn helper_file(kind: &str, name: &str) -> Option<String> {
+    use crate::mfg_unlock::x86::HELPER;
+    if kind == "xemfg" {
+        let name = match name {
+            "LICENSE.txt" => INTEL_LICENSE,
+            _ if INTEL_FILES.contains(&name) => name,
+            _ => return None,
+        };
+        return Some(format!("{HELPER}/{name}"));
+    }
+    (kind == "encorefg" || SR_FILES.contains(&name)).then(|| format!("{HELPER}/{PRIVATE}/{name}"))
+}
+
+pub(crate) fn helper_assets() -> Result<BTreeMap<String, Asset>> {
+    let mut assets = BTreeMap::new();
+    for pkg in helper_packages()? {
+        for f in pkg.files {
+            if let Some(dst) = helper_file(&pkg.kind, &f.name) {
+                ensure!(assets.insert(dst, f).is_none(), "运行库文件重复");
+            }
+        }
+    }
+    ensure!(
+        assets.len() == ENCORE_FG_FILES.len() + SR_FILES.len() + INTEL_FILES.len() + 1,
+        "MFG Unlock 运行库不完整"
+    );
+    Ok(assets)
+}
+
+/// Called under the cloud preparation cache lock, before publishing any file.
+pub(crate) fn prepare_helper(
+    github: bool,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(transfer::Progress),
+) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut data = BTreeMap::new();
+    let mut expected = helper_assets()?;
+    for package in helper_packages()? {
+        let kind = package.kind.clone();
+        for (name, path) in prepare_package(package, github, cancel, progress)? {
+            if let Some(dst) = helper_file(&kind, &name) {
+                let asset = expected.remove(&dst).context("运行库文件重复")?;
+                let bytes = core::read_bounded(&path, asset.bytes)?;
+                ensure!(
+                    bytes.len() as u64 == asset.bytes && core::hash(&bytes) == asset.sha256,
+                    "运行库文件校验失败：{name}"
+                );
+                data.insert(dst, bytes);
+            }
+        }
+    }
+    ensure!(expected.is_empty(), "MFG Unlock 运行库不完整");
+    Ok(data)
+}
+
 pub struct PrivateSet {
     route: Route,
     files: BTreeMap<String, PathBuf>,

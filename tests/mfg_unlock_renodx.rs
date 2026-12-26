@@ -30,6 +30,16 @@ fn fixture(folder: &Path) -> Result<DeploymentTarget> {
     let target = core::DeploymentTarget::for_game(&exe);
     Ok(target)
 }
+fn fixture32(folder: &Path) -> Result<DeploymentTarget> {
+    let target = fixture(folder)?;
+    let mut image = fs::read(&target.game_exe)?;
+    image[132..134].copy_from_slice(&0x14cu16.to_le_bytes());
+    image[148..150].copy_from_slice(&224u16.to_le_bytes());
+    image[152..154].copy_from_slice(&0x10bu16.to_le_bytes());
+    fs::write(&target.game_exe, image)?;
+    Ok(target)
+}
+
 fn game(t: &DeploymentTarget) -> Game {
     Game {
         exe: t.game_exe.to_string_lossy().into_owned(),
@@ -43,18 +53,29 @@ fn settings(values: &[(&str, &str)]) -> Values {
         .collect()
 }
 fn deploy(t: &DeploymentTarget, entry: &str, values: &Values) -> Result<()> {
+    deploy_with(t, ada::SCHEME, entry, values)
+}
+
+fn deploy_with(t: &DeploymentTarget, scheme: &str, entry: &str, values: &Values) -> Result<()> {
     let entries = vec![entry.into()];
     let catalog = cloud::bundled();
     let p = cloud::prepare(
         &catalog,
-        ada::SCHEME,
+        scheme,
         2,
         &entries,
         &AtomicBool::new(false),
         |_| {},
     )?;
-    assert_eq!(p.backend, ada::BACKEND);
-    let c = presets::Context::new(ada::SCHEME, &p.policy, &t.game_exe);
+    assert_eq!(
+        p.backend,
+        if scheme == ada::SCHEME {
+            ada::BACKEND
+        } else {
+            ada::x86::BACKEND
+        }
+    );
+    let c = presets::Context::new(scheme, &p.policy, &t.game_exe);
     core::deploy_prepared_context_at_with_overrides(
         t,
         &p.backend,
@@ -69,6 +90,10 @@ fn deploy(t: &DeploymentTarget, entry: &str, values: &Values) -> Result<()> {
     Ok(())
 }
 fn capture(t: &DeploymentTarget) -> Result<Recipe> {
+    capture_scheme(t, ada::SCHEME)
+}
+
+fn capture_scheme(t: &DeploymentTarget, scheme: &str) -> Result<Recipe> {
     let r = recommendations::installed_recipe(
         &game(t),
         GameIdentity::new("steam:2012510".into(), "Stormgate".into())?,
@@ -76,8 +101,8 @@ fn capture(t: &DeploymentTarget) -> Result<Recipe> {
         String::new(),
         String::new(),
     )?;
-    assert_eq!(r.patch_version, "2.0.0");
-    assert_eq!(r.scheme, ada::SCHEME);
+    assert_eq!(r.patch_version, ada::VERSION);
+    assert_eq!(r.scheme, scheme);
     r.check_runtime_selection()?;
     let p = &r.presets.as_ref().unwrap().values;
     assert!(!p.contains_key("ada_language") && !p.contains_key("ada_overlay"));
@@ -108,6 +133,272 @@ fn clean(t: &DeploymentTarget) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn x86_only_suggests_an_api_when_all_targets_agree() -> Result<()> {
+    fn with_import(target: &DeploymentTarget, import: &[u8]) -> Result<()> {
+        let mut data = fs::read(&target.game_exe)?;
+        data.resize(1024, 0);
+        data[134..136].copy_from_slice(&1u16.to_le_bytes());
+        data[256..260].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[260..264].copy_from_slice(&40u32.to_le_bytes());
+        data[388..392].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[392..396].copy_from_slice(&512u32.to_le_bytes());
+        data[396..400].copy_from_slice(&512u32.to_le_bytes());
+        data[524..528].copy_from_slice(&0x1040u32.to_le_bytes());
+        data[576..592].fill(0);
+        data[576..576 + import.len()].copy_from_slice(import);
+        fs::write(&target.game_exe, data)?;
+        Ok(())
+    }
+    let tmp = tempfile::tempdir()?;
+    let a = fixture32(&tmp.path().join("renderer-a"))?;
+    let b = fixture32(&tmp.path().join("renderer-b"))?;
+    let mut g = game(&a);
+    g.targets = vec![g.exe.clone(), b.game_exe.to_string_lossy().into_owned()];
+    let catalog = cloud::bundled();
+    let suggest = || rtx_fg_manager::deployment::inspect(&g, &catalog).dxvk_entry;
+    with_import(&a, b"D3D11.dll")?;
+    assert_eq!(suggest(), None);
+    with_import(&b, b"d3d11.DLL")?;
+    assert_eq!(suggest(), Some("d3d11.dll"));
+    with_import(&b, b"d3d9.dll")?;
+    assert_eq!(suggest(), None);
+    with_import(&a, b"D3D9.dll")?;
+    assert_eq!(suggest(), Some("d3d9.dll"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed x86 package and pinned runtimes"]
+fn signed_dxvk_reinstall_stops_on_a_foreign_proxy_and_cleanup_spares_modified_files() -> Result<()>
+{
+    use ada::x86;
+    let tmp = tempfile::tempdir()?;
+    let target = fixture32(&tmp.path().join("classic"))?;
+    let d = &target.directory;
+    deploy_with(&target, x86::SCHEME, "d3d9.dll", &Values::new())?;
+    let helper = d.join(x86::HELPER);
+    let other = d.join("dxgi.dll");
+    fs::write(&other, b"another mod")?;
+    let entries = ["d3d9.dll".to_string()];
+    assert!(core::preflight_for_scheme(&target, &entries, x86::SCHEME).is_err());
+    let preserved = [
+        helper.join("winmm.dll"),
+        helper.join("user-settings.ini"),
+        d.join("ReShade.ini"),
+        d.join("Game.save"),
+        d.join("Game_d3d9.log"),
+    ];
+    for path in &preserved {
+        fs::write(path, b"external content")?;
+    }
+    fs::write(d.join(x86::LOG), b"patch log")?;
+    cleanup::clean_at(&target)?;
+    assert_eq!(fs::read(other)?, b"another mod");
+    for path in &preserved {
+        assert_eq!(fs::read(path)?, b"external content", "{}", path.display());
+    }
+    for path in [
+        d.join("d3d9.dll"),
+        d.join("vulkan-1.dll"),
+        d.join(x86::LOG),
+        helper.join("MFGUnlockHelper64.exe"),
+        helper.join("libxell.dll"),
+    ] {
+        assert!(!path.exists(), "{}", path.display());
+    }
+    Ok(())
+}
+
+#[test]
+fn x86_requires_one_compatible_entry_and_an_unoccupied_game_directory() -> Result<()> {
+    use ada::x86;
+    let dir = tempfile::tempdir()?;
+    let native = fixture(&dir.path().join("native"))?;
+    let target = fixture32(&dir.path().join("classic"))?;
+    let entries = vec!["d3d9.dll".to_owned()];
+    let check = |t: &DeploymentTarget, p: &[String]| core::preflight_for_scheme(t, p, x86::SCHEME);
+    assert!(check(&native, &entries).is_err());
+    assert!(target.validate_for_scheme(ada::SCHEME).is_err());
+    check(&target, &entries)?;
+    check(&target, &["d3d11.dll".into()])?;
+    for invalid in [
+        vec![],
+        vec!["dxgi.dll".into()],
+        vec!["d3d11.dll".into(), "d3d9.dll".into()],
+    ] {
+        assert!(check(&target, &invalid).is_err());
+    }
+    for file in [
+        "d3d11.dll",
+        "dxgi.dll",
+        "d3d9.dll",
+        "vulkan-1.dll",
+        x86::LOG,
+        x86::HELPER,
+    ] {
+        let path = target.directory.join(file);
+        fs::write(&path, b"owner")?;
+        assert!(check(&target, &entries).is_err(), "{file}");
+        assert_eq!(fs::read(&path)?, b"owner");
+        fs::remove_file(path)?;
+    }
+    fs::write(target.directory.join("EasyAntiCheat.exe"), b"fixture")?;
+    let msg = check(&target, &entries).unwrap_err().to_string();
+    assert!(msg.contains(x86::BLOCKED), "{msg}");
+    assert!(core::record(&target.directory)?.is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed 32-bit DXVK bundle and isolated NVIDIA and Intel caches"]
+fn signed_dxvk_helper_install_apply_share_restore() -> Result<()> {
+    use ada::x86;
+    let dir = tempfile::tempdir()?;
+    let t = fixture32(&dir.path().join("author"))?;
+    let receiver = fixture32(&dir.path().join("receiver"))?;
+    let catalog = cloud::bundled();
+    let ctx = presets::Context::new(
+        x86::SCHEME,
+        &catalog.scheme_policies[x86::SCHEME],
+        &t.game_exe,
+    );
+    for entry in x86::PROXIES {
+        let values = settings(&[
+            ("ada_method", "Xmx"),
+            ("ada_force", "4"),
+            ("ada_language", "en"),
+            ("ada_jitter", "0"),
+            ("ada_sr", "1"),
+            ("ada_scene_fg", "0"),
+            ("ada_hdr", "2"),
+        ]);
+        deploy_with(&t, x86::SCHEME, entry, &values)?;
+        let status = rtx_fg_manager::deployment::inspect(&game(&t), &catalog);
+        assert!(
+            status.x86 && status.can_apply(x86::SCHEME),
+            "{:?}",
+            status.details
+        );
+        let d = &t.directory;
+        assert!(d.join(entry).is_file());
+        assert_eq!(d.join("dxgi.dll").exists(), entry == "d3d11.dll");
+        assert_eq!(d.join("d3d9.dll").exists(), entry == "d3d9.dll");
+        assert_eq!(d.join("d3d11.dll").exists(), entry == "d3d11.dll");
+        assert!(d.join("vulkan-1.dll").is_file());
+        for name in [
+            "winmm.dll",
+            "MFGUnlockHelper64.exe",
+            "libxess_fg.dll",
+            "libxell.dll",
+            "MFGUnlock-Streamline/sl.common.dll",
+            "MFGUnlock-Streamline/nvngx_dlss.dll",
+            "MFGUnlock-Streamline/nvngx_dlssg.dll",
+        ] {
+            assert!(!d.join(name).exists());
+            assert!(d.join(x86::HELPER).join(name).is_file(), "{name}");
+        }
+        let actual = x86::read_at(&t)?;
+        for (k, v) in &values {
+            assert_eq!(&actual[k], v, "{k}");
+        }
+        assert_eq!(actual["ada_add_fg"], "1");
+        assert_eq!(actual["ada_sr_mode"], "dlaa");
+        let recipe = capture_scheme(&t, x86::SCHEME)?;
+        assert_eq!(recipe.entries, [entry]);
+        assert!(recipe.runtimes.is_none());
+        assert_eq!(recipe.presets.as_ref().unwrap().profile, x86::PROFILE);
+        core::apply_parameters_at(&t, &ctx, &settings(&[("ada_force", "3"), ("ada_hdr", "1")]))?;
+        assert_eq!(x86::read_at(&t)?["ada_force"], "3");
+        assert_eq!(x86::read_at(&t)?["ada_hdr"], "1");
+        assert!(core::apply_parameters_at(&t, &ctx, &settings(&[("ada_add_fg", "0")])).is_err());
+        replay(&t, &recipe, cards::Action::ParametersOnly)?;
+        assert_eq!(x86::read_at(&t)?["ada_force"], "4");
+        replay(&receiver, &recipe, cards::Action::InstallAndApply)?;
+        let received = x86::read_at(&receiver)?;
+        assert_eq!(received["ada_language"], "zh-CN");
+        assert_eq!(received["ada_jitter"], "0");
+        assert_eq!(received["ada_method"], "Xmx");
+        assert_eq!(received["ada_scene_fg"], "0");
+        assert_eq!(received["ada_force"], "4");
+        fs::write(d.join(x86::LOG), b"per run")?;
+        fs::write(d.join(x86::HELPER).join("MFGUnlock-Core.log"), b"per run")?;
+        clean(&t)?;
+        clean(&receiver)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires both the archived 2.0.0 and current signed standalone"]
+fn signed_legacy_recipe_keeps_original_archive_and_new_fields_are_versioned() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let t = fixture(dir.path())?;
+    let catalog = cloud::bundled();
+    let previous = catalog.for_release(ada::SCHEME, "2.0.0");
+    let entries = vec!["dxgi.dll".into()];
+    let p = cloud::prepare(
+        &previous,
+        ada::SCHEME,
+        2,
+        &entries,
+        &AtomicBool::new(false),
+        |_| {},
+    )?;
+    assert_eq!(p.version, "2.0.0");
+    let ctx = presets::Context::new(ada::SCHEME, &p.policy, &t.game_exe);
+    let values = presets::defaults(ada::PROFILE, &p.policy.defaults);
+    core::deploy_prepared_context_at_with_overrides(
+        &t,
+        &p.backend,
+        &entries,
+        None,
+        p.files,
+        Some(&p.version),
+        Some(&ctx),
+        Some(&values),
+        p.upstream_version.as_deref(),
+    )?;
+    core::apply_parameters_at(&t, &ctx, &values)?;
+    let ini = dir.path().join(ada::CONFIG);
+    let original = fs::read_to_string(&ini)?;
+    assert!(!original.lines().any(|l| l.starts_with("FrameGeneration=")
+        || l.starts_with("Jitter=")
+        || l.starts_with("Force=")));
+    assert!(core::apply_parameters_at(&t, &ctx, &settings(&[("ada_jitter", "0")])).is_err());
+    assert_eq!(fs::read_to_string(&ini)?, original);
+    let r = recommendations::installed_recipe(
+        &game(&t),
+        GameIdentity::new("steam:2012510".into(), "Stormgate".into())?,
+        &catalog,
+        String::new(),
+        String::new(),
+    )?;
+    assert_eq!(r.available_version(&catalog)?, "2.0.0");
+    assert!(
+        !r.presets
+            .as_ref()
+            .unwrap()
+            .values
+            .contains_key("ada_scene_fg")
+    );
+    let hash = core::digest(&dir.path().join("dxgi.dll"))?;
+    clean(&t)?;
+    replay(&t, &r, cards::Action::InstallAndApply)?;
+    assert_eq!(core::digest(&dir.path().join("dxgi.dll"))?, hash);
+    clean(&t)?;
+    let switch =
+        recommendations::PatchPlan::select(&r, &catalog, ada::SCHEME, ada::VERSION, &t.game_exe)?;
+    replay(&t, &switch.recipe, cards::Action::InstallAndApply)?;
+    assert_ne!(core::digest(&dir.path().join("dxgi.dll"))?, hash);
+    assert_eq!(
+        capture(&t)?.presets.as_ref().unwrap().values["ada_scene_fg"],
+        "1"
+    );
+    clean(&t)?;
+    Ok(())
+}
+
 fn recorded_standalone(dir: &Path) -> Result<DeploymentTarget> {
     recorded_entry(dir, "dxgi.dll")
 }
@@ -134,6 +425,128 @@ fn recorded_entry(dir: &Path, entry: &str) -> Result<DeploymentTarget> {
         fs::write(dir.join(name), content)?;
     }
     Ok(t)
+}
+
+#[test]
+fn original_game_video_library_is_not_a_renodx_leftover() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let bink = dir.join("bink2w64.dll");
+    fs::write(&bink, b"original game video decoder")?;
+    let target = recorded_entry(dir, "d3d12.dll")?;
+    fs::write(
+        dir.join("MFGUnlock-Core.log1"),
+        "INFO | Initializing crosire's ReShade version '2.0.0.0' (64-bit) loaded from 'C:\\Game\\D3D12.dll' into 'C:\\Game\\crs-video.exe'\nINFO | MFG Unlock core: started",
+    )?;
+    fs::write(dir.join("MFGUnlock-Core.log2"), "unrelated log")?;
+    let result = cleanup::clean_outcome_at(&target)?;
+    assert!(
+        result.complete && result.notice.is_none(),
+        "{}",
+        result.message
+    );
+    assert_eq!(fs::read(bink)?, b"original game video decoder");
+    assert!(!dir.join("MFGUnlock-Core.log1").exists());
+    assert_eq!(fs::read(dir.join("MFGUnlock-Core.log2"))?, b"unrelated log");
+    assert!(!dir.join("d3d12.dll").exists());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed standalone, FG and SDK ZIPs in an isolated cache"]
+fn signed_miles_native_upgrade_share_restore() -> Result<()> {
+    use runtime_files::NativeComponent as N;
+    let root = tempfile::tempdir()?;
+    let apps = root.path().join("steamapps");
+    let source = std::env::var_os("RTXFG_TEST_SL_COMMON").expect("SDK fixture");
+    let old = fs::read(source)?;
+    let mut targets = Vec::new();
+    let names = [
+        "sl.common.dll",
+        "sl.dlss_g.dll",
+        "sl.interposer.dll",
+        "nvngx_dlssg.dll",
+    ];
+    for role in ["author", "receiver"] {
+        let dir = apps.join(role).join("steamapps/common/Miles");
+        let base = fixture(&dir)?;
+        let exe = dir.join("MilesMorales.exe");
+        fs::rename(base.game_exe, &exe)?;
+        fs::write(
+            dir.join("../../appmanifest_1817190.acf"),
+            "\"appid\" \"1817190\"\n\"installdir\" \"Miles\"",
+        )?;
+        for name in names {
+            fs::write(dir.join(name), &old)?;
+        }
+        fs::write(dir.join("bink2w64.dll"), "original")?;
+        assert!(rtx_fg_manager::scanner::is_steam_miles(&exe));
+        targets.push(DeploymentTarget::for_game(&exe));
+    }
+    let cancel = AtomicBool::new(false);
+    let author = &targets[0];
+    let group = std::slice::from_ref(author);
+    assert!(runtime_files::miles_streamline_pair(
+        Some(ada::SCHEME),
+        Some("2.0.0")
+    ));
+    assert!(runtime_files::miles_streamline_pair(
+        Some(ada::SCHEME),
+        Some("2.1.1")
+    ));
+    assert!(!runtime_files::miles_streamline_pair(
+        Some(ada::SCHEME),
+        Some("9.9.9")
+    ));
+    assert_eq!(Route::inspect(author), Route::Native);
+    // Reproduce 4.3.62's partial native update, before a matched host is recorded.
+    runtime_files::install_native_streamline(group, false, &cancel, &mut |_| {})?;
+    assert_eq!(fs::read(author.directory.join("sl.interposer.dll"))?, old);
+    deploy(
+        author,
+        "d3d12.dll",
+        &settings(&[("ada_method", "DLSSG"), ("ada_force", "4")]),
+    )?;
+    assert_eq!(
+        runtime_files::installed_package_version(author, "streamline")?,
+        None
+    );
+    for part in [N::FrameGeneration, N::Streamline] {
+        part.prepare(group, true, false, &cancel, &mut |_| {})?;
+        part.install(group, false, &cancel, &mut |_| {})?;
+    }
+    let recipe = capture(author)?;
+    replay(&targets[1], &recipe, cards::Action::InstallAndApply)?;
+    for t in &targets {
+        assert!(t.directory.join("d3d12.dll").is_file());
+        assert!(
+            fs::read_to_string(t.directory.join(ada::CORE))?
+                .replace('\r', "")
+                .contains("[MFGUNLOCK]\nEarlyLoad=1")
+        );
+        for component in [N::FrameGeneration, N::Streamline] {
+            assert_eq!(
+                runtime_files::installed_package_version(t, component.kind())?.as_deref(),
+                Some(component.version())
+            );
+        }
+        assert_eq!(
+            core::digest(&t.directory.join("sl.interposer.dll"))?,
+            "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf"
+        );
+        let result = cleanup::clean_outcome_at(t)?;
+        assert!(
+            result.complete && result.notice.is_none(),
+            "{}",
+            result.message
+        );
+        for name in names {
+            assert_eq!(core::digest(&t.directory.join(name))?, core::hash(&old));
+        }
+        assert_eq!(fs::read(t.directory.join("bink2w64.dll"))?, b"original");
+        assert_eq!(fs::read_dir(&t.directory)?.count(), names.len() + 2);
+    }
+    Ok(())
 }
 
 #[test]
