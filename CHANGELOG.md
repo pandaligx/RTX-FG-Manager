@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.3.63 — 2026-12-26
+
+- MFG Unlock (RenoDX) now defaults to 2.1.1 on 64-bit games. Version 2.0.0 remains available. New controls cover frame interpolation, depth and motion estimation, and subpixel jitter.
+- Experimental support for 32-bit DX9 and DX11 games installs the matching DXVK files and a separate helper. Requires Vulkan and excludes games with anti-cheat.
+- Fixed the DLL and Streamline pairing for Marvel’s Spider-Man: Miles Morales. Choose d3d12.dll. Uninstall now distinguishes patch files from game originals more reliably.
+- Fixed inconsistent GPU names after an interrupted restore. Recovery is offered only when the original model can be verified.
+- Shared setups are filtered for client compatibility before counting, sorting and paging. Version 4.3.62 can still use 2.0.0 setups.
+
+### What has changed since 4.3.6?
+
+- **Choose a version.** Pick a scheme, then a version. Your choice is saved per game. New options include ANR, OptiScaler with a Simplified Chinese menu and MFG Unlock (RenoDX). Older Pumpkin builds remain available.
+- **Install another player’s setup.** Version 4.3.6 already offered sharing and voting. Now you can browse cloud rankings by game, compare changed settings and keep the author’s version. Check preset and runtime compatibility before switching versions, then choose which parts to install.
+- **Manage runtimes.** The DLSS / XeSS window compares installed and target versions and lets you back up originals. Uninstall uses the installation record to restore components shared by multiple game directories.
+- **Find games.** Improved localized titles for non-Steam games, executable detection and scanning of large folders. Thanks to [@PuerJJJ](https://github.com/PuerJJJ) for the scanning improvements in [#27](https://github.com/pandaligx/RTX-FG-Manager/pull/27).
+- **Download and update.** Built-in downloads support resume and retry. From 4.3.6 on Windows, update to 4.3.21 first and check again. The Linux x86_64 AppImage manages Windows games under Wine or Proton.
+
 ## 4.3.62 — 2026-12-25
 
 - Added MFG Unlock (RenoDX) 2.0.0 Standalone. Choose one DLL entry, adjust presets, install matching runtimes, share setups and restore original files on uninstall. MFG Unlocker remains a separate option.
