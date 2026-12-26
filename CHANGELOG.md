@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.3.64 — 2026-12-26
+
+- MFG Unlocker 1.7.3, 1.8.0 and 1.8.1 now offer English and Simplified Chinese menus in plugin mode. Press Insert to open the menu and select your language. The initial language follows your region.
+- In plugin mode, 1.8.0 and 1.8.1 can add components for compatible games without native frame generation. This option is off by default and preserves native components.
+- Save your frame generation engine, multiplier and target frame rate in the game, then exit before sharing. Players can apply your settings, loader and required components in one click while keeping their own language and hotkeys.
+- Fixed a runtime mismatch during reinstallation and sharing. Uninstalling preserves files you added manually.
+- Genshin Impact can now use multi frame generation on compatible setups. Once 小南瓜 publishes the setup, open player recommendations, select it, check your game version and choose Install and Apply. Follow the game rules. Results depend on hardware and game version.
+
 ## 4.3.63 — 2026-12-26
 
 - MFG Unlock (RenoDX) now defaults to 2.1.1 on 64-bit games. Version 2.0.0 remains available. New controls cover frame interpolation, depth and motion estimation, and subpixel jitter.
