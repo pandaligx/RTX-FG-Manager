@@ -2137,6 +2137,373 @@
           "auto": "自动",
           "2": "兼容模式"
         }
+      },
+      "rtx_asi_enabled": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "OptiScaler 帧生成",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_output": {
+        "values": [
+          "auto",
+          "DLSSG",
+          "XeFG",
+          "FSRFG",
+          "NoFG"
+        ],
+        "since": "1.7.3",
+        "label": "帧生成输出",
+        "labels": {
+          "auto": "自动",
+          "DLSSG": "DLSSG",
+          "XeFG": "XeFG",
+          "FSRFG": "FSR FG",
+          "NoFG": "关闭"
+        }
+      },
+      "rtx_asi_provider": {
+        "values": [
+          "auto",
+          "None",
+          "MFGUnlocker",
+          "FFX"
+        ],
+        "since": "1.7.3",
+        "valueSince": {
+          "MFGUnlocker": "1.8.0"
+        },
+        "label": "DLSSG 帧生成引擎",
+        "labels": {
+          "auto": "自动",
+          "None": "NVIDIA DLSSG",
+          "MFGUnlocker": "XeMFG · MFG Unlocker",
+          "FFX": "FSR 3/4 FG"
+        }
+      },
+      "rtx_asi_dlssg": {
+        "values": [
+          "auto",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "1.7.3",
+        "label": "DLSSG 输出倍率",
+        "labels": {
+          "auto": "自动",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
+        }
+      },
+      "rtx_asi_xefg": {
+        "values": [
+          "auto",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 输出倍率",
+        "labels": {
+          "auto": "自动",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
+        }
+      },
+      "rtx_asi_xe_dynamic": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 动态倍率",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_xe_target": {
+        "number": true,
+        "min": 10.0,
+        "max": 1000.0,
+        "values": [
+          "auto"
+        ],
+        "fps": true,
+        "since": "1.7.3",
+        "label": "XeFG 目标帧率",
+        "labels": {
+          "auto": "自动",
+          "60": "60",
+          "75": "75",
+          "90": "90",
+          "120": "120",
+          "144": "144",
+          "165": "165",
+          "180": "180",
+          "200": "200",
+          "240": "240",
+          "360": "360",
+          "480": "480"
+        }
+      },
+      "rtx_asi_xe_round": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 倍率取整",
+        "labels": {
+          "auto": "自动",
+          "0": "不超过目标",
+          "1": "接近目标",
+          "2": "不低于目标"
+        }
+      },
+      "rtx_asi_xe_1x": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 允许 1X",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_xe_cap": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 目标作为帧率上限",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_dlss_override_dynamic": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "覆盖 DLSSG 动态倍率",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_dlss_dynamic": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "DLSSG 动态倍率",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_dlss_target": {
+        "number": true,
+        "min": 0.0,
+        "max": 1000.0,
+        "values": [
+          "auto"
+        ],
+        "fps": true,
+        "since": "1.7.3",
+        "label": "DLSSG 目标帧率",
+        "labels": {
+          "auto": "自动",
+          "60": "60",
+          "75": "75",
+          "90": "90",
+          "120": "120",
+          "144": "144",
+          "165": "165",
+          "180": "180",
+          "200": "200",
+          "240": "240",
+          "360": "360",
+          "480": "480"
+        }
+      },
+      "rtx_asi_reflex": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "1.7.3",
+        "label": "使用游戏的 Reflex 标记",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "rtx_asi_dlss_override": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "1.7.3",
+        "label": "DLSSG 游戏倍率覆盖",
+        "labels": {
+          "auto": "自动",
+          "0": "关闭",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
+        }
+      },
+      "rtx_asi_xe_override": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "1.7.3",
+        "label": "XeFG 游戏倍率覆盖",
+        "labels": {
+          "auto": "自动",
+          "0": "关闭",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
+        }
+      },
+      "rtx_asi_fps_limit": {
+        "number": true,
+        "min": 0.0,
+        "max": 1000.0,
+        "values": [
+          "auto"
+        ],
+        "fps": true,
+        "since": "1.7.3",
+        "label": "OptiScaler 帧率上限",
+        "labels": {
+          "auto": "自动",
+          "0": "关闭",
+          "60": "60",
+          "75": "75",
+          "90": "90",
+          "120": "120",
+          "144": "144",
+          "165": "165",
+          "180": "180",
+          "200": "200",
+          "240": "240",
+          "360": "360",
+          "480": "480"
+        }
+      },
+      "rtx_asi_scene_enabled": {
+        "values": [
+          "1",
+          "0"
+        ],
+        "since": "1.8.0",
+        "label": "启用场景输入",
+        "labels": {
+          "1": "开启",
+          "0": "关闭"
+        }
+      },
+      "rtx_asi_scene_dlss": {
+        "values": [
+          "1",
+          "0"
+        ],
+        "since": "1.8.0",
+        "label": "场景输入超分辨率",
+        "labels": {
+          "1": "开启",
+          "0": "关闭"
+        }
+      },
+      "rtx_asi_scene_mode": {
+        "values": [
+          "auto",
+          "dlaa",
+          "quality",
+          "balanced",
+          "performance",
+          "ultra_performance"
+        ],
+        "since": "1.8.0",
+        "label": "场景输入画质",
+        "labels": {
+          "auto": "自动",
+          "dlaa": "DLAA",
+          "quality": "质量",
+          "balanced": "平衡",
+          "performance": "性能",
+          "ultra_performance": "极致性能"
+        }
+      },
+      "rtx_asi_scene_jitter": {
+        "values": [
+          "1",
+          "0"
+        ],
+        "since": "1.8.0",
+        "label": "场景输入抖动采样",
+        "labels": {
+          "1": "开启",
+          "0": "关闭"
+        }
       }
     }
   },

@@ -293,7 +293,7 @@ fn legacy_identity(journal: &Path) -> Result<Option<String>> {
 pub fn private_components(record: &Record) -> &'static [&'static str] {
     match record.backend.as_str() {
         crate::rtxmfg::BACKEND if record.config_name() == crate::rtxmfg::MOD_CONFIG => {
-            &crate::rtxmfg::scene::PRIVATE
+            &crate::rtxmfg::scene::ALL_PRIVATE
         }
         crate::optiscaler_nr::BACKEND => crate::optiscaler_nr::components(),
         crate::mfg_unlock::BACKEND => &[crate::mfg_unlock::NOTICES],
@@ -1077,7 +1077,7 @@ fn clean_outcome(target: &core::DeploymentTarget, pending_only: bool) -> Result<
                     .is_some_and(|h| core::digest(&path).is_ok_and(|actual| &actual == h))
                 || (record.backend == crate::optiscaler_nr::BACKEND
                     && crate::optiscaler_nr::owned_sm86_ini(name, &path)?)
-                || known_component(&path, name)?
+                || (record.backend != crate::rtxmfg::BACKEND && known_component(&path, name)?)
             {
                 targets.insert(path.clone(), core::digest(&path)?);
             } else if path.exists() {

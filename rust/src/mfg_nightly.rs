@@ -30,12 +30,29 @@ pub fn package() -> &'static cloud::Package {
     })
 }
 
-pub(crate) fn menu_package() -> &'static cloud::Package {
-    static MENU: OnceLock<cloud::Package> = OnceLock::new();
-    MENU.get_or_init(|| {
-        serde_json::from_str(include_str!("../assets/mfg-optiscaler-menu.json"))
-            .expect("reviewed bilingual host manifest")
-    })
+/// The three hosts report the same Windows file version but use different
+/// plugin ABIs and fixes. Never substitute the closest version.
+pub(crate) fn menu_package(version: Option<&str>) -> Option<&'static cloud::Package> {
+    static V173: OnceLock<cloud::Package> = OnceLock::new();
+    static V180: OnceLock<cloud::Package> = OnceLock::new();
+    static V181: OnceLock<cloud::Package> = OnceLock::new();
+    let (slot, manifest) = match version? {
+        "1.7.3" => (&V173, include_str!("../assets/mfg-optiscaler-menu.json")),
+        "1.8.0" => (
+            &V180,
+            include_str!("../assets/mfg-optiscaler-menu-180.json"),
+        ),
+        "1.8.1" => (
+            &V181,
+            include_str!("../assets/mfg-optiscaler-menu-181.json"),
+        ),
+        _ => return None,
+    };
+    Some(
+        slot.get_or_init(|| {
+            serde_json::from_str(manifest).expect("reviewed bilingual host manifest")
+        }),
+    )
 }
 
 pub(crate) fn matches(scheme: &str, version: Option<&str>, entry: &str) -> bool {
@@ -239,6 +256,11 @@ fn receipt(target: &core::DeploymentTarget) -> Result<Option<(std::path::PathBuf
     Ok(Some((journal, r)))
 }
 
+pub(crate) fn owns_host(target: &core::DeploymentTarget, name: &str, hash: &str) -> Result<bool> {
+    Ok(receipt(target)?
+        .is_some_and(|(_, r)| r.host_entry == name && r.files.get(name).is_some_and(|h| h == hash)))
+}
+
 pub(crate) fn owns_config(target: &core::DeploymentTarget) -> Result<bool> {
     Ok(receipt(target)?
         .is_some_and(|(_, r)| r.files.contains_key(CONFIG) && (r.schema == 1 || r.config_created)))
@@ -297,7 +319,7 @@ mod tests {
         let stock = fs::read(std::env::var("RTXFG_TEST_STOCK_OPTI")?)?;
         let nightly = fs::read(std::env::var("RTXFG_TEST_NIGHTLY_ZIP")?)?;
         let menu = cloud::unpack(
-            menu_package(),
+            menu_package(Some("1.7.3")).context("missing 1.7.3 menu")?,
             &fs::read(std::env::var("RTXFG_TEST_MENU_ZIP")?)?,
         )?;
         let shared = fs::read(std::env::var("RTXFG_TEST_STREAMLINE_ZIP")?)?;

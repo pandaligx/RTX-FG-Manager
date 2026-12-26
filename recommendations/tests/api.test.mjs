@@ -16,6 +16,62 @@ const content=()=>({schema:1,game:{id:'steam:292030',name:'巫师 3'},title:'DX1
 const shared=()=>({...content(),patchVersion:'1.4.2',presets:{schema:1,profile:'rtx_encore_json_v4',values:{nrIntensity:'0.5',nrEnabled:'0'},defaults:{nrIntensity:'1',nrEnabled:'0'}}});
 const complete=()=>({...shared(),runtimes:{schema:1,components:[{kind:'sr',source:'game',versions:['310.9.16.0']},{kind:'nr',source:'game',versions:['310.9.16.0']}]}});
 
+test('MFG ASI shares use a fixed host list, portable rendering settings and per-client pages',async t=>{
+  const f=fixture(t), user=await f.login();
+  const old={'x-rtxfg-renodx':'1','x-rtxfg-renodx-21':'1','x-rtxfg-yanyun-nr':'1',accept:'application/vnd.rtxfg.mfg180+json'};
+  const next={...old, accept:old.accept+', application/vnd.rtxfg.mfg-asi-v1+json'};
+  const normal={...content(),scheme:'rtx40mfg-1.3.3-hf2',patchVersion:'1.8.1',entries:['OptiScaler/plugins/MFGUnlocker.asi']};
+  const draft={...normal, mfgAsi:{host:'dbghelp.dll',supplement:true},
+    presets:{schema:1,profile:'rtxmfg_universal_133',
+      values:{rtx_asi_output:'XeFG',rtx_asi_xefg:'3',rtx_asi_enabled:'true',rtx_asi_scene_mode:'balanced'},
+      defaults:{rtx_asi_output:'auto',rtx_asi_xefg:'auto',rtx_asi_enabled:'auto',rtx_asi_scene_mode:'auto'}}};
+  const get=(url,h)=>f.call('GET',url,null,user.token,'ip',16,h);
+  const post=(body,h)=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:body},user.token,'ip',16,h);
+  assert.equal((await get('/v1/capabilities',next)).mfgAsi,1);
+  for(const changes of [{entries:['version.dll']},{mfgAsi:undefined},{patchVersion:'1.7.3'},
+    {mfgAsi:{host:'other.dll',supplement:false}},{mfgAsi:{host:'dbghelp.dll',supplement:1}},
+    {mfgAsi:{...draft.mfgAsi,extra:'ignored'}},{patchVersion:'1.8.2'}]) {
+    assert.throws(()=>recipe({...draft,...changes}));
+  }
+  for(const [k,v] of [['rtx_asi_language','en'],['rtx_asi_plugins','false'],['rtx_asi_output','custom'],
+    ['rtx_asi_xefg','7'],['rtx_asi_input','MFGUnlocker'],['rtx_asi_path','x']]) {
+    assert.throws(()=>recipe({...draft,presets:{...draft.presets,values:{[k]:v},defaults:{[k]:v}}}));
+  }
+  for(const [key, minimum] of [['rtx_asi_xe_target','10'], ['rtx_asi_dlss_target','0'], ['rtx_asi_fps_limit','0']]) {
+    const withFps = value => recipe({...draft,presets:{...draft.presets,values:{[key]:value},defaults:{[key]:'auto'}}});
+    for (const value of ['auto',minimum,'143.5','239.999999','1000']) {
+      assert.equal(withFps(value).presets.values[key],value);
+    }
+    for (const value of ['.5','1e2','00','nan','1000.000001','-1','144.0000001',...(minimum==='10'?['9.999999']:[])]) {
+      assert.throws(()=>withFps(value));
+    }
+  }
+  const host173={...draft,patchVersion:'1.7.3',mfgAsi:{...draft.mfgAsi,supplement:false},
+    presets:{...draft.presets,values:{rtx_asi_provider:'None'},defaults:{rtx_asi_provider:'auto'}}};
+  assert.deepEqual(recipe(host173).mfgAsi,host173.mfgAsi);
+  assert.throws(()=>recipe({...host173,presets:{...host173.presets,values:{rtx_asi_provider:'MFGUnlocker'}}}));
+  await assert.rejects(post(draft,old),/client_update_required/);
+  await post(normal,old);
+  const card=await post(draft,next), route='/v1/recipes/'+card.id, list='/v1/recipes?game='+draft.game.id;
+  await assert.rejects(get(route,old),/client_update_required/);
+  for(const [h,n] of [[next,2],[old,1],[{},1],[next,2]]) {
+    assert.equal((await get('/v1/games?q='+draft.game.id,h)).items[0].recipes,n);
+    for(const suffix of ['','&mine=1','&sort=updated','&sort=downloads']) {
+      const page=await get(list+suffix,h);
+      assert.equal(page.total,n);
+      assert.equal(page.items.length,n);
+      if(n===2) assert.deepEqual(page.items.find(row=>row.id===card.id).content.mfgAsi,draft.mfgAsi);
+    }
+  }
+  const current=(await get(route,next)).content;
+  assert.deepEqual(current.presets,draft.presets);
+  await f.call('PUT',route,{revision:1,content:{...current,title:'4X'}},user.token,'ip',16,next);
+  assert.deepEqual((await get(route,next)).content.mfgAsi,draft.mfgAsi);
+  assert.equal((await get(list,old)).total,1);
+  await f.call('PUT',route,{revision:2,content:normal},user.token,'ip',16,next);
+  assert.equal((await get(list,old)).total,2);
+});
+
 test('RenoDX 2.1: x86 and standalone cards stay isolated across client generations, caches and edits',async t=>{
   const f=fixture(t),user=await f.login();
   const old={'x-rtxfg-renodx':'1','x-rtxfg-yanyun-nr':'1'};

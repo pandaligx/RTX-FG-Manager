@@ -62,7 +62,7 @@ fn packages(route: Route) -> Result<Vec<Package>> {
     Ok(result)
 }
 
-fn assets_for(route: Route) -> Result<BTreeMap<String, Asset>> {
+pub(crate) fn assets_for(route: Route) -> Result<BTreeMap<String, Asset>> {
     let mut assets = BTreeMap::new();
     for p in packages(route)? {
         for file in p.files {
@@ -179,6 +179,27 @@ pub fn downloads(route: Route) -> Result<Vec<transfer::DownloadFile>> {
         .collect())
 }
 
+/// Resolve signed runtime ZIPs once, leaving each scheme in charge of its own
+/// deployment folder and uninstall records.
+pub(crate) fn prepare_companions(
+    route: Route,
+    github: bool,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(transfer::Progress),
+) -> Result<BTreeMap<String, PathBuf>> {
+    let _cache = crate::cache::wait_for_operation(cancel, || {})?;
+    let mut files = BTreeMap::new();
+    for package in packages(route)? {
+        let fg = package.kind == "encorefg";
+        for (name, path) in prepare_package(package, github, cancel, progress)? {
+            if fg || SR_FILES.contains(&name.as_str()) {
+                ensure!(files.insert(name, path).is_none(), "运行库文件重复");
+            }
+        }
+    }
+    Ok(files)
+}
+
 // The x86 Vulkan bridge runs its own x64 host. Resolve the exact same
 // immutable SDK payloads as the standalone, but never use the game's x64
 // runtime journal or write an x64 DLL beside a 32-bit executable.
@@ -265,18 +286,11 @@ impl PrivateSet {
         progress: &mut dyn FnMut(transfer::Progress),
     ) -> Result<Self> {
         preflight(t, route)?;
-        let mut files = BTreeMap::new();
-        if !matches_set(t, route)? {
-            let _cache = crate::cache::wait_for_operation(cancel, || {})?;
-            for package in packages(route)? {
-                let fg = package.kind == "encorefg";
-                files.extend(
-                    prepare_package(package, github, cancel, progress)?
-                        .into_iter()
-                        .filter(|(n, _)| fg || SR_FILES.contains(&n.as_str())),
-                );
-            }
-        }
+        let files = if matches_set(t, route)? {
+            BTreeMap::new()
+        } else {
+            prepare_companions(route, github, cancel, progress)?
+        };
         Ok(Self { route, files })
     }
     pub fn install(&self, t: &core::DeploymentTarget) -> Result<()> {

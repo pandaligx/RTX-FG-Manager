@@ -44,7 +44,17 @@ fn fixture(scheme: &str) -> Result<(tempfile::TempDir, core::DeploymentTarget)> 
 }
 
 fn deploy(c: &cloud::Catalog, t: &core::DeploymentTarget, scheme: &str, entry: &str) -> Result<()> {
-    let pkg = cloud::prepare_for_host(
+    deploy_with_extra(c, t, scheme, entry, None)
+}
+
+fn deploy_with_extra(
+    c: &cloud::Catalog,
+    t: &core::DeploymentTarget,
+    scheme: &str,
+    entry: &str,
+    extra: Option<rtxmfg::supplement::Plan>,
+) -> Result<()> {
+    let mut pkg = cloud::prepare_for_host(
         c,
         scheme,
         1,
@@ -62,6 +72,17 @@ fn deploy(c: &cloud::Catalog, t: &core::DeploymentTarget, scheme: &str, entry: &
     let context = presets::Context::new(scheme, &pkg.policy, &t.game_exe);
     let release = pkg.upstream_version.as_deref().unwrap_or(&pkg.version);
     assert_eq!(release, c.selected(scheme).release());
+    if let Some(plan) = extra {
+        let files = plan.prepare(
+            t,
+            release,
+            entry == mfg_plugin::ENTRY,
+            true,
+            &AtomicBool::new(false),
+            &mut |p| assert_ne!(p.phase, transfer::Phase::Downloading),
+        )?;
+        files.append_to(&mut pkg.files, &AtomicBool::new(false))?;
+    }
     core::deploy_prepared_context_at_with_overrides(
         t,
         &pkg.backend,
@@ -93,6 +114,481 @@ fn clean(t: &core::DeploymentTarget, additional: usize) -> Result<()> {
     Ok(())
 }
 
+fn menu_digest(version: &str) -> Result<String> {
+    let manifest = match version {
+        "1.7.3" => include_str!("../rust/assets/mfg-optiscaler-menu.json"),
+        "1.8.0" => include_str!("../rust/assets/mfg-optiscaler-menu-180.json"),
+        "1.8.1" => include_str!("../rust/assets/mfg-optiscaler-menu-181.json"),
+        _ => anyhow::bail!("no paired host"),
+    };
+    let package: cloud::Package = serde_json::from_str(manifest)?;
+    assert_eq!(package.files.len(), 1);
+    Ok(package.files[0].sha256.clone())
+}
+
+#[test]
+#[ignore = "requires the three signed bilingual hosts and matching MFG archives"]
+fn signed_mfg_menu_versions_and_language() -> Result<()> {
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let c = cloud::bundled();
+    for version in ["1.7.3", "1.8.0", "1.8.1"] {
+        let catalog = c.for_release(id, version);
+        let (_temp, mut t) = fixture(id)?;
+        t.mfg_host_entry = "dbghelp.dll";
+        let ini = t.directory.join(if version == "1.7.3" {
+            rtxmfg::UI_CONFIG
+        } else {
+            rtxmfg::MOD_UI_CONFIG
+        });
+        for language in ["zh-CN", "en"] {
+            t.mfg_menu_language = Some(language);
+            deploy(&catalog, &t, id, mfg_plugin::ENTRY)?;
+            assert_eq!(
+                core::digest(&t.directory.join("dbghelp.dll"))?,
+                menu_digest(version)?
+            );
+            assert!(fs::read_to_string(&ini)?.contains(&format!("Language={language}")));
+        }
+        let cfg = t.directory.join("OptiScaler.ini");
+        let player_ini = fs::read(&cfg)?;
+        let kept =
+            rtx_fg_manager::diagnostics::edit_ini(&player_ini, "FrameGen", "FGOutput", "XeFG")?;
+        let kept = rtx_fg_manager::diagnostics::edit_ini(&kept, "XeFG", "InterpolationCount", "3")?;
+        fs::write(&cfg, &kept)?;
+        let (_, observed) = presets::inspect_at(&t, &catalog)?.context("no preset")?;
+        assert_eq!(observed["rtx_asi_output"], "XeFG");
+        assert_eq!(observed["rtx_asi_xefg"], "3");
+        assert_eq!(observed["rtx_asi_language"], "en");
+        assert_eq!(
+            observed.contains_key("rtx_asi_scene_mode"),
+            version != "1.7.3"
+        );
+        clean(&t, 0)?;
+        assert!(deploy(&catalog, &t, id, "dbghelp.dll").is_err());
+        assert!(!t.directory.join("dbghelp.dll").exists());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires signed MFG, RenoDX runtime caches and an RTX workstation"]
+fn signed_mfg_extras_are_optional_separate_and_reversible() -> Result<()> {
+    use rtxmfg::supplement::{Plan, Status, inspect};
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let baseline = cloud::bundled();
+    for version in ["1.8.0", "1.8.1"] {
+        let c = baseline.for_release(id, version);
+        for plan in [Plan::WithSuperResolution, Plan::FrameGeneration] {
+            let entry = mfg_plugin::ENTRY;
+            let (_temp, mut t) = fixture(id)?;
+            t.mfg_host_entry = "dbghelp.dll";
+            let dir = &t.directory;
+            let sr = dir.join("nvngx_dlss.dll");
+            let has_sr = plan == Plan::FrameGeneration;
+            if has_sr {
+                fs::write(&sr, b"original game SR")?;
+            }
+            assert_eq!(inspect(&t, version, true)?, Status::Offer(plan));
+            eprintln!("MFG {version} {plan:?}");
+            let folder = dir.join(rtxmfg::supplement::FOLDER);
+            let ini = dir.join(rtxmfg::MOD_UI_CONFIG);
+            deploy_with_extra(&c, &t, id, entry, Some(plan))?;
+            let ui = fs::read_to_string(&ini)?;
+            assert!(ui.contains(&format!("StreamlinePath={}", rtxmfg::supplement::FOLDER)));
+            assert!(ui.contains("Enabled=1"));
+            assert_eq!(ui.contains("DriverFiles=0"), !has_sr);
+            assert_eq!(inspect(&t, version, true)?, Status::Installed);
+            assert_eq!(fs::read_dir(&folder)?.count(), if has_sr { 7 } else { 10 });
+            assert!(folder.join("sl.dlss_g.dll").exists());
+            assert!(folder.join("nvngx_dlssg.dll").exists());
+            assert!(!dir.join("sl.interposer.dll").exists());
+            assert!(!dir.join(rtxmfg::INTERPOSER).exists());
+            assert_eq!(folder.join("nvngx_dlss.dll").exists(), !has_sr);
+            assert_ne!(
+                core::digest(&folder.join("sl.interposer.dll"))?,
+                rtxmfg::INTERPOSER_HASH
+            );
+            assert_eq!(
+                core::digest(&dir.join(rtxmfg::PLUGIN_INTERPOSER))? == rtxmfg::INTERPOSER_HASH,
+                !has_sr
+            );
+            assert!(!dir.join("MFGUnlock-Streamline").exists());
+            deploy(&c, &t, id, entry)?;
+            assert!(folder.join("sl.dlss_g.dll").is_file());
+            clean(&t, usize::from(has_sr))?;
+            assert!(!folder.exists());
+            if has_sr {
+                assert_eq!(fs::read(&sr)?, b"original game SR");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires signed MFG 1.8.1 + host and a local RTX workstation"]
+fn signed_mfg_manual_menu_saves_survive_reapply_and_restore() -> Result<()> {
+    use rtx_fg_manager::{
+        diagnostics::{edit_ini, ini_value},
+        rtxmfg::supplement::{Plan, Status},
+    };
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let base = cloud::bundled();
+    let catalog = base.for_release(id, "1.8.1");
+    let (_temp, mut t) = fixture(id)?;
+    t.mfg_host_entry = "dbghelp.dll";
+    let cfg = t.directory.join("OptiScaler.ini");
+    let prior=b"\xef\xbb\xbf[Plugins]\r\nLoadAsiPlugins=false\r\n[FrameGen]\r\nFGInput=auto\r\nFGOutput=auto\r\nFGNvngxReplacement=auto\r\n[Menu]\r\nScale=1.0\r\n";
+    fs::write(&cfg, prior)?;
+    let ui = t.directory.join(rtxmfg::MOD_UI_CONFIG);
+    let json = t.directory.join(rtxmfg::MOD_CONFIG);
+    deploy_with_extra(
+        &catalog,
+        &t,
+        id,
+        mfg_plugin::ENTRY,
+        Some(Plan::WithSuperResolution),
+    )?;
+    let mut host = fs::read(&cfg)?;
+    for (s, k, v) in [
+        ("FrameGen", "FGOutput", "XeFG"),
+        ("XeFG", "InterpolationCount", "3"),
+        ("Menu", "Scale", "1.40"),
+        ("NewExtension", "FutureKey", "keep-me"),
+    ] {
+        host = edit_ini(&host, s, k, v)?;
+    }
+    fs::write(&cfg, &host)?;
+    let mut menu = fs::read(&ui)?;
+    for (s, k, v) in [
+        ("Overlay", "Language", "en"),
+        ("SceneFeed", "OptiDlssMode", "quality"),
+        ("SceneFeed", "Enabled", "0"),
+        ("Keybinds", "Unknown", "70"),
+    ] {
+        menu = edit_ini(&menu, s, k, v)?;
+    }
+    fs::write(&ui, &menu)?;
+    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&json)?)?;
+    value["playerCustom"] = serde_json::json!("untouched");
+    value["followGame"] = serde_json::json!(false);
+    value["mode"] = serde_json::json!("fixed");
+    value["multiplier"] = serde_json::json!(4);
+    let original = serde_json::to_vec_pretty(&value)?;
+    fs::write(&json, &original)?;
+    assert_eq!(
+        rtxmfg::supplement::inspect(&t, "1.8.1", true)?,
+        Status::Installed
+    );
+    deploy(&catalog, &t, id, mfg_plugin::ENTRY)?;
+    assert_eq!(fs::read(&json)?, original);
+    assert_eq!(fs::read(&cfg)?, host);
+    assert_eq!(fs::read(&ui)?, menu);
+    let (_, actual) = presets::inspect_at(&t, &catalog)?.context("read ASI menu")?;
+    assert_eq!(actual["rtx_asi_language"], "en");
+    assert_eq!(actual["rtx_mode"], "4");
+    assert_eq!(actual["rtx_asi_xefg"], "3");
+    let context = presets::Context::new(id, &catalog.scheme_policies[id], &t.game_exe);
+    let edits = presets::Values::from([
+        ("rtx_mode".into(), "5".into()),
+        ("rtx_asi_scene_mode".into(), "balanced".into()),
+        ("rtx_asi_xefg".into(), "5".into()),
+    ]);
+    core::apply_parameters_at(&t, &context, &edits)?;
+    assert_eq!(
+        fs::read(&cfg)?,
+        edit_ini(&host, "XeFG", "InterpolationCount", "5")?
+    );
+    assert_eq!(
+        fs::read(&ui)?,
+        edit_ini(&menu, "SceneFeed", "OptiDlssMode", "balanced")?
+    );
+    value["multiplier"] = serde_json::json!(5);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&fs::read(&json)?)?,
+        value
+    );
+    // Simulate losing power after JSON and menu writes, before OptiScaler.ini.
+    // Never roll back even the first file if the game has rewritten another one.
+    {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        use rtx_fg_manager::rtxmfg_settings::recover_locked;
+        let journal = t.directory.join(core::OWN).join("mfg-settings.json");
+        let inputs = [
+            (rtxmfg::CONFIG, &json, &original),
+            (rtxmfg::UI_CONFIG, &ui, &menu),
+            ("OptiScaler.ini", &cfg, &host),
+        ];
+        let mut changes = Vec::new();
+        for (name, path, before) in inputs {
+            changes.push(serde_json::json!({
+                "name": name, "before": STANDARD.encode(before),
+                "after": STANDARD.encode(fs::read(path)?),
+            }));
+        }
+        fs::write(
+            &journal,
+            serde_json::to_vec(&serde_json::json!({
+                "schema": 1, "exe": t.game_exe, "directory": t.directory, "edits": changes,
+            }))?,
+        )?;
+        let after_json = fs::read(&json)?;
+        let after_ui = fs::read(&ui)?;
+        fs::write(&cfg, &host)?;
+        let changed = edit_ini(&after_ui, "Keybinds", "Unknown", "71")?;
+        fs::write(&ui, &changed)?;
+        assert!(recover_locked(&t).is_err());
+        assert!(journal.exists());
+        assert_eq!(fs::read(&json)?, after_json);
+        assert_eq!(fs::read(&ui)?, changed);
+        fs::write(&ui, &after_ui)?;
+        recover_locked(&t)?;
+        assert!(!journal.exists());
+        for (_, path, before) in inputs {
+            assert_eq!(&fs::read(path)?, before);
+        }
+        core::apply_parameters_at(&t, &context, &edits)?;
+        assert_eq!(fs::read(&json)?, after_json);
+        assert_eq!(fs::read(&ui)?, after_ui);
+        assert_eq!(
+            fs::read(&cfg)?,
+            edit_ini(&host, "XeFG", "InterpolationCount", "5")?
+        );
+    }
+    let path = t
+        .directory
+        .join(rtxmfg::supplement::FOLDER)
+        .join("RTXFG-Streamline-LICENSE.txt");
+    let license = fs::read(&path)?;
+    fs::write(&path, b"player file")?;
+    let cleaned = cleanup::clean_outcome_at(&t)?;
+    assert!(!cleaned.complete);
+    assert_eq!(fs::read(&path)?, b"player file");
+    fs::write(&path, license)?;
+    clean(&t, 1)?;
+    let restored_bytes = fs::read(&cfg)?;
+    assert!(restored_bytes.starts_with(b"\xef\xbb\xbf[Plugins]\r\nLoadAsiPlugins=false\r\n"));
+    let (final_ini, _) = rtx_fg_manager::diagnostics::decode_ini(&restored_bytes)?;
+    for (s, k, v) in [
+        ("FrameGen", "FGInput", "auto"),
+        ("FrameGen", "FGOutput", "XeFG"),
+        ("XeFG", "InterpolationCount", "5"),
+        ("Plugins", "LoadAsiPlugins", "false"),
+        ("Menu", "Scale", "1.40"),
+        ("NewExtension", "FutureKey", "keep-me"),
+    ] {
+        assert_eq!(ini_value(&final_ini, s, k)?.as_deref(), Some(v));
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed runtime caches and an RTX workstation"]
+fn signed_mfg_plan_rechecks_native_input_and_foreign_components() -> Result<()> {
+    use rtxmfg::supplement::{Plan, Status, inspect};
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let (_temp, t) = fixture(id)?;
+    let plan = Plan::WithSuperResolution;
+    assert_eq!(inspect(&t, "1.8.1", false)?, Status::Unsupported);
+    assert_eq!(inspect(&t, "1.8.1", true)?, Status::Offer(plan));
+    let try_prepare = || {
+        plan.prepare(
+            &t,
+            "1.8.1",
+            true,
+            true,
+            &AtomicBool::new(false),
+            &mut |_| panic!("should reject before downloads"),
+        )
+    };
+    let private = t.directory.join(rtxmfg::supplement::FOLDER);
+    fs::create_dir_all(&private)?;
+    fs::write(private.join("user.txt"), "external")?;
+    assert_eq!(inspect(&t, "1.8.1", true)?, Status::External);
+    assert!(try_prepare().is_err());
+    assert_eq!(fs::read_to_string(private.join("user.txt"))?, "external");
+    fs::write(t.directory.join("sl.dlss_g.dll"), "native")?;
+    assert_eq!(inspect(&t, "1.8.1", true)?, Status::Native);
+    assert!(try_prepare().is_err());
+    assert!(core::record(&t.directory)?.is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed MFG, OptiScaler and Streamline caches and an RTX workstation"]
+fn signed_mfg_verified_manual_files_are_shareable_but_never_owned() -> Result<()> {
+    use rtxmfg::supplement::{FOLDER, Plan, Status, inspect};
+    isolated()?;
+    let c = cloud::bundled();
+    let id = rtxmfg_upgrade::SCHEME;
+    let version = "1.8.1";
+    let (_seed, blank) = fixture(id)?;
+    let cancel = AtomicBool::new(false);
+    let mut files = std::collections::BTreeMap::new();
+    Plan::WithSuperResolution
+        .prepare(&blank, version, true, true, &cancel, &mut |p| {
+            assert_ne!(p.phase, transfer::Phase::Downloading)
+        })?
+        .append_to(&mut files, &cancel)?;
+    for folder in [
+        FOLDER,
+        "OptiScaler/MFGUnlock-Streamline",
+        "MFGUnlock-Streamline",
+    ] {
+        let (_tmp, mut target) = fixture(id)?;
+        target.mfg_host_entry = "dbghelp.dll";
+        let manual = target.directory.join(folder);
+        fs::create_dir_all(&manual)?;
+        for (name, bytes) in &files {
+            if name.ends_with(".dll") {
+                fs::write(manual.join(Path::new(name).file_name().unwrap()), bytes)?;
+            }
+        }
+        let dll = manual.join("sl.interposer.dll");
+        let mut bytes = fs::read(&dll)?;
+        bytes[0] ^= 1;
+        fs::write(&dll, &bytes)?;
+        assert_eq!(inspect(&target, version, true)?, Status::External);
+        bytes[0] ^= 1;
+        fs::write(&dll, &bytes)?;
+        assert_eq!(inspect(&target, version, true)?, Status::Installed);
+        deploy(&c.for_release(id, version), &target, id, mfg_plugin::ENTRY)?;
+        let ui = target.directory.join(rtxmfg::MOD_UI_CONFIG);
+        assert!(fs::read_to_string(&ui)?.contains(&format!("StreamlinePath={folder}")));
+        let record = core::record(&target.directory)?.unwrap();
+        assert!(
+            !record
+                .hashes
+                .keys()
+                .any(|n| n.contains("MFGUnlock-Streamline"))
+        );
+        let card = share(&c, &target)?;
+        assert!(card.mfg_asi.as_ref().unwrap().supplement);
+        assert!(!serde_json::to_string(&card)?.contains("MFGUnlock-Streamline"));
+        let contents = fs::read(&ui)?;
+        let edited = rtx_fg_manager::diagnostics::edit_ini(
+            &contents,
+            "SceneFeed",
+            "StreamlinePath",
+            "custom-runtime",
+        )?;
+        fs::write(&ui, &edited)?;
+        assert!(!share(&c, &target)?.mfg_asi.as_ref().unwrap().supplement);
+        fs::write(&ui, contents)?;
+        clean(&target, 1)?;
+        for (name, bytes) in &files {
+            if name.ends_with(".dll") {
+                assert_eq!(
+                    &fs::read(manual.join(Path::new(name).file_name().unwrap()))?,
+                    bytes
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the signed bilingual and 4.3.63 MFG 1.8.1 host in a dedicated profile"]
+fn signed_mfg_refreshes_only_its_own_english_host() -> Result<()> {
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let bundled = cloud::bundled();
+    let c = bundled.for_release(id, "1.8.1");
+    let p = c.selected(id);
+    let archive = rtx_fg_manager::assets::cache_root()?
+        .join("cloud")
+        .join(format!("{}.zip", p.sha256));
+    let old_host = cloud::unpack(p, &fs::read(archive)?)?
+        .remove("OptiScaler.dll")
+        .context("original host")?;
+    let (_temp, mut t) = fixture(id)?;
+    t.mfg_menu_language = Some("zh-CN");
+    t.mfg_host_entry = "dbghelp.dll";
+    let dir = &t.directory;
+    let entry = mfg_plugin::ENTRY;
+    let mut pkg = cloud::prepare_for_host(
+        &c,
+        id,
+        1,
+        &[entry.into()],
+        true,
+        &AtomicBool::new(false),
+        |p| assert_ne!(p.transfer.phase, transfer::Phase::Downloading),
+    )?;
+    let current = pkg
+        .files
+        .insert("OptiScaler.dll".into(), old_host.clone())
+        .context("current host")?;
+    let context = presets::Context::new(id, &pkg.policy, &t.game_exe);
+    core::deploy_prepared_context_at_with_overrides(
+        &t,
+        &pkg.backend,
+        &[entry.into()],
+        None,
+        pkg.files,
+        Some(&pkg.version),
+        Some(&context),
+        Some(&presets::Values::new()),
+        pkg.upstream_version.as_deref(),
+    )?;
+    let host = dir.join("dbghelp.dll");
+    assert_eq!(core::digest(&host)?, core::hash(&old_host));
+    let asi = core::digest(&dir.join(entry))?;
+    let ini = dir.join("OptiScaler.ini");
+    let mut settings = fs::read(&ini)?;
+    settings.extend_from_slice(b"\r\n[Player]\r\nKeep=1\r\n");
+    fs::write(&ini, &settings)?;
+    deploy(&c, &t, id, entry)?;
+    assert_eq!(core::digest(&host)?, core::hash(&current));
+    assert_eq!(fs::read(&ini)?, settings);
+    assert_eq!(core::digest(&dir.join(entry))?, asi);
+    clean(&t, 0)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires MFG 1.8.1 and runtime ZIPs on an RTX workstation"]
+fn signed_mfg_add_extras_later_without_reinstall() -> Result<()> {
+    use rtxmfg::supplement::Plan;
+    isolated()?;
+    let id = rtxmfg_upgrade::SCHEME;
+    let baseline = cloud::bundled();
+    let c = baseline.for_release(id, "1.8.1");
+    {
+        let entry = mfg_plugin::ENTRY;
+        let plan = Plan::WithSuperResolution;
+        let (_temp, t) = fixture(id)?;
+        let dir = &t.directory;
+        deploy(&c, &t, id, entry)?;
+        assert!(
+            !dir.join(rtxmfg::supplement::FOLDER)
+                .join("nvngx_dlss.dll")
+                .exists()
+        );
+        let hash = core::digest(&dir.join(entry))?;
+        let ini = dir.join(rtxmfg::MOD_UI_CONFIG);
+        let text = fs::read_to_string(&ini)?;
+        fs::write(&ini, format!("{text}\n[Test]\nCustom=1\n"))?;
+        deploy_with_extra(&c, &t, id, entry, Some(plan))?;
+        assert!(
+            dir.join(rtxmfg::supplement::FOLDER)
+                .join("nvngx_dlss.dll")
+                .is_file()
+        );
+        assert_eq!(core::digest(&dir.join(entry))?, hash);
+        let text = fs::read_to_string(&ini)?;
+        assert!(text.contains("Custom=1") && text.contains("StreamlinePath="));
+        assert!(!dir.join("RTXMFG-Streamline").exists());
+        clean(&t, 0)?;
+    }
+    Ok(())
+}
+
 fn game(t: &core::DeploymentTarget) -> Game {
     Game {
         exe: t.game_exe.to_string_lossy().into_owned(),
@@ -109,6 +605,205 @@ fn share(c: &cloud::Catalog, t: &core::DeploymentTarget) -> Result<Recipe> {
         "RTX 3060".into(),
         String::new(),
     )
+}
+
+#[test]
+#[ignore = "requires the signed MFG host and runtime caches in an isolated RTX profile"]
+fn signed_mfg_game_menu_share_replays_host_settings_and_optional_files() -> Result<()> {
+    use rtx_fg_manager::{
+        diagnostics::edit_ini,
+        recommendation_presets::Action,
+        recommendation_runtimes::{self, RuntimeStep},
+        rtxmfg::supplement::{FOLDER, Plan},
+    };
+    isolated()?;
+    let c = cloud::bundled();
+    let id = rtxmfg_upgrade::SCHEME;
+    let (_a, mut author) = fixture(id)?;
+    author.mfg_host_entry = "dbghelp.dll";
+    author.mfg_menu_language = Some("en");
+    deploy_with_extra(
+        &c.for_release(id, "1.8.1"),
+        &author,
+        id,
+        mfg_plugin::ENTRY,
+        Some(Plan::WithSuperResolution),
+    )?;
+    for (name, edits) in [
+        (
+            "OptiScaler.ini",
+            vec![
+                ("FrameGen", "FGOutput", "XeFG"),
+                ("FrameGen", "Enabled", "true"),
+                ("XeFG", "InterpolationCount", "3"),
+                ("XeFG", "DynamicMFG", "true"),
+                ("XeFG", "FramerateTargetDMFG", "143.500000"),
+                ("XeFG", "RoundingDMFG", "2"),
+                ("Framerate", "FramerateLimit", "239.760000"),
+                ("Menu", "Scale", "1.40"),
+            ],
+        ),
+        (
+            rtxmfg::MOD_UI_CONFIG,
+            vec![
+                ("SceneFeed", "OptiDlssMode", "balanced"),
+                ("Keybinds", "Unknown", "70"),
+            ],
+        ),
+    ] {
+        let file = author.directory.join(name);
+        let mut bytes = fs::read(&file)?;
+        for (s, k, v) in edits {
+            bytes = edit_ini(&bytes, s, k, v)?;
+        }
+        fs::write(file, bytes)?;
+    }
+    let card = share(&c, &author)?;
+    card.check_runtime_selection()?;
+    let json = serde_json::to_string(&card)?;
+    assert!(
+        !json.contains("rtx_asi_language")
+            && !json.contains("rtx_asi_plugins")
+            && !json.contains("Keybinds")
+            && !json.contains("1.40")
+            && !json.contains("rtx_xemfg")
+            && !json.contains("StreamlinePath")
+    );
+    let card: Recipe = if std::env::var("RTXFG_TEST_SHARE_API").as_deref() == Ok("1") {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut node = Command::new("node")
+            .args([
+                "--disable-warning=ExperimentalWarning",
+                "recommendations/tests/mfg-asi-roundtrip.mjs",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        node.stdin
+            .take()
+            .context("local test API")?
+            .write_all(json.as_bytes())?;
+        let output = node.wait_with_output()?;
+        ensure!(output.status.success(), "local API round trip failed");
+        eprintln!("Verified ASI share through the in-memory recommendation service");
+        serde_json::from_slice(&output.stdout)?
+    } else {
+        serde_json::from_str(&json)?
+    };
+    let host = card.mfg_asi.as_ref().unwrap();
+    assert!(
+        card.runtimes
+            .as_ref()
+            .unwrap()
+            .components
+            .iter()
+            .all(|c| c.kind != "sr" && c.kind != "fg" && c.kind != "streamline")
+    );
+    assert_eq!(host.host, "dbghelp.dll");
+    assert!(host.supplement);
+    let saved = &card.presets.as_ref().unwrap().values;
+    assert_eq!(saved["rtx_asi_output"], "XeFG");
+    assert_eq!(saved["rtx_asi_xefg"], "3");
+    assert_eq!(saved["rtx_asi_scene_mode"], "balanced");
+    assert_eq!(saved["rtx_asi_xe_target"], "143.5");
+    assert_eq!(saved["rtx_asi_fps_limit"], "239.76");
+    let older = PatchPlan::select(&card, &c, id, "1.8.0", &author.game_exe)?;
+    assert_eq!(older.recipe.mfg_asi, card.mfg_asi);
+    assert!(older.recipe.presets.is_some());
+    let legacy = PatchPlan::select(&card, &c, id, "1.7.3", &author.game_exe)?;
+    assert!(!legacy.recipe.mfg_asi.as_ref().unwrap().supplement);
+    assert!(legacy.recipe.presets.is_none());
+    for (native, with_sr, with_runtime) in [
+        (false, false, true),
+        (false, true, true),
+        (true, true, true),
+        (false, false, false),
+    ] {
+        eprintln!("Replay signed ASI share: native={native} sr={with_sr} runtimes={with_runtime}");
+        let (_b, receiver) = fixture(id)?;
+        let dir = &receiver.directory;
+        if with_sr {
+            fs::write(dir.join("nvngx_dlss.dll"), b"original SR")?;
+        }
+        if native {
+            fs::write(dir.join("nvngx_dlssg.dll"), b"original FG")?;
+        }
+        let mut recipient = game(&receiver);
+        recipient
+            .extra
+            .insert("mfg_menu_language".into(), serde_json::json!("zh-CN"));
+        let preview = recommendation_runtimes::preview(&card, &recipient.deployment_targets());
+        let expected = if native {
+            RuntimeStep::Keep
+        } else {
+            RuntimeStep::Install
+        };
+        assert_eq!(
+            preview[&(recommendation_runtimes::MFG_ASI_SL.into(), "managed".into())],
+            expected
+        );
+        let perform = |action| {
+            recommendation_presets::execute(
+                &recipient,
+                &c,
+                &card,
+                action,
+                1,
+                &AtomicBool::new(false),
+                |p| assert_ne!(p.transfer.phase, transfer::Phase::Downloading),
+            )
+        };
+        let action = Action::Selected {
+            patch: true,
+            parameters: true,
+            runtimes: with_runtime,
+        };
+        perform(action)?;
+        assert_eq!(
+            core::digest(&dir.join("dbghelp.dll"))?,
+            menu_digest("1.8.1")?
+        );
+        assert!(!dir.join("dxgi.dll").exists());
+        let extra = with_runtime && !native;
+        assert_eq!(dir.join(FOLDER).is_dir(), extra);
+        assert_eq!(
+            dir.join(FOLDER).join("nvngx_dlss.dll").is_file(),
+            extra && !with_sr
+        );
+        let (_, actual) = presets::inspect_at(&receiver, &c)?.context("installed ASI")?;
+        assert_eq!(actual["rtx_asi_output"], "XeFG");
+        assert_eq!(actual["rtx_asi_xefg"], "3");
+        assert_eq!(actual["rtx_asi_xe_dynamic"], "true");
+        assert_eq!(actual["rtx_asi_xe_target"], "143.5");
+        assert_eq!(actual["rtx_asi_xe_round"], "2");
+        assert_eq!(actual["rtx_asi_fps_limit"], "239.76");
+        assert_eq!(actual["rtx_asi_enabled"], "true");
+        assert_eq!(actual["rtx_asi_language"], "zh-CN");
+        assert_eq!(actual["rtx_asi_plugins"], "true");
+        if !native && !with_sr {
+            assert_eq!(actual["rtx_asi_scene_mode"], "balanced");
+        }
+        if native {
+            assert_eq!(fs::read(dir.join("nvngx_dlssg.dll"))?, b"original FG");
+        }
+        if with_sr {
+            assert_eq!(fs::read(dir.join("nvngx_dlss.dll"))?, b"original SR");
+        }
+        let opti = dir.join("OptiScaler.ini");
+        let changed = edit_ini(&fs::read(&opti)?, "Menu", "Scale", "2.0")?;
+        fs::write(
+            &opti,
+            edit_ini(&changed, "XeFG", "InterpolationCount", "1")?,
+        )?;
+        perform(Action::ParametersOnly)?;
+        assert_eq!(fs::read(&opti)?, changed);
+        clean(&receiver, usize::from(native) + usize::from(with_sr))?;
+        assert!(!dir.join(FOLDER).exists());
+    }
+    clean(&author, 0)
 }
 
 #[test]
@@ -395,13 +1090,7 @@ fn signed_mfg_181_vulkan_and_180_upgrade() -> Result<()> {
                 assert!(ini.contains("Custom=1"));
             }
             if plugin {
-                let host = latest
-                    .selected(id)
-                    .files
-                    .iter()
-                    .find(|f| f.name == "OptiScaler.dll")
-                    .unwrap();
-                assert_eq!(core::digest(&dir.join("winmm.dll"))?, host.sha256);
+                assert_eq!(core::digest(&dir.join("winmm.dll"))?, menu_digest("1.8.1")?);
                 let cfg = fs::read_to_string(dir.join("OptiScaler.ini"))?.replace([' ', '\t'], "");
                 assert!(cfg.contains("FGInput=Plugin") && cfg.contains("FGNvngxReplacement=None"));
                 assert!(ini.contains(if upgrade {

@@ -1460,6 +1460,7 @@ fn deploy_prepared_files(
     }
     if scene {
         expected.push(crate::rtxmfg::INTERPOSER.into());
+        crate::rtxmfg::supplement::extend_expected(&data, &mut expected)?;
         if scene_host {
             expected.extend(crate::rtxmfg::scene::PRIVATE[1..].iter().map(|&n| n.into()));
         }
@@ -1632,6 +1633,7 @@ fn deploy_prepared_files(
         && existing.is_none()
         && !nightly.is_empty()
         && crate::mfg_plugin::find_host(&target)?.is_none();
+    let mut change_menu = false;
     if mfg_plugin {
         ensure!(
             crate::mfg_plugin::supported(upstream_version),
@@ -1643,7 +1645,7 @@ fn deploy_prepared_files(
         } else {
             crate::mfg_plugin::validate_host(&target)?;
             if let Some(bytes) = &mfg_host {
-                crate::mfg_host::preflight(&target, bytes, existing.is_some())?;
+                change_menu = crate::mfg_host::preflight(&target, bytes, existing.is_some())?;
             }
         }
     }
@@ -1712,9 +1714,12 @@ fn deploy_prepared_files(
         && let Some(old) = existing.as_ref().filter(|record| {
             record.backend == crate::rtxmfg::BACKEND
                 && record.selected() == selected
-                && selected
-                    .iter()
-                    .any(|n| record.hashes.get(n) != Some(&hash(&data[n])))
+                && (change_menu
+                    || (crate::rtxmfg::supplement::installed_plan(record).is_none()
+                        && crate::rtxmfg::supplement::plan_in(&data).is_some())
+                    || selected
+                        .iter()
+                        .any(|n| record.hashes.get(n) != Some(&hash(&data[n]))))
         })
     {
         ensure!(

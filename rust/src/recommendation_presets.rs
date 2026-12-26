@@ -184,8 +184,22 @@ pub fn execute_with_options(
     } else {
         None
     };
-    let targets = game.deployment_targets();
+    let mut targets = game.deployment_targets();
     ensure!(!targets.is_empty(), "未找到游戏的部署目录");
+    let mut additions = std::collections::BTreeMap::new();
+    if let Some(install) = &recipe.mfg_asi {
+        install.validate(&recipe.scheme, &version, entries)?;
+        for target in &mut targets {
+            core::assert_target_stopped(target)?;
+            if action.installs() {
+                target.mfg_host_entry = install.entry()?;
+            }
+            if let Some(plan) = install.plan(target, &version, action)? {
+                additions.insert(target.directory.clone(), plan);
+            }
+        }
+    }
+    let auto_host = targets[0].mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY;
     if recipe.scheme == crate::mfg_unlock::SCHEME {
         use crate::runtime_files::renodx;
         for t in &targets {
@@ -310,6 +324,9 @@ pub fn execute_with_options(
             );
             if let Some(settings) = settings {
                 settings.validate(&recipe.scheme, installed)?;
+                if recipe.mfg_asi.is_some() {
+                    crate::rtxmfg_settings::preflight(target, Some(installed), &settings.values)?;
+                }
             }
             ensure!(
                 core::status_at(target).starts_with("已部署"),
@@ -361,8 +378,11 @@ pub fn execute_with_options(
             &recipe.scheme,
             series,
             entries,
-            game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
+            auto_host,
         )?);
+        for plan in additions.values() {
+            queue.extend(plan.downloads()?);
+        }
     }
     let shared_nr = recipe.runtimes.as_ref().is_some_and(|r| {
         r.components
@@ -455,10 +475,31 @@ pub fn execute_with_options(
             &recipe.scheme,
             series,
             entries,
-            game.mfg_host_entry() != crate::mfg_nightly::EXISTING_ONLY,
+            auto_host,
             cancel,
             &mut progress,
         )?;
+        let mut supplements = std::collections::BTreeMap::new();
+        for target in &targets {
+            if let Some(plan) = additions.get(&target.directory) {
+                let extra = plan.prepare(
+                    target,
+                    &version,
+                    true,
+                    catalog.prefer_github,
+                    cancel,
+                    &mut |transfer| {
+                        progress(cloud::CloudProgress {
+                            transfer,
+                            proxy: "MFGUnlock-Streamline".into(),
+                            package_index: 1,
+                            package_count: 1,
+                        })
+                    },
+                )?;
+                supplements.insert(target.directory.clone(), extra);
+            }
+        }
         if action.runtimes()
             && let Some(runtimes) = &recipe.runtimes
         {
@@ -470,6 +511,9 @@ pub fn execute_with_options(
             // No shared overrides in this phase. Existing user configuration is
             // retained until dependencies are ready and all values validated.
             let mut files = prepared.files.clone();
+            if let Some(extra) = supplements.remove(&target.directory) {
+                extra.append_to(&mut files, cancel)?;
+            }
             if crate::mfg_unlock::is_backend(&prepared.backend)
                 && options.language == "zh-CN"
                 && core::record(&target.directory)?.is_none()
@@ -645,6 +689,9 @@ pub fn execute_with_options(
 }
 
 pub fn shareable(profile: &str, key: &str) -> bool {
+    if profile == rtxmfg::PROFILE && rtxmfg::asi::local(key) {
+        return rtxmfg::asi::shared_fields().any(|p| p.key == key);
+    }
     if profile == encore::PROFILE {
         return encore::field(key).is_some_and(|f| {
             matches!(f.group.as_str(), "frames" | "image") && f.kind != encore::FieldKind::Hotkey
@@ -784,6 +831,10 @@ impl Snapshot {
         }
         presets::validate(&self.profile, &self.values)?;
         presets::validate(&self.profile, &self.defaults)?;
+        if self.profile == rtxmfg::PROFILE {
+            rtxmfg::sharing::validate_values(&self.values, version)?;
+            rtxmfg::sharing::validate_values(&self.defaults, version)?;
+        }
         Ok(())
     }
 
@@ -863,6 +914,9 @@ pub fn capture(
     let mut defaults = presets::defaults(&context.profile, &policy.defaults);
     context.normalize(&mut defaults);
     defaults.retain(|key, _| supported(&context.profile, key, version));
+    if context.profile == rtxmfg::PROFILE {
+        rtxmfg::sharing::capture_defaults(&current, &mut defaults, version);
+    }
     let mut values = defaults.clone();
     values.extend(
         current
@@ -900,7 +954,7 @@ pub fn numeric_range(profile: &str, key: &str) -> Option<(f64, f64)> {
             "rtx_nr_intensity" => Some((0., 1.)),
             "rtx_nr_structure" | "rtx_nr_tone" => Some((0., 2.)),
             "rtx_nr_character" => Some((-1., 2.)),
-            _ => None,
+            _ => rtxmfg::asi::fps_range(key),
         };
     }
     None
@@ -911,6 +965,7 @@ pub fn contracts() -> Value {
         let mut fields = serde_json::Map::new();
         for p in presets::parameters_for_scheme(scheme, profile)
             .into_iter()
+            .chain(rtxmfg::asi::shared_fields().filter(|_| scheme == crate::rtxmfg_upgrade::SCHEME))
             .filter(|p| shareable(profile, p.key))
         {
             let mut rule = json!({"values": p.choices.iter().map(|(v,_)| *v).collect::<Vec<_>>()});
@@ -957,11 +1012,18 @@ pub fn contracts() -> Value {
                     "rtx_target" | "rtx_reflex_limit" | "rtx_xemfg_target"
                 ) {
                     rule = json!({"number":true,"min":0,"max":1000,"integer":true});
+                } else if let Some((min, max)) = rtxmfg::asi::fps_range(p.key) {
+                    rule = json!({"number":true,"min":min,"max":max,"values":["auto"],"fps":true});
                 } else if let Some((min, max)) = numeric_range(profile, p.key) {
                     rule = json!({"number":true,"min":min,"max":max});
                 }
-                if rtxmfg::is_180_key(p.key) {
+                if rtxmfg::asi::edits_menu(p.key) || rtxmfg::is_180_key(p.key) {
                     rule["since"] = json!("1.8.0");
+                } else if rtxmfg::asi::local(p.key) {
+                    rule["since"] = json!("1.7.3");
+                    if p.key == "rtx_asi_provider" {
+                        rule["valueSince"] = json!({"MFGUnlocker":"1.8.0"});
+                    }
                 } else if p.key == "rtx_xemfg_route" {
                     rule["since"] = json!("1.7.2");
                 } else if rtxmfg::is_171_key(p.key) {

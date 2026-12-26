@@ -211,6 +211,7 @@ fn defer_if_running(
 }
 #[derive(Clone, Default)]
 pub struct NativeSelections {
+    pub mfg_fg: BTreeMap<String, rtx_fg_manager::rtxmfg::supplement::Plan>,
     pub runtimes: BTreeMap<String, BTreeSet<runtime_files::NativeComponent>>,
     pub yanyun: BTreeSet<String>,
     pub opti_nr: BTreeSet<String>,
@@ -249,6 +250,7 @@ fn dlssg_native_options(scheme: &str) -> bool {
 }
 #[derive(Clone)]
 pub struct DlssgInstallOption {
+    pub mfg: Option<rtx_fg_manager::rtxmfg::supplement::Status>,
     pub exe: String,
     pub game: String,
     pub patch_label: String,
@@ -448,6 +450,7 @@ fn display_stamp(target: &core::DeploymentTarget) -> Result<Vec<(u64, u64)>> {
             rtx_fg_manager::rtxmfg::CONFIG,
             rtx_fg_manager::rtxmfg::MOD_CONFIG,
             rtx_fg_manager::rtxmfg::MOD_UI_CONFIG,
+            rtx_fg_manager::rtxmfg::UI_CONFIG,
             rtx_fg_manager::transfusion::CONFIG,
             rtx_fg_manager::anr::CONFIG,
             rtx_fg_manager::mfg_unlock::CONFIG,
@@ -1249,6 +1252,26 @@ impl Controller {
         }
         policy
     }
+    pub fn mfg_language(&self, game: &Game) -> &'static str {
+        if let Some(override_value) = game.mfg_menu_language() {
+            return override_value;
+        }
+        // The Insert menu can change the same preference while the manager is
+        // closed. Only an unsaved choice in the install picker takes precedence.
+        let language = self
+            .disk_presets
+            .get(&(
+                game.exe.clone(),
+                rtx_fg_manager::rtxmfg_upgrade::SCHEME.into(),
+            ))
+            .and_then(|v| v.get(rtx_fg_manager::rtxmfg::asi::LANGUAGE));
+        match language.map(String::as_str) {
+            Some("zh-CN") => "zh-CN",
+            Some("en") => "en",
+            _ => "region",
+        }
+    }
+
     pub fn preset_values(&self, exe: &str) -> rtx_fg_manager::presets::Values {
         self.preset_values_for(exe, &self.scheme_for(Some(exe)))
     }
@@ -1330,6 +1353,11 @@ impl Controller {
                     values.insert(key.clone(), value.clone());
                 }
             }
+        }
+        if profile == rtx_fg_manager::rtxmfg::PROFILE {
+            // Host fields are local to an installed ASI. A previous install's
+            // cached snapshot must never make them appear in standalone mode.
+            values.retain(|k, _| !rtx_fg_manager::rtxmfg::asi::local(k));
         }
         if (!dirty || uses_explicit_edits(profile))
             && let Some(disk) = self.disk_presets.get(&(exe.into(), scheme.clone()))
@@ -1593,6 +1621,17 @@ impl Controller {
             .or_insert_with(|| values.clone());
         if edits.contains_key("reset") {
             values = self.preset_defaults(&profile, &policy.defaults);
+            if profile == rtx_fg_manager::rtxmfg::PROFILE
+                && let Some(disk) = self.disk_presets.get(&identity)
+            {
+                // Reset MFG's defaults without undoing the host's game-specific
+                // input, a player's custom generator or menu preferences.
+                values.extend(
+                    disk.iter()
+                        .filter(|(k, _)| rtx_fg_manager::rtxmfg::asi::local(k))
+                        .map(|(k, v)| (k.clone(), v.clone())),
+                );
+            }
         } else {
             values.extend(edits.clone());
         }
@@ -1924,7 +1963,21 @@ impl Controller {
                             && core::backend_matches_profile(
                                 &record.backend,
                                 &policy.parameter_profile,
-                            ) => {}
+                            ) =>
+                    {
+                        if record.backend == rtx_fg_manager::rtxmfg::BACKEND
+                            && let Err(error) = rtx_fg_manager::rtxmfg_settings::preflight(
+                                &location,
+                                record
+                                    .upstream_version
+                                    .as_deref()
+                                    .or(record.payload_version.as_deref()),
+                                &values,
+                            )
+                        {
+                            unavailable.push(format!("{path}：{error}"));
+                        }
+                    }
                     Some(Ok(_)) => unavailable.push(format!("{path}：已部署方案不同")),
                     Some(Err(error)) => unavailable.push(format!("{path}：{error}")),
                     None => unavailable.push(format!("{path}：游戏目录无效")),
@@ -2622,6 +2675,8 @@ impl Controller {
                         self.series_for(Some(&game.exe)),
                         self.proxies_for(Some(&game.exe)),
                         self.explicit_preset_values(&game.exe, &scheme),
+                        game.mfg_host_entry(),
+                        game.mfg_menu_language(),
                         game.extra.get("encore_components")
                     ]),
                 );
@@ -2633,6 +2688,10 @@ impl Controller {
     fn has_patch_options(&self, exe: &str, scheme: &str) -> bool {
         let version = self.package_for(Some(exe), scheme).release();
         match scheme {
+            rtx_fg_manager::rtxmfg_upgrade::SCHEME => {
+                rtx_fg_manager::rtxmfg::supplement::supported(version)
+                    && self.proxies_for(Some(exe)) == [rtx_fg_manager::mfg_plugin::ENTRY]
+            }
             rtx_fg_manager::optiscaler_nr::SCHEME => true,
             rtx_fg_manager::encore::SCHEME => rtx_fg_manager::encore::supports_200(Some(version)),
             id if dlssg_native_options(id) => {
@@ -2710,6 +2769,30 @@ impl Controller {
                             ));
                             continue;
                         }
+                        if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME {
+                            let plugin = proxies == [rtx_fg_manager::mfg_plugin::ENTRY];
+                            let status = rtx_fg_manager::rtxmfg::supplement::inspect(
+                                &target, &version, plugin,
+                            )?;
+                            dlssg_options.push(DlssgInstallOption {
+                                exe,
+                                game: name.clone(),
+                                patch_label: if target.mfg_host_entry
+                                    == rtx_fg_manager::mfg_nightly::EXISTING_ONLY
+                                {
+                                    format!("MFG Unlocker {version} · ASI")
+                                } else {
+                                    format!("MFG {version} · ASI · {}", target.mfg_host_entry)
+                                },
+                                mfg: Some(status),
+                                renodx: None,
+                                miles_profile: false,
+                                yanyun: None,
+                                anti_cheat: game.anti,
+                                unavailable: BTreeMap::new(),
+                            });
+                            continue;
+                        }
                         if dlssg_native_options(&scheme) {
                             let unavailable =
                                 runtime_files::NativeComponent::unavailable(&target, miles_patch);
@@ -2718,6 +2801,7 @@ impl Controller {
                                     runtime_files::renodx::Route::inspect_with_protection(&target)
                                 });
                             dlssg_options.push(DlssgInstallOption {
+                                mfg: None,
                                 renodx: renodx.map(|(route, _)| route),
                                 anti_cheat: game.anti
                                     || renodx.is_some_and(|(_, protected)| protected),
@@ -2843,9 +2927,22 @@ impl Controller {
                 .iter()
                 .all(|(exe, checked)| !checked.is_empty()
                     && plan.dlssg_options.iter().any(|option| &option.exe == exe
+                        && option.mfg.is_none()
                         && checked
                             .iter()
                             .all(|kind| !option.unavailable.contains_key(kind)))),
+            "安装计划已变化"
+        );
+        anyhow::ensure!(
+            selected_native.mfg_fg.iter().all(|(exe, selection)| {
+                plan.dlssg_options.iter().any(|option| {
+                    &option.exe == exe
+                        && option.mfg
+                            == Some(rtx_fg_manager::rtxmfg::supplement::Status::Offer(
+                                *selection,
+                            ))
+                })
+            }),
             "安装计划已变化"
         );
         anyhow::ensure!(
@@ -3208,6 +3305,12 @@ impl Controller {
         self.selected.clear();
         self.selected.insert(game.exe.clone());
         if let Some(g) = self.games.iter_mut().find(|g| g.exe == game.exe) {
+            if action.installs()
+                && let Some(install) = &recipe.mfg_asi
+            {
+                g.extra
+                    .insert("mfg_host_entry".into(), json!(install.entry()?));
+            }
             if let Some(name) = recipe.required_gpu_name() {
                 g.extra.insert(
                     "recommendation_gpu".into(),
@@ -3696,6 +3799,15 @@ impl Controller {
                             queue.push(runtime_files::opti_accel::download_file(version)?);
                         }
                     }
+                    if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME {
+                        for plan in targets.iter().filter_map(|exe| selected_native.mfg_fg.get(exe)) {
+                            for file in plan.downloads()? {
+                                if !queue.iter().any(|queued| queued.id == file.id) {
+                                    queue.push(file);
+                                }
+                            }
+                        }
+                    }
                     if dlssg_native_options(scheme) {
                         for exe in targets {
                             if let Some(route) = selected_native.renodx_fg.get(exe).filter(|r|r.uses_private()) {
@@ -3745,6 +3857,7 @@ impl Controller {
                 let mut opti_nr = None;
                 let mut opti_accel = None;
                 let mut renodx_sets = BTreeMap::new();
+                let mut mfg_sets = BTreeMap::new();
                 let prepared = if clean {
                     Ok(None)
                 } else {
@@ -3758,6 +3871,14 @@ impl Controller {
                                 &game.deployment_target(std::path::Path::new(exe)),
                                 &proxies, &scheme,
                             )?;
+                            if let Some(plan) = selected_native.mfg_fg.get(exe) {
+                                anyhow::ensure!(scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME, "安装计划已变化");
+                                let target = game.deployment_target(std::path::Path::new(exe));
+                                let plugin = proxies == [rtx_fg_manager::mfg_plugin::ENTRY];
+                                let files = plan.prepare(&target, &version, plugin,
+                                    catalog.prefer_github, &cancel, &mut runtime_progress)?;
+                                mfg_sets.insert(exe.clone(), files);
+                            }
                             if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
                             let target = game.deployment_target(std::path::Path::new(exe));
                             let previous = core::record(&target.directory)?;
@@ -3870,6 +3991,9 @@ impl Controller {
                             )?;
                             c.send(Event::Progress("正在备份并安装补丁…".into()));
                             let mut files = payload.files.clone();
+                            if let Some(extra) = mfg_sets.remove(&exe) {
+                                extra.append_to(&mut files, &cancel)?;
+                            }
                             let context = rtx_fg_manager::presets::Context::new(
                                 &payload.scheme_id,
                                 &payload.policy,
@@ -4825,6 +4949,17 @@ impl Controller {
                     self.disk_presets.retain(|(game, _), _| game != &exe);
                     self.disk_profiles.retain(|(game, _), _| game != &exe);
                     if let Some((scheme, mut values)) = values {
+                        // Older releases persisted every install selection. Once
+                        // an ASI is installed the game's saved language wins
+                        // unless a new selection is waiting to be applied.
+                        if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME
+                            && values.contains_key(rtx_fg_manager::rtxmfg::asi::LANGUAGE)
+                            && let Some(game) = self.games.iter_mut().find(|g| g.exe == exe)
+                            && game.extra.get("mfg_language_pending") != Some(&Value::Bool(true))
+                            && game.extra.remove("mfg_menu_language").is_some()
+                        {
+                            self.save();
+                        }
                         if let Some(profile) = profile {
                             self.disk_profiles
                                 .insert((exe.clone(), scheme.clone()), (epoch, profile));
@@ -4889,6 +5024,15 @@ impl Controller {
                     self.disk_presets
                         .insert((exe.clone(), scheme.clone()), values.clone());
                     if let Some(game) = self.games.iter_mut().find(|g| g.exe == exe) {
+                        if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME
+                            && let Some(actual) = values.get(rtx_fg_manager::rtxmfg::asi::LANGUAGE)
+                            && game
+                                .mfg_menu_language()
+                                .is_some_and(|wanted| wanted == "region" || wanted == actual)
+                        {
+                            game.extra.remove("mfg_menu_language");
+                            game.extra.remove("mfg_language_pending");
+                        }
                         let saved = game
                             .extra
                             .entry("preset_options_v2")

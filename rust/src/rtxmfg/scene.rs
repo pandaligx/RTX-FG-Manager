@@ -16,6 +16,28 @@ pub(crate) const PRIVATE: [&str; 7] = [
     "OptiScaler/streamline/sl.pcl.dll",
 ];
 
+// Fixed cleanup allowlist. The installation record also has to contain each
+// file with its exact bundled digest before cleanup may consider it.
+pub(crate) const ALL_PRIVATE: [&str; 17] = [
+    PRIVATE[0],
+    PRIVATE[1],
+    PRIVATE[2],
+    PRIVATE[3],
+    PRIVATE[4],
+    PRIVATE[5],
+    PRIVATE[6],
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.interposer.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.common.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.dlss_g.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.reflex.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.pcl.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/nvngx_dlssg.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/RTXFG-Streamline-LICENSE.txt",
+    "OptiScaler/plugins/MFGUnlock-Streamline/sl.dlss.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/nvngx_dlss.dll",
+    "OptiScaler/plugins/MFGUnlock-Streamline/NVIDIA-LICENSE.txt",
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Input {
     Dlss,
@@ -125,6 +147,23 @@ impl Route {
         })
     }
 
+    pub(super) fn supplement(self, plugin: bool) -> super::supplement::Status {
+        use super::supplement::{Plan, Status};
+        if !plugin {
+            return Status::Unsupported;
+        }
+        if !matches!(self.input, Input::Upscaler | Input::Plugin) {
+            return Status::Native;
+        }
+        if !self.rtx || (self.vulkan && !self.vulkan_feed) {
+            return Status::Unsupported;
+        }
+        Status::Offer(if self.native_dlss {
+            Plan::FrameGeneration
+        } else {
+            Plan::WithSuperResolution
+        })
+    }
     fn companion(self, plugin: bool) -> Option<&'static str> {
         if !self.rtx || self.native_dlss || (self.vulkan && !self.vulkan_feed) {
             return None;
@@ -242,7 +281,7 @@ pub(crate) fn validate_private(record: &core::Record, names: &mut Vec<String>) -
         ensure!(trusted, "MFG 配套组件与部署记录不符");
         names.push(path.into());
     }
-    Ok(())
+    super::supplement::validate_private(record, names)
 }
 
 fn check_interposer(bytes: &[u8]) -> Result<()> {
@@ -285,6 +324,7 @@ pub(crate) fn prepare(
             }
         }
     }
+    super::supplement::reconcile(target, route, plugin, data, existing)?;
     if let Some(path) = route.companion(plugin) {
         data.insert(path.into(), interposer);
     }
@@ -333,6 +373,56 @@ pub(crate) fn preflight(dir: &Path, existing: Option<&core::Record>) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mfg_supplement_follows_input_api_and_real_gpu() -> Result<()> {
+        use super::super::supplement::{Plan, Status};
+        let empty = scanner::Evidence::default();
+        let sr = scanner::Evidence {
+            super_resolution: true,
+            ..Default::default()
+        };
+        let fsr = scanner::Evidence {
+            mfg_other_upscaler: true,
+            ..Default::default()
+        };
+        for (game, host) in [
+            (&empty, Plan::WithSuperResolution),
+            (&sr, Plan::FrameGeneration),
+            (&fsr, Plan::WithSuperResolution),
+        ] {
+            let dx = Route::choose(game, true, false)?;
+            assert_eq!(dx.supplement(false), Status::Unsupported);
+            assert_eq!(dx.supplement(true), Status::Offer(host));
+            for plugin in [true, false] {
+                assert_eq!(
+                    Route::choose(game, false, false)?.supplement(plugin),
+                    Status::Unsupported
+                );
+                let vk = Route::choose(game, true, true)?;
+                assert_eq!(vk.supplement(plugin), Status::Unsupported);
+                assert_eq!(
+                    vk.with_vulkan_feed(false).supplement(plugin),
+                    dx.supplement(plugin)
+                );
+            }
+        }
+        for name in [
+            "nvngx_dlssg.dll",
+            "sl.dlss_g.dll",
+            "libxess_fg.dll",
+            "ffx_fsr3_x64.dll",
+        ] {
+            let evidence = scanner::Evidence {
+                frame_integration_paths: vec![name.into()],
+                ..Default::default()
+            };
+            let native = Route::choose(&evidence, true, false)?;
+            assert_eq!(native.supplement(true), Status::Native);
+            assert_eq!(native.supplement(false), Status::Unsupported);
+        }
+        Ok(())
+    }
+
     #[test]
     fn native_inputs_win_and_the_interposer_is_rtx_only() -> Result<()> {
         for (name, input) in [

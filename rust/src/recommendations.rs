@@ -429,6 +429,8 @@ pub struct Recipe {
     pub scheme: String,
     pub patch_version: String,
     pub entries: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfg_asi: Option<crate::rtxmfg::sharing::Install>,
     pub renderer: String,
     pub gpu_model: String,
     pub driver: String,
@@ -566,6 +568,24 @@ impl Recipe {
             regex::Regex::new(r"^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$").expect("version pattern")
         });
         self.links.normalized()?;
+        if let Some(install) = &self.mfg_asi {
+            install.validate(&self.scheme, &self.patch_version, &self.entries)?;
+            ensure!(
+                !self
+                    .presets
+                    .as_ref()
+                    .is_some_and(|p| p.values.keys().any(|key| key.starts_with("rtx_xemfg"))),
+                "此分享需要匹配的 MFG Unlocker 插件版本"
+            );
+        }
+        ensure!(
+            self.mfg_asi.is_some()
+                || !self
+                    .presets
+                    .as_ref()
+                    .is_some_and(|p| p.values.keys().any(|key| crate::rtxmfg::asi::local(key))),
+            "此分享需要匹配的 MFG Unlocker 插件版本"
+        );
         if self.scheme == crate::mfg_unlock::x86::SCHEME {
             ensure!(
                 self.entries.len() == 1
@@ -774,6 +794,7 @@ pub fn installed_recipe(
         let mut entries = record.selected();
         entries.sort();
         let current = Recipe {
+            mfg_asi: crate::rtxmfg::sharing::Install::capture(&target, &record)?,
             author_name: String::new(),
             subtitle: String::new(),
             cpu_model: String::new(),
@@ -861,6 +882,7 @@ pub fn installed_recipe(
             ensure!(
                 old.scheme == current.scheme
                     && old.entries == current.entries
+                    && old.mfg_asi == current.mfg_asi
                     && old.patch_version == current.patch_version
                     && old.presets == current.presets
                     && old.runtimes == current.runtimes
@@ -1515,6 +1537,7 @@ impl Client {
                     "application/vnd.rtxfg.game-icons-v1+json, ",
                     "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json, ",
                     "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json, ",
+                    "application/vnd.rtxfg.mfg-asi-v1+json, ",
                     "application/vnd.rtxfg.long-feed+json"
                 ),
             )
@@ -1807,6 +1830,7 @@ impl Client {
         if kit
             || accel
             || new_mfg
+            || recipe.mfg_asi.is_some()
             || renodx
             || authored_fields
             || !recipe.cpu_model.is_empty()
@@ -1814,6 +1838,10 @@ impl Client {
         {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
+            ensure!(
+                recipe.mfg_asi.is_none() || capabilities["mfgAsi"].as_u64() == Some(1),
+                "推荐服务暂不支持 MFG 插件设置，请稍后再试"
+            );
             ensure!(
                 !renodx
                     || (capabilities["renoDx"].as_u64() == Some(1)

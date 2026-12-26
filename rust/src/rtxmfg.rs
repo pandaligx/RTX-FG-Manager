@@ -9,7 +9,10 @@ pub const BACKEND: &str = "rtx40mfg";
 pub const CONFIG: &str = "RTXMFG-Universal.json";
 pub const NOTICES: &str = "MFG-Unlocker-NOTICES.txt";
 pub const UI_CONFIG: &str = "RTX40MFG-UI.ini";
+pub mod asi;
 pub(crate) mod scene;
+pub mod sharing;
+pub mod supplement;
 pub const MOD_FOLDER: &str = "MFG-Unlocker";
 pub const MOD_CONFIG: &str = "MFG-Unlocker/RTXMFG-Universal.json";
 pub const MOD_UI_CONFIG: &str = "MFG-Unlocker/RTX40MFG-UI.ini";
@@ -500,7 +503,11 @@ pub fn configure(bytes: &[u8], values: &Values) -> Result<Vec<u8>> {
     // Also repair configurations emitted by older managers on explicit Apply,
     // including an otherwise empty edit. Never rewrite healthy unedited bytes.
     let legacy_auto = data.get("optiScalerUi").and_then(Value::as_str) == Some("auto");
-    if values.keys().all(|key| is_sidecar_key(key)) && !legacy_auto {
+    if values
+        .keys()
+        .all(|key| is_sidecar_key(key) || asi::local(key))
+        && !legacy_auto
+    {
         return Ok(bytes.to_vec());
     }
     if legacy_auto {
@@ -581,6 +588,9 @@ pub fn read(bytes: &[u8]) -> Result<Values> {
 }
 
 pub fn valid_value(key: &str, value: &str) -> bool {
+    if asi::local(key) {
+        return asi::valid(key, value);
+    }
     (matches!(key, "rtx_target" | "rtx_reflex_limit" | "rtx_xemfg_target")
         && !value.is_empty()
         && value.bytes().all(|b| b.is_ascii_digit())
@@ -614,6 +624,9 @@ pub fn is_sidecar_key(key: &str) -> bool {
 }
 
 pub fn help_for_version(key: &str, version: Option<&semver::Version>) -> Option<&'static str> {
+    if key == "rtx_asi_output" && version.is_some_and(|v| v >= &semver::Version::new(1, 8, 0)) {
+        return Some("Vulkan 游戏使用 XeMFG 时，输出选择 DLSSG，引擎选择 XeMFG。");
+    }
     if version.is_some_and(|v| v >= &semver::Version::new(1, 8, 1)) {
         match key {
             "rtx_xemfg" => {
@@ -672,7 +685,15 @@ pub fn is_180_key(key: &str) -> bool {
 }
 pub fn validate_version(version: Option<&str>, values: &Values) -> Result<()> {
     ensure!(
-        !values.keys().any(|k| is_180_key(k))
+        !values.keys().any(|k| asi::local(k))
+            || matches!(version, Some("1.7.3" | "1.8.0" | "1.8.1")),
+        "请先安装对应版本的 MFG Unlocker 插件"
+    );
+    ensure!(
+        !(values.keys().any(|k| is_180_key(k) || asi::edits_menu(k))
+            || values
+                .get("rtx_asi_provider")
+                .is_some_and(|v| v == "MFGUnlocker"))
             || version
                 .and_then(|v| semver::Version::parse(v).ok())
                 .is_some_and(|v| v >= semver::Version::new(1, 8, 0)),

@@ -47,6 +47,17 @@ fn path(target: &core::DeploymentTarget, name: &str) -> Result<PathBuf> {
         };
         return core::no_links(&dir.join(name));
     }
+    if name == rtxmfg::asi::CONFIG {
+        let record = record
+            .as_ref()
+            .context("请先安装对应版本的 MFG Unlocker 插件")?;
+        target.validate_record(record)?;
+        ensure!(
+            rtxmfg::asi::applies(record) && !target.is_custom(),
+            "请先安装对应版本的 MFG Unlocker 插件"
+        );
+        return core::no_links(&target.directory.join(name));
+    }
     let modern = record.is_some_and(|r| r.config_name() == rtxmfg::MOD_CONFIG);
     if modern {
         let relative = match name {
@@ -125,14 +136,48 @@ fn ui_edit(
     values: &Values,
     init_locale: bool,
 ) -> Result<Option<Edit>> {
-    if !init_locale && !values.keys().any(|k| rtxmfg::is_sidecar_key(k)) {
+    if !init_locale
+        && !values
+            .keys()
+            .any(|k| rtxmfg::is_sidecar_key(k) || rtxmfg::asi::edits_menu(k))
+    {
         return Ok(None);
     }
     let before = read(&path(target, rtxmfg::UI_CONFIG)?)?;
     let mut after = rtxmfg::configure_ui(before.as_deref().unwrap_or_default(), values)?;
+    if values.keys().any(|k| rtxmfg::asi::edits_menu(k)) {
+        path(target, rtxmfg::asi::CONFIG)?;
+        after = rtxmfg::asi::configure_menu(&after, values)?;
+    }
     if init_locale {
         after = with_menu_language(after, &crate::win::region(), target.mfg_menu_language)?;
-        if let Some(record) = core::record(&target.directory)?
+        let record = core::record(&target.directory)?;
+        if let Some(record) = record.as_ref()
+            && (rtxmfg::supplement::installed_plan(record).is_some()
+                || (rtxmfg::asi::applies(record)
+                    && target.mfg_host_entry != crate::mfg_nightly::EXISTING_ONLY))
+        {
+            // Seed the route on first install, but don't overwrite a later
+            // deliberate change in the game menu during an upgrade.
+            let (text, _) = crate::diagnostics::decode_ini(&after)?;
+            if crate::diagnostics::ini_value(&text, "SceneFeed", "StreamlinePath")?
+                .is_none_or(|p| p.trim().is_empty())
+            {
+                if let Some(plan) = rtxmfg::supplement::installed_plan(record) {
+                    after = rtxmfg::supplement::configure(&after, plan)?;
+                } else if let Some(folder) = rtxmfg::supplement::manual_location(target, record)? {
+                    // Retain the player's switches, and reference the verified
+                    // folder in place. Do not add it to the cleanup receipt.
+                    after = crate::diagnostics::edit_ini(
+                        &after,
+                        "SceneFeed",
+                        "StreamlinePath",
+                        folder,
+                    )?;
+                }
+            }
+        }
+        if let Some(record) = record
             && record.config_name() == rtxmfg::MOD_CONFIG
             && record
                 .hashes
@@ -170,10 +215,40 @@ pub fn preflight(
 ) -> Result<()> {
     rtxmfg::validate_version(version, values)?;
     ui_edit(target, values, false)?;
+    asi_edit(target, values)?;
     Ok(())
 }
 pub fn read_ui_at(target: &core::DeploymentTarget) -> Result<Values> {
-    rtxmfg::read_ui(&read(&path(target, rtxmfg::UI_CONFIG)?)?.unwrap_or_default())
+    let ui = read(&path(target, rtxmfg::UI_CONFIG)?)?.unwrap_or_default();
+    let mut values = rtxmfg::read_ui(&ui)?;
+    if let Some(record) = core::record(&target.directory)?
+        && rtxmfg::asi::applies(&record)
+    {
+        let ini = read(&path(target, rtxmfg::asi::CONFIG)?)?.context("缺少 OptiScaler.ini")?;
+        values.extend(rtxmfg::asi::read(&ini)?);
+        values.extend(rtxmfg::asi::read_menu(
+            &ui,
+            record.config_name() == rtxmfg::MOD_CONFIG,
+        )?);
+    }
+    Ok(values)
+}
+
+// OptiScaler rewrites its INI on Save Settings. Always patch the latest file,
+// never a cached preset or the installation template.
+fn asi_edit(target: &core::DeploymentTarget, values: &Values) -> Result<Option<Edit>> {
+    if !values.keys().any(|k| rtxmfg::asi::edits_host(k)) {
+        return Ok(None);
+    }
+    let name = rtxmfg::asi::CONFIG;
+    let before = read(&path(target, name)?)?.context("缺少 OptiScaler.ini")?;
+    let after = rtxmfg::asi::configure(&before, values)?;
+    ensure!(after.len() <= LIMIT, "OptiScaler.ini 文件过大");
+    Ok((before != after).then(|| Edit {
+        name: name.into(),
+        before: Some(STANDARD.encode(before)),
+        after: STANDARD.encode(after),
+    }))
 }
 
 /// Caller holds the deployment lock and has checked the game is stopped.
@@ -184,17 +259,17 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<()> {
     }
     core::assert_target_stopped(target)?;
     ensure!(
-        fs::metadata(&journal)?.len() <= (6 * LIMIT) as u64,
+        fs::metadata(&journal)?.len() <= (9 * LIMIT) as u64,
         "MFG 参数恢复记录过大"
     );
     let raw = fs::read(&journal)?;
-    ensure!(raw.len() <= 6 * LIMIT, "MFG 参数恢复记录过大");
+    ensure!(raw.len() <= 9 * LIMIT, "MFG 参数恢复记录过大");
     let j: Journal = serde_json::from_slice(&raw)?;
     ensure!(
         j.schema == 1
             && target.matches_exe(&j.exe)
             && core::key(std::path::Path::new(&j.directory)) == core::key(&target.directory)
-            && (1..=2).contains(&j.edits.len()),
+            && (1..=3).contains(&j.edits.len()),
         "MFG 参数恢复记录不属于当前游戏"
     );
     let record = core::record(&target.directory)?.context("MFG 参数恢复缺少部署记录")?;
@@ -215,6 +290,14 @@ pub fn recover_locked(target: &core::DeploymentTarget) -> Result<()> {
         );
         let before = edit.before.as_deref().map(decode).transpose()?;
         let after = decode(&edit.after)?;
+        if edit.name == rtxmfg::asi::CONFIG {
+            let original = before.as_deref().context("OptiScaler 恢复记录无效")?;
+            let values = rtxmfg::asi::read(&after)?;
+            ensure!(
+                rtxmfg::asi::configure(original, &values)? == after,
+                "OptiScaler 恢复记录无效"
+            );
+        }
         let current = read(&p)?;
         ensure!(
             current == before || current.as_deref() == Some(&after),
@@ -278,6 +361,9 @@ fn apply_edits_locked(
         });
     }
     if let Some(edit) = ui_edit(target, values, init_locale)? {
+        edits.push(edit);
+    }
+    if let Some(edit) = asi_edit(target, values)? {
         edits.push(edit);
     }
     commit_edits(target, edits)

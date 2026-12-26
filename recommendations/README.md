@@ -1,5 +1,12 @@
 # 玩家推荐方案服务
 
+## 4.3.64 MFG Unlocker 插件分享
+
+- 先备份数据库再更新服务。确认 `GET /v1/capabilities` 返回 `mfgAsi` 为 1。更新前保存的方案无需迁移。
+- 新卡片沿用原有的 ASI 入口，另存配套文件名和是否补充帧生成。只接受清单中的渲染参数，保留接收方本机的输入选择、语言和快捷键。补充文件由接收方按本地游戏重新判断。
+- 4.3.64 客户端在原有协议上增加 `application/vnd.rtxfg.mfg-asi-v1+json`。旧客户端的列表、搜索计数和分页排除依赖新字段的卡片。新旧客户端都能读取原有 ASI 卡片。
+- 本地用 Node.js 24 运行 `node --test tests/*.test.mjs`。签名包测试另设 `RTXFG_TEST_SHARE_API=1`，运行 `signed_mfg_game_menu_share_replays_host_settings_and_optional_files`，经内存数据库验证生成、发布、读取及另一目录安装。使用模拟游戏和测试邮件，不接触线上帐号。
+
 ## 4.3.56 云端方案
 
 - 在发布客户端前备份数据库并更新服务。用 `GET /v1/capabilities` 确认 `discover`、`gameIcons`、`optiAccel` 均为 1。启动时自动创建图标表及索引，无需重写已有分享。

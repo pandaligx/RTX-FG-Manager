@@ -888,6 +888,10 @@ impl Manager {
                     && let Some(game) = self.c.games.iter_mut().find(|g| g.exe == exe)
                 {
                     game.extra.insert(key.into(), json!(value));
+                    if key == "mfg_menu_language" {
+                        game.extra
+                            .insert("mfg_language_pending".into(), json!(true));
+                    }
                     self.c.save();
                 }
             }
@@ -2543,7 +2547,62 @@ impl Manager {
                     .text_color(cx.theme().muted_foreground)
                     .child(self.t("仅修改当前选中游戏的此方案参数。")),
             );
-            for param in context.parameters() {
+            use rtx_fg_manager::rtxmfg::asi;
+            let plugin = context.profile == rtx_fg_manager::rtxmfg::PROFILE
+                && options.contains_key(asi::ENABLED);
+            let mut parameters = context.parameters();
+            if plugin {
+                let input = match options.get(asi::INPUT).map(String::as_str) {
+                    Some("custom") => self.t("自定义"),
+                    Some("auto") | None => self.t("自动"),
+                    Some(input) => input.to_owned().into(),
+                };
+                common = common.child(
+                    div()
+                        .v_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("OptiScaler · {} {}", self.t("帧生成输入"), input)),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(self.t(
+                                    "按 Insert 修改后请保存设置。退出游戏，重新打开预设即可同步。",
+                                )),
+                        ),
+                );
+                if options.get("rtx_asi_plugins").is_some_and(|v| v != "true") {
+                    common =
+                        common.child(div().text_xs().text_color(cx.theme().warning).child(
+                            self.t("请确认已开启「加载 ASI 插件」，否则 MFG 菜单可能不显示。"),
+                        ));
+                }
+                let mut host = asi::fields();
+                host.extend(asi::menu_fields());
+                host.retain(|p| options.contains_key(p.key) && asi::visible(p.key, &options));
+                if mfg_version
+                    .as_ref()
+                    .is_none_or(|v| *v < semver::Version::new(1, 8, 0))
+                {
+                    for field in &mut host {
+                        if field.key == "rtx_asi_provider" {
+                            field.choices.retain(|(v, _)| *v != "MFGUnlocker");
+                        }
+                    }
+                }
+                parameters.retain(|p| !p.key.starts_with("rtx_xemfg"));
+                host.extend(parameters);
+                parameters = host;
+            }
+            for mut param in parameters {
+                if asi::local(param.key) && options.get(param.key).is_some_and(|v| v == "custom") {
+                    param.choices.push(("custom", "自定义"));
+                }
                 if rtx_fg_manager::mfg_unlock::is_profile(&context.profile) {
                     let versions = self
                         .c
@@ -2715,7 +2774,7 @@ impl Manager {
                 let optiscaler_quick_setting = context.profile
                     == rtx_fg_manager::optiscaler_nr::PROFILE
                     && matches!(param.key, "nr_enabled" | "nr_passes" | "fg_enabled");
-                if matches!(
+                if (matches!(
                     param.key,
                     "max_generated_frames"
                         | "max_generated"
@@ -2730,7 +2789,22 @@ impl Manager {
                         | "ada_max"
                         | "ada_xe_factor"
                         | "ada_add_fg"
-                ) || optiscaler_quick_setting
+                ) && !(plugin && param.key == "rtx_mode"))
+                    || optiscaler_quick_setting
+                    || (asi::local(param.key)
+                        && !matches!(
+                            param.key,
+                            "rtx_asi_scene_jitter"
+                                | "rtx_asi_fps_limit"
+                                | "rtx_asi_plugins"
+                                | "rtx_asi_reflex"
+                                | "rtx_asi_xe_cap"
+                                | "rtx_asi_xe_round"
+                                | "rtx_asi_xe_1x"
+                                | "rtx_asi_dlss_override_dynamic"
+                                | "rtx_asi_dlss_dynamic"
+                                | "rtx_asi_dlss_target"
+                        ))
                 {
                     common = common.child(field);
                 } else {
@@ -3186,7 +3260,7 @@ impl Manager {
                         }
                         EXISTING_ONLY => "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。",
                         "OptiScaler.asi" => "OptiScaler.asi 需要游戏已有 ASI 加载器。",
-                        _ => "自动安装配套 DLL，已有 OptiScaler 时沿用原文件名。",
+                        _ => "按所选文件名安装配套的 OptiScaler。",
                     };
                     panel = panel
                         .child(self.mfg_install_picker(
@@ -3206,7 +3280,7 @@ impl Manager {
                 panel.child(self.mfg_install_picker(
                     "mfg_menu_language",
                     "MFG 菜单语言",
-                    game.mfg_menu_language().unwrap_or("region"),
+                    self.c.mfg_language(game),
                     vec![
                         ("region", self.t("地区默认")),
                         ("zh-CN", "简体中文".into()),

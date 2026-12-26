@@ -18,10 +18,17 @@ impl Manager {
             dlssg_options.is_empty(),
             opti_options.is_empty(),
         ) {
+            (true, false, true) if dlssg_options.iter().all(|o| o.mfg.is_some()) => {
+                "MFG Unlocker 安装选项"
+            }
             (true, false, true) if dlssg_options.iter().all(|o| o.renodx.is_some()) => {
                 "MFG Unlock 安装选项"
             }
-            (true, false, true) if dlssg_options.iter().all(|o| o.renodx.is_none()) => {
+            (true, false, true)
+                if dlssg_options
+                    .iter()
+                    .all(|o| o.renodx.is_none() && o.mfg.is_none()) =>
+            {
                 "Dlssg_for_sm86 安装选项"
             }
             (false, true, true) => "Encore 安装选项",
@@ -128,13 +135,22 @@ impl Manager {
             }
             let footer_hint = if !opti_options.is_empty() && dlssg_options.is_empty() && choices.borrow().is_empty() {
                 tr.t("已包含 OptiScaler 专用 Streamline 2.14.16。")
+            } else if !dlssg_options.is_empty() && dlssg_options.iter().all(|o|o.mfg.is_some())
+                && opti_options.is_empty() && choices.borrow().is_empty() {
+                if dlssg_options.iter().any(|o| matches!(o.mfg, Some(rtx_fg_manager::rtxmfg::supplement::Status::Offer(_)))) {
+                    tr.t("补充帧生成默认关闭。卸载时只清理管理器添加的补充文件。")
+                } else {
+                    String::new()
+                }
             } else if dlssg_options.is_empty() || dlssg_options.iter().any(|o|o.renodx.is_some()) {
                 tr.t("未勾选的现有文件保持不变。恢复原版请使用运行库的恢复按钮。")
             } else {
                 let tip = tr.t("默认不勾选，如部分老游戏不生效，有需要时再勾选以上组件。");
                 if choices.borrow().is_empty() { tip } else { format!("Dlssg_for_sm86 — {tip}") }
             };
-            body=body.child(div().text_xs().text_color(cx.theme().muted_foreground).child(footer_hint));
+            if !footer_hint.is_empty() {
+                body=body.child(div().text_xs().whitespace_normal().text_color(cx.theme().muted_foreground).child(footer_hint));
+            }
             let ready=choices.borrow().iter().all(|c|c.values().is_some());
             if !ready { body=body.child(div().text_xs().text_color(cx.theme().warning).child(tr.t("请选择引擎，并勾选其所需组件；也可选择不启用。"))); }
             let accept=owner.clone();let cancel=owner.clone();let selections=choices.clone();
@@ -209,6 +225,56 @@ fn dlssg_components(
                 .label(option.patch_label.clone()),
             tr.t("补丁与设置文件"),
         ));
+    if let Some(status) = option.mfg {
+        use rtx_fg_manager::rtxmfg::supplement::{FOLDER, Plan, Status};
+        if option.anti_cheat {
+            body = body.child(
+                div()
+                    .text_xs()
+                    .whitespace_normal()
+                    .text_color(cx.theme().warning)
+                    .child(tr.t(rtx_fg_manager::mfg_unlock::PROTECTED_WARNING)),
+            );
+        }
+        let hint = match status {
+            Status::Offer(plan) => {
+                let exe = option.exe.clone();
+                let checked = selected.borrow().mfg_fg.contains_key(&exe);
+                let detail = match plan {
+                    Plan::FrameGeneration => "专用 Streamline 2.14.16",
+                    Plan::WithSuperResolution => "专用 Streamline 2.14.16 和 DLSS 超分辨率",
+                };
+                body = body.child(row(
+                    Checkbox::new(("mfg-fg", index))
+                        .checked(checked)
+                        .label(tr.t("补充帧生成（实验性）"))
+                        .on_click(move |on, window, _| {
+                            let mut state = selected.borrow_mut();
+                            if *on {
+                                state.mfg_fg.insert(exe.clone(), plan);
+                            } else {
+                                state.mfg_fg.remove(&exe);
+                            }
+                            window.refresh();
+                        }),
+                    tr.t(detail),
+                ));
+                FOLDER
+            }
+            Status::Native => "已检测到帧生成，保留游戏原有组件。",
+            Status::ExistingHost => "沿用已有 OptiScaler。如需补充组件，请选择自动配套。",
+            Status::External => "已有手动放置的 MFGUnlock-Streamline，本次保留，不再重复安装。",
+            Status::Installed => "已安装补充组件，本次保留。",
+            Status::Unsupported => "当前显卡或图形接口不支持补充帧生成。",
+        };
+        return body.child(
+            div()
+                .text_xs()
+                .whitespace_normal()
+                .text_color(cx.theme().muted_foreground)
+                .child(tr.t(hint)),
+        );
+    }
     for kind in NativeComponent::ALL {
         if option.renodx.is_some() && option.unavailable.contains_key(&kind) {
             continue;

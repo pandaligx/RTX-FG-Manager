@@ -1680,8 +1680,8 @@ pub fn download_files_for_host(
             && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
         {
             files.push(crate::mfg_nightly::package().download_file());
-            if !crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
-                files.push(crate::mfg_nightly::menu_package().download_file());
+            if let Some(menu) = crate::mfg_nightly::menu_package(p.upstream_version.as_deref()) {
+                files.push(menu.download_file());
             }
             files.push(crate::runtime_files::opti_streamline::download_file()?);
         }
@@ -1856,7 +1856,7 @@ pub fn prepare_for_host(
                 &mut package_progress,
             )? {
                 // Eleven common libraries are identical to nightly-20261219.
-                // Keep the newer template and the matching signed 1.8 host.
+                // Keep the newer template. The host must match the exact ASI release.
                 if name == "OptiScaler.ini"
                     && crate::rtxmfg::scene_feed(p.upstream_version.as_deref())
                 {
@@ -1864,15 +1864,12 @@ pub fn prepare_for_host(
                 }
                 ensure!(out.insert(name, bytes).is_none(), "OptiScaler 配套文件重复");
             }
-            if crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
+            let Some(menu_package) =
+                crate::mfg_nightly::menu_package(p.upstream_version.as_deref())
+            else {
                 continue;
-            }
-            let mut menu = base_archive(
-                c,
-                crate::mfg_nightly::menu_package(),
-                cancel,
-                &mut package_progress,
-            )?;
+            };
+            let mut menu = base_archive(c, menu_package, cancel, &mut package_progress)?;
             let host = menu
                 .remove(crate::mfg_host::PAYLOAD)
                 .context("缺少双语 OptiScaler 主文件")?;

@@ -6,7 +6,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MFG_CATALOG_DIGEST = "6505f0e61c6119e50569bb252a738eb6562f7bc4b1da0a916a782599771a1fa7"
+MFG_CATALOG_DIGESTS = {
+    "6505f0e61c6119e50569bb252a738eb6562f7bc4b1da0a916a782599771a1fa7",  # 1.7.3
+    "0f200d170e75119206f353d784b0bda011b8b7a64bca547f68229fef84e44c46",  # 1.8.0
+    "82d26e3b7ddada52d3d3b5863b5eb74d09eddf6aa624e40277318507b19b640c",  # 1.8.1
+}
 PRINTF = re.compile(r"%(?:%|[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|ll|I64|I32|[hjltzL])?[diouxXfFeEgGaAcspn])")
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "s": " ", "=": "=", "\\": "\\"}
 
@@ -38,7 +42,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("font", type=Path)
     p.add_argument("out", type=Path)
-    p.add_argument("--mfg-catalog", type=Path, help="MFG Unlocker v1.7.3 zh-CN.po")
+    p.add_argument("--mfg-catalog", type=Path, help="MFG Unlocker v1.7.3, v1.8.0 or v1.8.1 zh-CN.po")
     args = p.parse_args()
     font_sha = hashlib.sha256(args.font.read_bytes()).hexdigest()
     if font_sha != "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b":
@@ -48,8 +52,8 @@ def main():
     if args.mfg_catalog:
         catalog = args.mfg_catalog.read_text(encoding="utf-8-sig")
         digest = hashlib.sha256(catalog.replace("\r\n", "\n").encode()).hexdigest()
-        if digest != MFG_CATALOG_DIGEST:
-            p.error("Use the pinned MFG Unlocker v1.7.3 Simplified Chinese catalog")
+        if digest not in MFG_CATALOG_DIGESTS:
+            p.error("Use a pinned MFG Unlocker Simplified Chinese catalog")
         for block in catalog.split("\n\n"):
             fields = {}
             field = None
@@ -70,7 +74,9 @@ def main():
     lines = [f"    {{{literal(k)}, {literal(v)}, {str(safe_format(k,v)).lower()}}}," for k,v in sorted(table.items())]
     (args.out / "MenuZhEntries.inc").write_text("\n".join(lines)+"\n", encoding="utf-8-sig")
     points = {ord(ch) for s in table.values() for ch in s if ord(ch) >= 0x100}
-    if not args.mfg_catalog:
+    if args.mfg_catalog:
+        points.update(map(ord, "简体中文"))
+    else:
         # Preset names come from players and cannot be enumerated in the dictionary.
         for lead in range(0xb0, 0xf8):
             for trail in range(0xa1, 0xff):

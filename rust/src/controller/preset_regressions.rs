@@ -6,6 +6,7 @@ use rtx_fg_manager::{presets, recommendation_presets as shared, recommendations}
 fn miles_renodx_preselection_is_local_to_one_eligible_target() {
     use runtime_files::{NativeComponent as N, renodx::Route};
     let option = DlssgInstallOption {
+        mfg: None,
         exe: "miles".into(),
         game: "Miles".into(),
         patch_label: "RenoDX".into(),
@@ -429,6 +430,208 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
 }
 
 #[test]
+fn mfg_dialog_off_by_default_and_other_plans_cannot_supply_extras() {
+    use rtx_fg_manager::rtxmfg::supplement::{Plan, Status};
+    let (_data, mut c) = controller();
+    c.catalog = cloud::bundled();
+    assert!(!c.has_patch_options("", rtx_fg_manager::rtxmfg_upgrade::SCHEME));
+    let options: Vec<_> = [
+        Status::Offer(Plan::WithSuperResolution),
+        Status::Native,
+        Status::ExistingHost,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, status)| DlssgInstallOption {
+        exe: format!("{n}.exe"),
+        game: String::new(),
+        patch_label: "MFG Unlocker".into(),
+        mfg: Some(status),
+        renodx: None,
+        yanyun: None,
+        miles_profile: false,
+        anti_cheat: false,
+        unavailable: BTreeMap::new(),
+    })
+    .collect();
+    let selection = NativeSelections::for_dialog(&options);
+    assert!(
+        selection.mfg_fg.is_empty()
+            && selection.runtimes.is_empty()
+            && selection.renodx_fg.is_empty()
+    );
+    for (name, choice) in [
+        ("0.exe", Plan::FrameGeneration),
+        ("1.exe", Plan::FrameGeneration),
+        ("2.exe", Plan::WithSuperResolution),
+        ("other.exe", Plan::FrameGeneration),
+    ] {
+        let paths = options.iter().map(|o| o.exe.clone()).collect();
+        c.patch_install_plan = Some(PatchInstallPlan {
+            fingerprint: c.patch_options_fingerprint(&paths),
+            paths,
+            choices: vec![],
+            opti_options: vec![],
+            dlssg_options: options.clone(),
+        });
+        let checked = NativeSelections {
+            mfg_fg: BTreeMap::from([(name.into(), choice)]),
+            ..Default::default()
+        };
+        assert!(c.confirm_patch_options(vec![], checked).is_err());
+        assert!(!c.busy && c.selected_native_components.mfg_fg.is_empty());
+    }
+    c.close();
+    c.tick_close();
+}
+
+#[test]
+#[ignore = "requires the isolated signed MFG and Streamline cache on RTX"]
+fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
+    use rtx_fg_manager::rtxmfg::supplement::{Plan, Status};
+    anyhow::ensure!(
+        std::env::var("RTXFG_OFFLINE_ARCHIVE_TESTS")? == std::env::var("LOCALAPPDATA")?
+    );
+    let (_data, mut c) = controller();
+    c.catalog = cloud::bundled();
+    let root = tempfile::tempdir()?;
+    let mut paths = vec![];
+    for name in ["extra", "default", "native"] {
+        let dir = root.path().join(name);
+        std::fs::create_dir(&dir)?;
+        let exe = dir.join("Game.exe");
+        std::fs::copy(std::env::current_exe()?, &exe)?;
+        if name == "native" {
+            std::fs::write(dir.join("sl.dlss_g.dll"), b"game-owned")?;
+        }
+        paths.push(exe.display().to_string());
+    }
+    let mut game = Game {
+        exe: paths[0].clone(),
+        targets: paths.clone(),
+        ..Default::default()
+    };
+    game.extra
+        .insert("mfg_host_entry".into(), json!("dbghelp.dll"));
+    game.extra
+        .insert("mfg_menu_language".into(), json!("zh-CN"));
+    c.games = vec![game.clone()];
+    c.focus = Some(game.exe.clone());
+    let mfg = rtx_fg_manager::rtxmfg_upgrade::SCHEME;
+    c.set_selection(mfg.into(), 1, vec!["version.dll".into()]);
+    assert!(!c.has_patch_options(&game.exe, mfg));
+    c.set_selection(
+        mfg.into(),
+        1,
+        vec![rtx_fg_manager::mfg_plugin::ENTRY.into()],
+    );
+    assert!(c.has_patch_options(&game.exe, mfg));
+    c.request_patch(false);
+    finish(&mut c)?;
+    let options = &c
+        .patch_install_plan
+        .as_ref()
+        .context("no MFG dialog")?
+        .dlssg_options;
+    assert_eq!(options.len(), 3);
+    assert!(
+        options
+            .iter()
+            .any(|o| o.exe == paths[2] && o.mfg == Some(Status::Native))
+    );
+    let mut selection = NativeSelections::for_dialog(options);
+    assert!(selection.mfg_fg.is_empty());
+    selection
+        .mfg_fg
+        .insert(paths[0].clone(), Plan::WithSuperResolution);
+    c.confirm = None;
+    c.confirm_patch_options(vec![], selection)?;
+    finish(&mut c)?;
+    for (n, exe) in paths.iter().enumerate() {
+        let t = game.deployment_target(std::path::Path::new(exe));
+        assert!(t.directory.join("dbghelp.dll").is_file());
+        assert!(
+            t.directory
+                .join(rtx_fg_manager::mfg_plugin::ENTRY)
+                .is_file()
+        );
+        assert_eq!(
+            t.directory
+                .join(rtx_fg_manager::rtxmfg::supplement::FOLDER)
+                .join("nvngx_dlssg.dll")
+                .is_file(),
+            n == 0
+        );
+        assert!(!t.directory.join(".rtx-fg-runtimes").exists());
+    }
+    // The player saves a different generator, ratio and language in-game,
+    // then opens the manager's presets. No automatic rewrite is permitted.
+    use rtx_fg_manager::{diagnostics, rtxmfg};
+    let ini = root.path().join("extra/OptiScaler.ini");
+    let ui = root.path().join("extra").join(rtxmfg::MOD_UI_CONFIG);
+    let mut player = std::fs::read(&ini)?;
+    for (s, k, v) in [
+        ("FrameGen", "FGOutput", "XeFG"),
+        ("XeFG", "InterpolationCount", "3"),
+        ("Menu", "Scale", "1.25"),
+    ] {
+        player = diagnostics::edit_ini(&player, s, k, v)?;
+    }
+    std::fs::write(&ini, &player)?;
+    let mut menu = std::fs::read(&ui)?;
+    for (s, k, v) in [
+        ("Overlay", "Language", "en"),
+        ("SceneFeed", "OptiDlssMode", "balanced"),
+        ("Keybinds", "Custom", "71"),
+    ] {
+        menu = diagnostics::edit_ini(&menu, s, k, v)?;
+    }
+    std::fs::write(&ui, &menu)?;
+    c.inspect(game.exe.clone());
+    finish(&mut c)?;
+    let actual = c.preset_values(&game.exe);
+    assert_eq!(actual["rtx_asi_output"], "XeFG");
+    assert_eq!(actual["rtx_asi_xefg"], "3");
+    assert_eq!(actual["rtx_asi_scene_mode"], "balanced");
+    assert_eq!(c.mfg_language(&c.games[0]), "en");
+    assert!(!c.preset_dirty(&game.exe));
+    assert_eq!(std::fs::read(&ini)?, player);
+    c.set_game_option(&game.exe, "rtx_asi_xefg", "5");
+    assert!(c.preset_dirty(&game.exe));
+    // Simulate a second save after the preset editor was opened.
+    player = diagnostics::edit_ini(&player, "Menu", "Scale", "1.50")?;
+    std::fs::write(&ini, &player)?;
+    c.apply_focused_parameters();
+    finish(&mut c)?;
+    assert_eq!(
+        std::fs::read(&ini)?,
+        diagnostics::edit_ini(&player, "XeFG", "InterpolationCount", "5")?
+    );
+    assert_eq!(std::fs::read(&ui)?, menu);
+    assert!(!c.preset_dirty(&game.exe));
+    c.request_patch(true);
+    finish(&mut c)?;
+    for (n, exe) in paths.iter().enumerate() {
+        let t = game.deployment_target(std::path::Path::new(exe));
+        assert_eq!(
+            std::fs::read_dir(&t.directory)?.count(),
+            1 + usize::from(n == 2)
+        );
+    }
+    assert_eq!(
+        std::fs::read(root.path().join("native/sl.dlss_g.dll"))?,
+        b"game-owned"
+    );
+    c.request_patch(false);
+    finish(&mut c)?;
+    assert!(c.patch_install_plan.is_some() && c.selected_native_components.mfg_fg.is_empty());
+    c.cancel_patch();
+    c.close();
+    c.tick_close();
+    Ok(())
+}
+
+#[test]
 fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
     let (_data, mut c) = controller();
     // Exercise both implementations even when the offline menu hides Delta.
@@ -457,6 +660,7 @@ fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
         choices: vec![],
         opti_options: vec![],
         dlssg_options: vec![DlssgInstallOption {
+            mfg: None,
             renodx: None,
             anti_cheat: false,
             exe: path.clone(),

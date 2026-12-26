@@ -1369,7 +1369,10 @@ impl Recommendations {
                     .child(self.t("使用默认参数")),
             );
         }
-        let fields = presets::parameters_for_scheme(&recipe.scheme, &snapshot.profile);
+        let mut fields = presets::parameters_for_scheme(&recipe.scheme, &snapshot.profile);
+        if recipe.mfg_asi.is_some() {
+            fields.extend(rtx_fg_manager::rtxmfg::asi::shared_fields());
+        }
         let mut rows = Vec::new();
         for (key, before, after) in changes {
             let field = fields.iter().find(|p| p.key == key);
@@ -1714,7 +1717,11 @@ impl Recommendations {
             ("补丁方案", format!("{base} {displayed_version}")),
             (
                 "DLL 入口",
-                recipe.installation_entries(&self.catalog).join(" / "),
+                if let Some(install) = &recipe.mfg_asi {
+                    format!("{} + MFGUnlocker.asi", install.host)
+                } else {
+                    recipe.installation_entries(&self.catalog).join(" / ")
+                },
             ),
             ("显卡改名", alias),
             ("图形 / NR", format!("{renderer} / {neural}")),
@@ -3231,8 +3238,21 @@ impl Recommendations {
                         "旧版垂直同步设置将转换；RTX 20 平滑运动从 Encore 1.5.1 起固定使用 V2。",
                     )));
             }
+            let needs_asi_patch = !self.selected_parts[0]
+                && recipe.mfg_asi.as_ref().is_some_and(|a| a.supplement)
+                && self.runtime_plan.as_ref().is_some_and(|p| {
+                    p.iter().any(|((kind, _), change)| {
+                        kind == recommendation_runtimes::MFG_ASI_SL
+                            && matches!(
+                                change.step,
+                                recommendation_runtimes::RuntimeStep::Install
+                                    | recommendation_runtimes::RuntimeStep::Mixed
+                            )
+                    })
+                });
             let runtime_notice = runtime_error
                 .as_deref()
+                .or(needs_asi_patch.then_some("补充帧生成需要同时勾选补丁方案"))
                 .or(blocked_here.then_some("当前游戏的部分运行库无法安装。"));
             if let Some(error) = runtime_notice
                 && self.selected_parts[2]
@@ -3320,10 +3340,11 @@ impl Recommendations {
                 );
                 return body;
             }
-            let has_runtimes = recipe
-                .runtimes
-                .as_ref()
-                .is_some_and(|r| !r.components.is_empty())
+            let has_runtimes = recipe.mfg_asi.as_ref().is_some_and(|a| a.supplement)
+                || recipe
+                    .runtimes
+                    .as_ref()
+                    .is_some_and(|r| !r.components.is_empty())
                 || recipe.neural_runtime == "310.9.16";
             let parts = self.selected_parts;
             let action = RecipeAction::Selected {

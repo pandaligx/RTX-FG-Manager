@@ -34,6 +34,7 @@ export function presetSnapshot(input,scheme,version){
       need(typeof value==='string' && value.length>0 && value.length<=64 && value.trim()===value,'invalid_preset_value');
       need(!f.valueSince?.[value] || compare(version,f.valueSince[value])>=0,'unsupported_preset_version');
       const numeric=f.number && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value);
+      if(f.fps && value!=='auto') need(/^\d{1,4}(?:\.\d{1,6})?$/.test(value),'invalid_preset_value');
       const n=Number(value);
       const minimum=f.minBefore && compare(version,f.minBefore.version)<0?f.minBefore.value:f.min;
       need(f.values?.includes(value) || f.inherit && value==='inherit' || numeric && Number.isFinite(n)

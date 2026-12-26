@@ -1,0 +1,25 @@
+{
+  "id": "mfg-optiscaler-menu-1.8.0",
+  "scheme_id": "rtx40mfg-1.3.3-hf2",
+  "label": "OptiScaler 双语菜单",
+  "version": "10.0.0",
+  "backends": [
+    "rtxmfg"
+  ],
+  "proxy": "OptiScaler.dll",
+  "archive": "mfg-optiscaler-menu-1.8.0-ca440bff21b1.zip",
+  "bytes": 8978030,
+  "sha256": "ca440bff21b1b287456984a8a0dbcf522a12a78b96b127546b28b271e54062c0",
+  "files": [
+    {
+      "name": "OptiScaler.dll",
+      "bytes": 31589272,
+      "sha256": "4107b7af8cccc4d8edca5cd988978934b35194b30adc46be32aa51fd9ff3d685"
+    }
+  ],
+  "urls": {
+    "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/mfg-optiscaler-menu-1.8.0-ca440bff21b1.zip",
+    "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-optiscaler-menu-1.8.0-ca440bff21b1.zip"
+  },
+  "archive_prefix": "host"
+}

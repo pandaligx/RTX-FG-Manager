@@ -90,6 +90,15 @@ impl PatchPlan {
             }
             plan.recipe.scheme = scheme.into();
             plan.recipe.patch_version = version.into();
+            if let Some(install) = &mut plan.recipe.mfg_asi {
+                if !crate::rtxmfg::sharing::supported(version) {
+                    plan.recipe.mfg_asi = None;
+                } else if install.supplement && !crate::rtxmfg::supplement::supported(version) {
+                    install.supplement = false;
+                    plan.notices
+                        .push("所选版本不支持部分运行库，已排除这些组件。");
+                }
+            }
             let view = catalog.for_release(scheme, version);
             let allowed = view.proxies(scheme);
             if plan.recipe.entries.len() > view.selection_limit(scheme)
@@ -285,7 +294,10 @@ fn convert_presets(
         );
         let mut result = original.clone();
         result.profile.clone_from(&context.profile);
-        let accepted = presets::parameters(&context.profile);
+        let mut accepted = presets::parameters(&context.profile);
+        if context.profile == crate::rtxmfg::PROFILE {
+            accepted.extend(crate::rtxmfg::asi::shared_fields());
+        }
         let encore_defaults =
             (context.profile == encore::PROFILE).then(|| encore::defaults_for_version(Some(to)));
         for (key, value) in &original.values {
@@ -438,6 +450,69 @@ mod tests {
         let downgraded = pick(&new, MFG_161_COMPAT, "1.6.1")?;
         assert_eq!(downgraded.recipe.neural_runtime, "none");
         assert!(!downgraded.notices.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn asi_share_preserves_host_and_portable_values_only_on_compatible_releases() -> Result<()> {
+        let id = rtxmfg_upgrade::SCHEME;
+        let mut r = share(id, "1.8.1");
+        r.entries = vec![crate::mfg_plugin::ENTRY.into()];
+        r.mfg_asi = Some(rtxmfg::sharing::Install {
+            host: "dbghelp.dll".into(),
+            supplement: true,
+        });
+        r.presets = Some(params::Snapshot {
+            profile: rtxmfg::PROFILE.into(),
+            schema: 1,
+            values: [
+                ("rtx_asi_output".into(), "XeFG".into()),
+                ("rtx_asi_xefg".into(), "3".into()),
+                ("rtx_asi_xe_dynamic".into(), "true".into()),
+                ("rtx_asi_xe_target".into(), "143.5".into()),
+            ]
+            .into(),
+            defaults: [
+                "rtx_asi_output",
+                "rtx_asi_xefg",
+                "rtx_asi_xe_dynamic",
+                "rtx_asi_xe_target",
+            ]
+            .map(|key| (key.into(), "auto".into()))
+            .into(),
+        });
+        let v180 = pick(&r, id, "1.8.0")?.recipe;
+        assert_eq!(v180.mfg_asi, r.mfg_asi);
+        assert_eq!(v180.presets, r.presets);
+        let v173 = pick(&r, id, "1.7.3")?;
+        let host = v173.recipe.mfg_asi.unwrap();
+        assert_eq!(host.host, "dbghelp.dll");
+        assert!(!host.supplement);
+        assert!(!v173.notices.is_empty());
+        let earlier = pick(&r, id, "1.7.2")?;
+        assert!(earlier.recipe.mfg_asi.is_none());
+        assert!(earlier.recipe.presets.is_none());
+        for (key, value) in [
+            ("rtx_asi_xe_target", "1000.01"),
+            ("rtx_asi_language", "en"),
+            ("rtx_asi_plugins", "false"),
+            ("rtx_asi_input", "MFGUnlocker"),
+            ("rtx_asi_provider", "custom"),
+        ] {
+            let mut bad = r.clone();
+            let settings = bad.presets.as_mut().unwrap();
+            settings.values.insert(key.into(), value.into());
+            settings.defaults.insert(key.into(), "auto".into());
+            assert!(bad.validate(&cloud::bundled()).is_err(), "{key}");
+        }
+        let mut invalid = r.clone();
+        invalid.entries = vec!["version.dll".into()];
+        assert!(invalid.validate_public().is_err());
+        invalid = r.clone();
+        invalid.mfg_asi = None;
+        assert!(invalid.validate_public().is_err());
+        r.mfg_asi.as_mut().unwrap().host = "unsupported.dll".into();
+        assert!(r.validate_public().is_err());
         Ok(())
     }
 

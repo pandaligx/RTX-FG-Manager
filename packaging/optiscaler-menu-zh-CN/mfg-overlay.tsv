@@ -28,3 +28,197 @@ Dynamic MFG	动态多帧生成
 Default (2X)	默认（2X）
 Yes	是
 No	否
+Menu language	菜单语言
+FSR FG Settings	FSR 帧生成设置
+XeFG Settings	XeFG 设置
+Flip Meter Settings	帧节奏设置
+Reprojection Settings	重投影设置
+OptiFG Settings	OptiFG 设置
+Nvngx FG replacement	Nvngx 帧生成替代组件
+Spoofing	显卡识别
+Startup	启动
+Shaders	着色器
+Theme and Color	主题与颜色
+Loaded ASI Plugins	已加载的 ASI 插件
+System	系统
+Hooks	接口状态
+Init Flags (active)	已生效的初始化选项
+OptiScaler's overlay: every row with the graphs, grey labels with a shadow	OptiScaler 叠加层：全部信息和图表，灰色标签带阴影
+OptiScaler's earlier overlay: just the FPS in white, no shadow	经典叠加层：只显示白色帧率，不带阴影
+As MSI Afterburner: Unispace Bold, orange labels, outlined, no background	MSI Afterburner 风格：Unispace 粗体、橙色标签、文字描边、透明背景
+A strip at the top center: Bahnschrift, FPS and upscaler time in orange on a dark panel	顶部居中显示：深色背景，橙色帧率和超分耗时，Bahnschrift 字体
+Scene feed	场景输入
+MFG mode	多帧生成模式
+Save failed. Check write access to RTX40MFG-UI.ini.	保存失败，请检查 RTX40MFG-UI.ini 的写入权限。
+Saved immediately. Reopen the MFG overlay or restart the game to refresh it.	选择后自动保存。MFG 菜单如未切换，请重新打开或重启游戏。
+No denoise	不降噪
+Upscaler used when Ray Reconstruction is turned on in the game.	在游戏里开启光线重建时使用的超分辨率算法。
+No DLSSD can run on this GPU, so the game doesn't offer Ray Reconstruction.\nPicking an upscaler here lets you turn it on in the game.	当前显卡无法运行 DLSSD，游戏中没有光线重建选项。\n在这里选择超分辨率算法，可让游戏显示该选项。
+This upscaler can't denoise.\nWith DLSSD on in the game, image may look grainy or noisy.	此超分算法不能降噪。游戏开启 DLSSD 后，画面可能出现颗粒或噪点。
+Save Settings and restart the game to apply	保存设置并重启游戏后生效
+DLSSD is on in the game, but this upscaler can't denoise.\nImage may look grainy or noisy.	游戏已开启 DLSSD，但当前算法无法降噪，画面可能有噪点。
+FSR4 Model	FSR 4 模型
+FSR 4 network to run.\nAuto lets FFX pick the best one the GPU supports.	选择 FSR 4 使用的网络。选「自动」会让 FFX 选择显卡兼容的最佳模型。
+(the replacement supports up to %dx)	（替代组件最高支持 %dx）
+FSR FG Provider	FSR 帧生成组件
+FFX frame generation and swapchain used by FSR FG\nCustom ones are from custom\\<name>\\ffx_fg(_vk) or plugins	FSR 帧生成使用的 FFX 组件和交换链。\n自定义组件来自 custom\\<名称>\\ffx_fg(_vk) 或插件目录。
+Plugin input selected. Frame generation is off.	已选择插件输入，帧生成处于关闭状态。
+If UI is too bright, disable this option	界面过亮时请关闭此选项
+Frame Generation mode\nDefault follows the game's DLSS FG setting	帧生成模式\n默认跟随游戏内的 DLSS 帧生成设置。
+Frame Generation mode	帧生成模式
+FFX FG Version	FFX 帧生成版本
+Overrides the AMD hardware flip metering requested by FSR	覆盖 FSR 请求的 AMD 硬件显示节奏设置
+Flip metering mode applied in the driver\nFSR only requests it in exclusive or borderless fullscreen	驱动使用的帧显示节奏模式。\nFSR 只在独占全屏或无边框全屏下请求该功能。
+Changes the multiplier on the fly to hit the target FPS,\nup to the Frame Gen setting (at 2X: FG on or off).	动态调整倍率以达到目标帧率，不超过所选帧生成倍率。\n若设置为 2X，则动态开关帧生成。
+Presented FPS to aim for, never above the FPS limit.\nAuto: the FPS limit, or just under the refresh rate.	实际显示的目标帧率，不超过帧率上限。\n自动模式采用帧率上限，或略低于显示器的刷新率。
+Also limits FPS to the target and uses the lowest\nmultiplier that reaches it.	同时将帧率限制为目标值，并选择能达到目标的最低倍率。
+Where FPS may land, as multipliers only come in steps:\nat most, around or at least the target FPS.	倍率只能按档位调整。可指定实际帧率不高于、接近或不低于目标。
+Turns frame generation off when the game\nalone gets close enough to the target.	游戏自身帧率接近目标时关闭帧生成。
+Display only XeFG generated frames	仅显示 XeFG 生成的帧
+Constant FPS	固定帧率
+Fixed output frame rate: frame generation adds as many frames\nas needed, also while the game's frame rate changes.\nWorks best with DLSS Enabler as the FG replacement.\nNeeds VRR, set it a bit below the display's refresh rate.\nReplaces the Frame Gen multiplier while on.	固定输出帧率，让生成帧数随游戏帧率变化。\n建议使用 DLSS Enabler 作为帧生成替代组件。需要 VRR，目标应略低于刷新率。\n开启后会替代原帧生成倍率。
+The Vulkan driver has no frame pacing	当前 Vulkan 驱动不支持帧节奏控制
+Driver pacing: the driver doesn't pace the presents (%d)	驱动未调整画面呈现节奏（%d）
+Driver pacing: %s	驱动帧节奏：%s
+Driver pacing: off, only the game's frames are shown	驱动帧节奏已关闭，仅显示游戏原始帧
+Needs a window covering the whole display	需要让游戏窗口覆盖整个显示器
+V-Sync is on, the display paces the frames instead of the driver	已启用垂直同步，显示器正在控制帧节奏
+The swapchain's present mode is FIFO, turn V-Sync off in the game	交换链使用 FIFO 模式，请在游戏内关闭垂直同步
+The driver rejected the config: %d, status %u	驱动拒绝此配置：%d，状态 %u
+The driver allows up to %uX, see the DX12 output for the registry file	驱动最高允许 %uX，注册表文件说明见 DX12 输出设置
+Driver pacing: the driver doesn't pace the flips (%08X, status %u)	驱动未调整帧切换节奏（%08X，状态 %u）
+The driver doesn't see the game as a fullscreen app flipped straight to the display. Try exclusive fullscreen and closing overlays (Discord, Steam, Game Bar, RTSS) and windows on top of the game.	驱动未识别到全屏直出。可尝试独占全屏，关闭其他置顶窗口和 Discord、Steam、游戏栏、RTSS 等叠加层。
+Status 7: the driver's window manager doesn't report the swapchain's window\nin its fullscreen state, the window is likely composed by DWM\nor shown on an overlay plane	状态 7：驱动未报告交换链窗口处于全屏状态。\n画面可能经过 DWM 合成或在叠加层显示。
+The driver got flips without usable pacing info.	驱动收到的帧切换请求缺少有效的节奏信息。
+Status 8: a flip came without a flip meter Present, with a target time of 0\nor with more generated frames than configured	状态 8：缺少帧节奏信息、目标时间为 0，或生成帧数超出配置。
+The driver has no pacing config for the swapchain.	驱动没有此交换链的帧节奏设置。
+The driver refuses to pace the flips. When this stays, VSync is likely forced in the driver.	驱动拒绝控制帧节奏。如果一直如此，可能在驱动里强制开启了垂直同步。
+Status 11: the window is fine but the flips aren't eligible. The driver doesn't\npace flips it VSyncs itself unless Gmx_DriverFramePacingSupportedModes has bit 0x20.\nAlso what it reports right after a config change, before the first flip.	状态 11：窗口符合要求，但帧切换条件不符。\n驱动自行执行垂直同步时需支持对应的节奏模式。刚修改设置时也可能短暂显示此状态。
+The driver hasn't reported on the flips yet.	驱动尚未返回帧切换状态。
+Constant %.0f FPS, paced by %s	固定 %.0f FPS，由 %s 控制帧节奏
+Latency: %.1f ms	延迟：%.1f 毫秒
+Time from when the game started a frame until it's shown.\nRises after a hitch and comes back down within seconds.	从游戏开始渲染到显示这一帧的时间。\n出现卡顿后会升高，通常几秒内回落。
+AMD driver flip metering holds the flips of the generated frames\nAdaptive mode is FSR's and paces one generated frame,\nframe index mode paces more	AMD 驱动通过控制生成帧的显示时间调整节奏。\nFSR 的自适应模式控制一张生成帧。
+Needs exclusive fullscreen or a window covering the whole display	需要独占全屏，或让窗口覆盖整个显示器
+The driver rejected the config: %08X, status %u	驱动拒绝此配置：%08X，状态 %u
+The driver allows up to %dX, the FG replacement %dX	驱动上限 %dX，帧生成替代组件上限 %dX
+AMD's driver only paces 2X by default. More needs a registry setting.\nButton below creates a .reg file next to the game's exe.\nRun it and restart your computer.	AMD 驱动默认仅为 2X 控制帧节奏。更高倍率需要修改注册表。\n下方按钮会在游戏主程序旁生成 .reg 文件。应用后需重启电脑。
+Create .reg file	创建 .reg 文件
+Saved %s	已保存 %s
+Double-click it and allow the change (needs admin), then restart Windows. The file says how to undo it.	双击文件并允许更改（需管理员权限），再重启 Windows。\n文件中包含还原方法。
+Couldn't create it: %s	无法创建：%s
+Following the game camera	跟随游戏镜头
+Following the mouse, updated by: %.1fms	跟随鼠标，更新了 %.1f 毫秒
+Paused, third person detected	已暂停，检测到第三人称视角
+Paused, the game camera doesn't come in time	已暂停，未及时取得游戏镜头数据
+Not active	未启用
+Enable reprojection\n\nAlso moves the generated frames.\nNeeds a game that gives a hudless image	启用重投影\n同时移动生成帧，需要游戏提供不含界面的画面。
+What the image on screen keeps up with.\n\nMouse reacts the fastest, but only to the mouse\nand only in first person.\n\nGame camera also works with controllers and in third person,\nbut is expected to lower the latency less than Mouse.\nIt pauses in games that don't share their camera early enough.\n\nAuto picks between the two as you play	选择画面跟随方式。\n鼠标响应最快，仅适合第一人称鼠标操作。\n游戏镜头也支持手柄和第三人称，延迟改善可能较小。镜头数据来得太晚时会暂停。\n自动模式会在两者之间切换。
+What fills the gaps left by moving the image\nwhere nothing better is known.\nPick the one that bothers you the least.\nDebug paints the filled areas in colors	移动画面时如何填补剩余空白。可按观感选择，调试模式会用颜色标出填补区域。
+How the moved image, the fills from frame generation\nand from earlier frames, and the edge fill meet.\nNone leaves a hard line between them	设置重投影画面、生成帧、历史帧和边缘填充的衔接方式。\n选择「无」会保留明显的分界线。
+Marks what is kept in place: the UI and everything\ncloser than the depth cutoff	标出固定不动的部分，包括界面和比深度阈值更近的物体。
+Things this close to the camera, like your hands and weapon,\nare kept in place instead of being moved with the world.\nTurn on "Show static elements" and adjust until\nonly your hands and weapon are marked.\n\nUnreal Engine games are usually around 0.10\nCyberpunk is around 0.02	此距离内的物体（例如手和武器）固定在原位，不随场景移动。
+Grows the kept area by a few pixels.\nRaise it when your hands or weapon leave an outline	将固定区域向外扩展几个像素。手部或武器出现轮廓时可适当增大。
+Remember surroundings	记住周围画面
+Remembers what you have just looked at and uses it to fill\nthe gaps. The edge fill mode is used for the rest	用刚看过的画面填补空白，剩余区域使用边缘填充。
+Works the distance scale out on its own, needs some walking around first	自动估计距离比例，需要先走动一会儿。
+Distance scale	距离比例
+How far things are in the game's own units.\nNeeded to keep up with walking, not just with turning.\nA wrong value makes the image wobble while you walk.\nUnreal Engine is usually around 1000	游戏中的距离单位换算。使画面能跟随走动和转向，数值不准会让画面错位。
+Read mouse as late as possible	尽量推迟读取鼠标
+Lowers latency a bit more, most of all when the GPU is the limit	进一步降低延迟，GPU 满载时改善更明显。
+Detect third person	检测第三人称
+Following the mouse looks wrong in third person,\nthe character would swing around with the camera.\nDisable to always follow the mouse	第三人称使用鼠标跟随时，角色可能随镜头摆动。关闭检测后始终跟随鼠标。
+Sees: third person	当前视角：第三人称
+Sees: first person	当前视角：第一人称
+Sees: not sure yet	当前视角：待识别
+Needs some turning and walking around to make up its mind	需先转动镜头并走动片刻
+How much of the camera's motion the image keeps up with.\nLess can look cleaner when moving leaves visible gaps	画面跟随镜头移动的幅度。移动时有明显空白可调低。
+Longest wait	最长等待时间
+The game's newest camera often comes a moment too late for the frame,\nso the frame can wait a little for it.\nLonger: it is there more often. Shorter: less time added to each frame.\nAuto keeps the wait from costing more than about a tenth of the frame time.\n0 = don't wait	游戏的最新镜头数据可能稍有延迟。等待越长，获得数据的机会越大；越短，附加延迟越低。\n自动模式将等待限制在约十分之一帧以内。设为 0 则不等待。
+Camera in time for %.0f%% of frames, waiting paused	%.0f%% 的帧及时取得镜头数据，已暂停等待
+Camera in time for %.0f%% of frames, waiting %.1f ms per frame	%.0f%% 的帧及时取得镜头数据，每帧等待 %.1f 毫秒
+LatencyFleX 2 starts frames %.1f ms earlier for it	LatencyFleX 2 会为此提前 %.1f 毫秒开始渲染
+Close to 100% is what you want, the reprojection pauses while it stays low.\nA longer wait raises it, at the cost of the time waited per frame.\nWaiting pauses for a while when the camera keeps coming too late anyway	及时取得镜头的比例应尽量接近 100%。持续偏低时重投影会暂停。\n延长等待可提高比例，但每帧延迟也会增加。镜头持续迟到时会暂时停止等待。
+Unreal Engine camera: looking for it	虚幻引擎镜头：正在查找
+Unreal Engine camera: in use	虚幻引擎镜头：使用中
+Unreal Engine camera: not usable (%s)	虚幻引擎镜头：不可用（%s）
+Unreal Engine camera: off (%s)	虚幻引擎镜头：已关闭（%s）
+In Unreal Engine games the camera can be read from the game early enough.\nWithout it most games share their camera too late and Game camera stays paused.\n[Reprojection] UeGameThreadCamera = auto / true / false	虚幻引擎游戏通常可提前获取镜头数据。否则多数游戏提供的镜头数据可能过晚。
+Game camera search: looking (%s)	游戏镜头：正在查找（%s）
+Game camera search: found, checking it	游戏镜头：已找到，正在核对
+Game camera search: found, in use	游戏镜头：已找到并使用
+Game camera search: not found (%s)	游戏镜头：未找到（%s）
+Game camera search: off (%s)	游戏镜头：已关闭（%s）
+In other games OptiScaler can look through the game's memory for its camera,\nwhich is often there a frame before the game shares it. The game is only read, never changed.\nAuto: while Game camera is needed and the game's camera comes too late.\nKeep moving and turning while it looks, a still camera tells it nothing.\n[Reprojection] CameraScan = auto / true / false	在其他游戏里，OptiScaler 可只读查找镜头，通常能提前一帧取得数据。\n自动模式仅在需要跟随游戏镜头且数据延迟时查找，请持续走动并转向。
+Flip the HUDless texture\nGames can also request it with the Opti.Hudless.Flip parameter	翻转不含界面的纹理。游戏也可通过 Opti.Hudless.Flip 请求翻转。
+Disables HUDFix resource tracking and\nreduces CPU overhead.\nUseful for MLFG which deals well with the HUD.\n\nAfter changing, please Save Settings and restart.	停用 HUDFix 资源跟踪以减少 CPU 开销。适用于能正确处理界面的 MLFG。\n修改后请保存设置并重启游戏。
+Accept HUDless candidates of any format	允许任意格式的不含界面纹理
+Use the UI texture the game blends on the frame in its last compute pass	使用游戏在最后一次计算中合成的界面纹理
+Rebuild the HUDless by removing the UI texture from the frame\nFSR-FG gets the UI only this way, DLSSG takes the UI texture directly	从画面中减去界面纹理，生成不含界面的画面。\nFSR-FG 只能通过此方式取得界面，DLSSG 可直接使用界面纹理。
+Set by XeFG: the game's own keeps its XeLL	由 XeFG 设定：保留游戏原有的 XeLL
+Set by XeFG: the game's own keeps its XeLL (only the FPS limit is OptiScaler's)	由 XeFG 设定：保留游戏原有的 XeLL，仅帧率上限由 OptiScaler 控制
+Select the sharpening filter to apply.\n\nUpscaler's default: Uses the sharpening provided by the upscaler.\nRCAS: AMD's RCAS, modified for Contrast and MAS.\nDepth Aware: Smarter sharpening with fewer artifacts (heavier).\nNeural (BaBa): Small neural network from the BaBa ReShade shaders. Only changes the luma and\nskips aliased edges and fireflies. 0.5 strength is the default intensity of the ReShade shader.\nOptiSharpen: Small neural network trained for OptiScaler. Only changes the luma, works the same\nfor SDR and HDR. 0.5 strength is the trained strength.\nNeural shaders use RCAS when their shader isn't available for the current API.\n\nBy default uses a sharpening value provided by the game.\nSelect 'Override' under 'Sharpness' and adjust the slider to change it.	选择锐化滤镜。\n超分默认：使用超分算法自带的锐化。\nRCAS：基于 AMD RCAS，兼容对比度和 MAS。\n深度感知：伪影较少，开销较大。\n神经网络（BaBa）：来自 ReShade 的轻量网络，只改变亮度，跳过锯齿边缘和异常亮点。0.5 对应默认强度。\nOptiSharpen：针对 OptiScaler 训练的轻量网络，仅改变亮度，兼容 SDR 与 HDR。0.5 对应训练强度。\n当前图形接口不支持神经网络时改用 RCAS。\n默认沿用游戏锐度。可勾选覆盖并调整滑块。
+Clamps the final image to the [0, 1] range.\n\nPrevents overshoot artifacts such as bright halos or negative colors.\nRecommended for LDR pipelines; optional for HDR depending on tone-mapping.\n\nOff when not set, games that report SDR can still send HDR color	将最终画面限制在 [0, 1] 范围内，避免亮边等过冲伪影。
+Neural Model	神经网络模型
+Model A: Standard sharpening.\nModel B: Edge-enhanced.	模型 A：标准锐化。模型 B：增强边缘。
+Edge Response	边缘响应
+Controls how the sharpening adapts to the detected edges.\n\nNegative values smooth the edges.\nPositive values enhance the edges.\n0 is uniform.	调节检测到的边缘。\n负值柔化，正值增强，0 为均匀锐化。
+Normal: The final image.\nSharpening map: The sharpening that gets applied, plain gray means no change.\nResidual map: Where the network wants to change the image.	正常：显示最终画面。\n锐化图：显示实际锐化效果，纯灰表示无变化。\n残差图：显示网络希望调整的区域。
+Reset Neural Values	重置神经锐化参数
+Natural D10\nBalanced sharpening with a natural look.\nTrained on HDR photos and synthetic scenes with simulated TAA.\n\nB50-E1\nFewer dark outlines and a higher strength range.\nTrained using a blend of Natural-V4p2 and a DLSS M teacher.\n\nCrisp D10 p50\nStronger sharpening for a crisper image.\nTrained on the same data as Natural, with sharper targets.\n\nGT-16-Rich\nEnhanced fine detail and texture recovery.\nTrained on rendered scenes including Sponza and Bistro,\nusing supersampled reference images.	Natural D10：均衡自然，使用模拟 TAA 的 HDR 照片和合成场景训练。\nB50-E1：减少暗边，强度范围更大，结合 Natural-V4p2 与 DLSS M 训练。\nCrisp D10 p50：使用相同数据训练，目标更锐利。\nGT-16-Rich：增强细节和纹理，使用 Sponza、Bistro 等场景的超级采样图训练。
+Normal: The final image.\nSharpening map: The relative luma change, plain gray means no change.\nChange magnitude: How much each pixel changes, black means no change.	正常：显示最终画面。\n锐化图：显示相对亮度变化，纯灰表示无变化。\n变化幅度：显示各像素改变量，黑色表示无变化。
+Reset OptiSharpen Values	重置 OptiSharpen 参数
+Lowers sharpness at high contrast areas.	降低高对比度区域的锐化强度。
+Enable if the game uses dynamic resolution\nPrevents FSR 4 from switching models when the render size changes	游戏使用动态分辨率时开启，防止 FSR 4 随渲染分辨率切换模型。
+Theme	主题
+Presets of the rows, Custom shows the ones chosen in Rows.\nThe Overlay Cycle key switches between them.	选择叠加层预设。「自定义」使用下方选择的行。\n按叠加层切换键可依次切换。
+Size of the FPS overlay, independent from the menu scale unless set to Same as menu	帧率叠加层大小。除非选择跟随菜单，否则可单独调节。
+Rows	显示行
+Order	顺序
+Row	行
+Just the number, or with the API, frame time or average FPS, frame generation and upscaler	仅显示数值，或同时显示图形接口、帧时间或平均帧率、帧生成和超分辨率。
+Custom's rows back to the ones of Full + Graph	将自定义行恢复为完整信息与图表
+Appearance	外观
+Font	字体
+Choose a Windows system font or enter any custom .ttf/.otf file below	选择 Windows 系统字体，也可在下方填写自定义 .ttf 或 .otf 字体路径。
+Custom Font File	自定义字体文件
+A file in C:\\Windows\\Fonts or a full path, Enter applies it	可输入 C:\\Windows\\Fonts 中的文件名或完整路径，按回车应用。
+Extra horizontal tracking in pixels between characters	额外字间距（像素）
+Names like FPS: and Avg:	标签文字，例如 FPS 和平均值
+The numbers	数值
+How often FPS and times change, averaged in between. Higher is easier to read.	更新帧率和耗时的间隔，期间取平均值。间隔长一些更易读。
+Thickness and darkness of the shadow, thickness of the outline	阴影粗细和深浅，以及描边粗细
+The menu theme's colors for the labels, values, graph and background	将菜单主题颜色用于标签、数值、图表和背景
+Share Settings	分享设置
+Copies your overlay settings as a code to keep or share	将叠加层设置复制为一段代码，方便保存或分享
+Applies a copied code. Settings it doesn't list go back to their defaults.	应用复制的代码，其中未列出的设置会恢复默认值。
+Input	输入
+Use	使用
+Pattern	特征
+Hook the inputs of this API, needed before they can be used	启用此图形接口的输入支持后才能使用
+Take the upscaler inputs from this API	从此图形接口获取超分辨率输入
+Find the inputs by pattern matching	通过特征匹配查找输入
+V-Sync Through	垂直同步控制方式
+dxvk/vkd3d-proton present the game's frames through a Vulkan swapchain.\n\nVulkan: overrides that swapchain's present mode.\nDXGI: changes the game's DXGI present, as on native D3D.	DXVK 和 vkd3d-proton 通过 Vulkan 交换链呈现画面。\nVulkan：覆盖交换链的呈现模式。\nDXGI：像原生 D3D 一样控制游戏的 DXGI 呈现。
+Force override the game's V-Sync settings.\n\nUseful for example when XeFG is locked to V-sync\nframe cap despite toggling Vsync off (e.g. Nioh 3)\n\nAfter changing, please Save Settings and restart.	强制覆盖游戏的垂直同步设置。\n适用于关闭垂直同步后 XeFG 仍受刷新率限制的情况，例如《仁王 3》。\n修改后请保存设置并重启游戏。
+Present Mode	呈现模式
+Customise this tab	自定义此页
+Range: %.2f ms - %.2f ms	范围：%.2f 毫秒至 %.2f 毫秒
+Quirks / ASI	兼容性设置 / ASI
+For when the game sends a UI texture, but you want to disable it\nGreyed out while the game doesn't send one	忽略游戏提供的界面纹理。游戏未提供纹理时此项不可用。
+Changes the multiplier on the fly to hit the target FPS,\nfrom 2X up to the Frame Gen setting.	根据目标帧率动态调整倍率，范围从 2X 到所选帧生成倍率。
+Enable reprojection	启用重投影
+For fine tuning the depth cutoff\nShows UI and depth cutoff areas\nAdjust depth cutoff so that only stuff like your gun and hands are marked	显示界面和深度阈值区域。调整阈值，直到只标出手部和武器等近处物体。
+Soft edge and strech fill the screen edges with the edge pixels,\nsoft edge blurs them more the further out it goes\nDither and noise use the unprojected image as fill\nand then some blending on the edges to fool the eye	柔边和拉伸使用边缘像素填充，柔边的模糊程度随距离增大。\n抖动和噪声模式使用未经重投影的画面填充。
+Selects how many elements close to the camera\nshould be shown over the reprojected image.\nThis prevents your gun from being moved in weird ways.\n\nUse "Show static elements" to help you adjust it\nUnreal Engine games are usually around 0.10\nCyberpunk is around 0.02	确定重投影时保留的近处物体，避免手部和武器异常移动。\n可先显示阈值区域，再逐步调整。
+Expands the cutoff area by this many depth pixels\nUse only when you see an outline left by the cutoff process	按指定的深度像素数扩大固定区域。仅在深度阈值留下轮廓时使用。
+Reads the mouse right when the GPU starts the reprojection\ninstead of when the frame is presented on the CPU.\nLowers latency, especially when GPU bound	在 GPU 开始重投影时读取鼠标，取代 CPU 提交帧时的读取。GPU 满载时可进一步降低延迟。
+Remembers what was around the camera in previous frames\nand uses it to fill the screen edges and the area under your hands.\nEdge fill mode is only used where the cache has nothing.\nShown with a blue tint in debug mode	使用历史帧中镜头周围的画面填补屏幕边缘和手部下方的空白，缺少画面时使用边缘填充。
+Estimates the parallax scale from the game's motion vectors\nNeeds some walking around, until then the cache only follows rotation	根据游戏运动矢量估算视差比例。需要先走动片刻，估算完成前缓存只跟随旋转。
+Cache parallax scale	缓存视差比例
+Converts depth distances into the units of the camera position\nso the cache can follow the camera when you walk.\n0 = only follow rotation\nWrong values make the cache fill wobble while walking\nAlso used by the 3rd person detection\nUnreal Engine is usually around 1000	将深度换算成镜头位置单位，让缓存跟随走动。0 表示只跟随旋转。数值不准时画面会错位。
+Reprojection would swing the character around with the camera,\nso it gets paused while something in the middle of the screen follows the camera.\nUses the game's motion vectors and the cache parallax scale.\nVehicle cockpits can count as 3rd person too.\nDisable to keep reprojection always active	第三人称下重投影可能让角色随镜头摆动。检测到屏幕中央的物体跟随镜头时会暂停重投影。
+Natural D10 (default): Natural sharpening.\nCrisp D10 p50: Stronger.\n(fp16 packed): The same networks in half precision, written for packed math.\nFaster on Dx12 / Vulkan, Dx11 runs them in fp32.\nAll use a 25 tap (5x5) window and overshoot the local range by up to 15%.\nEach model scales the strength, the top of the slider is its best point.	Natural D10（默认）：自然锐化。\nCrisp D10 p50：更强锐化。\n半精度打包：DX12 和 Vulkan 下较快，DX11 使用单精度。\n均采用 5×5 采样窗口，允许局部过冲 15%。各模型单独调整强度，滑块顶端为推荐值。
+Before the overlay's scale, the far left is the menu's font size	叠加层缩放前的字号。最左侧与菜单字号相同。
+Overrides the game's Vulkan present mode, the game recreates its swapchain to apply it.\n\nImmediate: no V-Sync, tears.\nMailbox: no tearing, newest frame replaces the queued one.\nFIFO: V-Sync.\nFIFO Relaxed: V-Sync, tears when below the refresh rate.\nFIFO Latest Ready: V-Sync, shows the newest ready frame at each refresh.\n\nMailbox and FIFO Latest Ready can drop generated frames above the refresh rate.\nOnly modes the display supports are listed.	覆盖 Vulkan 呈现模式，游戏会重建交换链。\n立即：无垂直同步，可能撕裂。邮箱：无撕裂，新帧取代队列中的旧帧。\nFIFO：垂直同步。宽松 FIFO：低于刷新率时可能撕裂。\nFIFO 最新就绪：每次刷新显示最新就绪帧。\n邮箱和 FIFO 最新就绪可能丢弃超过刷新率的生成帧。只列出显示器支持的模式。
+Compatibility list, known issues and FG options explained	兼容列表、已知问题与帧生成选项说明

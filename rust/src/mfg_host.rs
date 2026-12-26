@@ -32,17 +32,18 @@ pub fn host(target: &core::DeploymentTarget) -> Result<PathBuf> {
     crate::mfg_plugin::host_file(target)
 }
 
-pub fn preflight(target: &core::DeploymentTarget, bytes: &[u8], upgrading: bool) -> Result<()> {
+pub(crate) fn preflight(
+    target: &core::DeploymentTarget,
+    bytes: &[u8],
+    upgrading: bool,
+) -> Result<bool> {
     ensure!(
         !bytes.is_empty() && bytes.len() as u64 <= LIMIT,
         "OptiScaler 配套文件大小无效"
     );
     let path = host(target)?;
     ensure!(path.metadata()?.len() <= LIMIT, "OptiScaler 原文件过大");
-    if upgrading {
-        plan_upgrade(target, &path, bytes)?;
-    }
-    Ok(())
+    Ok(upgrading && plan_upgrade(target, &path, bytes)?.is_some())
 }
 
 /// The enclosing MFG transaction owns the commit point. Keep the pre-install
@@ -108,6 +109,28 @@ pub(crate) fn plan_upgrade(
 }
 
 impl Upgrade {
+    pub(crate) fn applied(&self) -> &str {
+        &self.next.applied
+    }
+
+    /// A menu refresh may change an owned host only, never a player's custom build.
+    pub(crate) fn is_menu_refresh(
+        &self,
+        target: &core::DeploymentTarget,
+        version: &str,
+    ) -> Result<bool> {
+        let Some(package) = crate::mfg_nightly::menu_package(Some(version)) else {
+            return Ok(false);
+        };
+        let paired = package
+            .files
+            .iter()
+            .any(|f| f.name == PAYLOAD && f.sha256 == self.next.applied);
+        Ok(paired
+            && (self.previous.is_some()
+                || crate::mfg_nightly::owns_host(target, &self.next.name, &self.before)?))
+    }
+
     pub(crate) fn validate(&self, target: &core::DeploymentTarget) -> Result<()> {
         let n = &self.next;
         ensure!(

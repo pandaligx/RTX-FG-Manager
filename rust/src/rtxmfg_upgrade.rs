@@ -70,6 +70,65 @@ fn matches(path: &Path, hash: &str) -> Result<bool> {
     Ok(path.is_file() && path.metadata()?.len() <= MAX_FILE && core::digest(path)? == hash)
 }
 
+// A host-only refresh leaves the patch DLLs and JSON identical. Record the
+// new host digest at the commit point so that power loss before and after the
+// atomic rename is distinguishable. Legacy records still serialize unchanged.
+#[derive(Serialize)]
+struct Commit<'a> {
+    #[serde(flatten)]
+    record: &'a core::Record,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mfg_menu_sha256: Option<&'a str>,
+}
+
+impl Journal {
+    fn commit(&self) -> Commit<'_> {
+        Commit {
+            record: &self.new,
+            mfg_menu_sha256: self
+                .host
+                .as_ref()
+                .filter(|_| self.new.upstream_version == self.old.upstream_version)
+                .map(crate::mfg_host::Upgrade::applied),
+        }
+    }
+
+    fn valid_refresh(&self, target: &core::DeploymentTarget) -> Result<bool> {
+        use rtxmfg::supplement::installed_plan;
+        let Some(version) = self.old.upstream_version.as_deref() else {
+            return Ok(false);
+        };
+        if self.new.upstream_version.as_deref() != Some(version)
+            || self.old.payload_version != self.new.payload_version
+        {
+            return Ok(false);
+        }
+        if let Some(host) = &self.host
+            && !host.is_menu_refresh(target, version)?
+        {
+            return Ok(false);
+        }
+        // Only add exact known components. The main entry, notices, and any
+        // existing components must all stay identical at the same version.
+        let mut expected = self.old.hashes.clone();
+        expected.remove(self.old.config_name());
+        let before = installed_plan(&self.old);
+        let after = installed_plan(&self.new);
+        match (before, after) {
+            (None, Some(plan)) => {
+                for (name, file) in plan.assets()? {
+                    expected.insert(name, file.sha256);
+                }
+            }
+            _ if before == after && self.host.is_some() => {}
+            _ => return Ok(false),
+        }
+        let mut actual = self.new.hashes.clone();
+        actual.remove(self.new.config_name());
+        Ok(actual == expected)
+    }
+}
+
 fn validate_journal(target: &core::DeploymentTarget, j: &Journal) -> Result<()> {
     ensure!(j.schema == 1, "升级恢复记录版本无效");
     ensure!(
@@ -101,17 +160,26 @@ fn validate_journal(target: &core::DeploymentTarget, j: &Journal) -> Result<()> 
         j.old.selected() == j.new.selected(),
         "RTX40 MFG 更新须保留原 DLL 入口；换入口前请先卸载"
     );
-    ensure!(
-        revision(&j.new)? > revision(&j.old)?,
-        "RTX40 MFG 只允许升级到更高版本；已有文件未覆盖"
-    );
-    ensure!(
-        j.new
-            .selected()
-            .iter()
-            .any(|n| j.old.hashes.get(n) != j.new.hashes.get(n)),
-        "RTX40 MFG DLL 内容未变化"
-    );
+    let old_version = revision(&j.old)?;
+    let new_version = revision(&j.new)?;
+    if new_version == old_version && j.valid_refresh(target)? {
+        ensure!(
+            j.new_marker_hash != j.old_marker_hash,
+            "升级恢复文件范围无效"
+        );
+    } else {
+        ensure!(
+            new_version > old_version,
+            "RTX40 MFG 只允许升级到更高版本；已有文件未覆盖"
+        );
+        ensure!(
+            j.new
+                .selected()
+                .iter()
+                .any(|n| j.old.hashes.get(n) != j.new.hashes.get(n)),
+            "RTX40 MFG DLL 内容未变化"
+        );
+    }
     ensure!(
         j.old.cleanup_dirs.is_empty()
             && j.old.delta_cache_ids.is_empty()
@@ -126,7 +194,7 @@ fn validate_journal(target: &core::DeploymentTarget, j: &Journal) -> Result<()> 
             && j.before.keys().eq(j.old.hashes.keys())
             && j.before.values().all(|h| core::valid_hash(h))
             && core::valid_hash(&j.old_marker_hash)
-            && j.new_marker_hash == core::hash(&serde_json::to_vec_pretty(&j.new)?),
+            && j.new_marker_hash == core::hash(&serde_json::to_vec_pretty(&j.commit())?),
         "升级恢复文件范围无效"
     );
     for (name, hash) in &j.before {
@@ -216,6 +284,17 @@ fn finish(target: &core::DeploymentTarget, j: &Journal, journal_hash: &str) -> R
             fs::remove_file(path)?;
         }
         fs::remove_dir(&work)?;
+    }
+    // If adding the optional ASI bundle was interrupted, remove its empty
+    // folder after rollback. Leave unrelated files and OptiScaler itself alone.
+    if j.new.hashes.contains_key(rtxmfg::supplement::MARKER)
+        && !j.old.hashes.contains_key(rtxmfg::supplement::MARKER)
+        && matches(&root.join(core::MARKER), &j.old_marker_hash)?
+    {
+        let dir = core::no_links(&target.directory.join(rtxmfg::supplement::FOLDER))?;
+        if dir.is_dir() && fs::read_dir(&dir)?.next().is_none() {
+            fs::remove_dir(dir)?;
+        }
     }
     let journal = root.join(JOURNAL);
     ensure!(
@@ -412,7 +491,7 @@ pub fn upgrade_locked(
         new_marker_hash: String::new(),
     };
     let j = Journal {
-        new_marker_hash: core::hash(&serde_json::to_vec_pretty(&j.new)?),
+        new_marker_hash: core::hash(&serde_json::to_vec_pretty(&j.commit())?),
         ..j
     };
     validate_journal(target, &j)?;
@@ -529,7 +608,7 @@ pub fn upgrade_locked(
                 "提交前升级文件已变化：{name}"
             );
         }
-        core::atomic_json(&marker, &j.new)?;
+        core::atomic_json(&marker, &j.commit())?;
         checkpoint("committed")?;
         move_legacy_settings(target, &j)?;
         finish(target, &j, &core::hash(&raw))?;

@@ -93,7 +93,7 @@ export function legacyNotes(notes) {
   return chars.length<=500 ? notes : chars.slice(0,500-[...suffix].length).join('')+suffix;
 }
 export function recipe(input) {
-  exact(input, ['schema','game','title','subtitle','notes','scheme','patchVersion','entries','renderer','gpuModel','cpuModel','driver','gpuAlias','neuralRuntime','platform','edition','presets','runtimes','links','authorName']);
+  exact(input, ['schema','game','title','subtitle','notes','scheme','patchVersion','entries','renderer','gpuModel','cpuModel','driver','gpuAlias','neuralRuntime','platform','edition','presets','runtimes','links','authorName','mfgAsi']);
   const subtitle = input.subtitle === undefined ? '' : text(input.subtitle,80,true);
   const cpuModel = input.cpuModel === undefined ? '' : text(input.cpuModel,80,true);
   need(!/[\p{Cc}\p{Zl}\p{Zp}]/u.test(subtitle + cpuModel),'invalid_text');
@@ -154,11 +154,26 @@ export function recipe(input) {
     need(input.patchVersion==='1.6.1','invalid_patch_version');
     need(input.neuralRuntime==='none' && (!runtimes || runtimes.components.every(c=>c.kind!=='nr' && (c.source!=='managed' || c.kind==='streamline'))),'unsupported_runtime_for_scheme');
   }
+  const presets=input.presets===undefined ? undefined : presetSnapshot(input.presets,input.scheme,input.patchVersion);
+  const asi=input.mfgAsi;
+  if(asi!==undefined) {
+    exact(asi,['host','supplement']);
+    need(input.scheme==='rtx40mfg-1.3.3-hf2' && input.entries.length===1 &&
+      input.entries[0]==='OptiScaler/plugins/MFGUnlocker.asi' &&
+      ['1.7.3','1.8.0','1.8.1'].includes(input.patchVersion) &&
+      schemes['optiscaler-nr-presr-mfg'].includes(asi.host) &&
+      !Object.keys(presets?.values || {}).some(key=>key.startsWith('rtx_xemfg')) &&
+      typeof asi.supplement==='boolean' && (!asi.supplement || input.patchVersion!=='1.7.3'),
+      'invalid_mfg_asi');
+  } else {
+    need(!Object.keys(presets?.values || {}).some(key=>key.startsWith('rtx_asi_')),'invalid_mfg_asi');
+  }
   return { schema: 1, game, title: text(input.title, 80), notes: text(input.notes || '', NOTES_LIMIT, true),
+    ...(asi ? {mfgAsi:{host:asi.host,supplement:asi.supplement}} : {}),
     ...(Object.keys(links).length ? {links} : {}),
     ...(authorName ? {authorName} : {}),
     ...(subtitle ? {subtitle} : {}), ...(cpuModel ? {cpuModel} : {}),
-    ...(input.presets===undefined?{}:{presets:presetSnapshot(input.presets,input.scheme,input.patchVersion)}),
+    ...(presets ? {presets} : {}),
     ...(runtimes===undefined?{}:{runtimes}),
     ...(input.platform?{platform:input.platform}:{}),...(input.edition?{edition:text(input.edition,80)}:{}),
     scheme: input.scheme, patchVersion: input.patchVersion, entries: input.entries,
