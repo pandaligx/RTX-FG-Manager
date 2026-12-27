@@ -270,6 +270,7 @@ pub struct Manager {
     split_state: Entity<ResizableState>,
     _split_subscription: Subscription,
     scroll: ListState,
+    library_scroll: LibraryScrollActivity,
     filtered: GameFilter,
     theme_choice: String,
     language: String,
@@ -460,6 +461,7 @@ impl Manager {
             // Multi-directory rows replace the estimate as they are measured.
             scroll: ListState::new(0, ListAlignment::Top, px(200.))
                 .with_uniform_item_height(window.rem_size() * 4.5),
+            library_scroll: LibraryScrollActivity::default(),
             filtered: GameFilter::default(),
             theme_choice,
             language,
@@ -490,6 +492,10 @@ impl Manager {
             preset_close: None,
             theme_preview: theme_preview::ThemePreview::new(),
         };
+        // The virtual list already invalidates the view for each scroll event.
+        view.scroll.set_scroll_handler(cx.listener(|this, _, _, _| {
+            this.library_scroll.scrolled(Instant::now());
+        }));
         view.filter();
         view.theme(cx);
         if view.c.smoke.is_some() && view.c.state["smoke_discover"].is_object() {
@@ -602,6 +608,7 @@ impl Manager {
         self.filtered.refresh(&self.c);
         let count = self.filtered.indices.len();
         if query_changed {
+            self.library_scroll = LibraryScrollActivity::default();
             self.scroll.reset(count);
         } else if self.scroll.item_count() != count {
             self.scroll.splice(0..self.scroll.item_count(), count);
@@ -1959,25 +1966,29 @@ impl Manager {
                     })),
             );
         } else {
+            // Leave 4 px for the splitter plus 2 px of breathing room. Keep
+            // the right edge fixed and never resize rows while scrolling.
+            let gutter = window.rem_size() - px(6.);
             let games = list(
                 self.scroll.clone(),
                 cx.processor(|this, i, _, cx| this.game_row(this.filtered.indices[i], i + 1, cx)),
             )
             .flex_1()
             .min_h_0()
-            .pr_3();
+            .pr(gutter + window.rem_size() * 0.75);
             card = card.child(
                 div()
                     .relative()
                     .v_flex()
                     .flex_1()
                     .min_h_0()
+                    .mr(-gutter)
                     .child(games)
                     .child(
-                        div().absolute().inset_0().child(
-                            Scrollbar::vertical(&LibraryScrollbar(self.scroll.clone()))
-                                .mode(ScrollbarMode::Always),
-                        ),
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .child(self.library_scroll.bar(&self.scroll, cx)),
                     ),
             );
         }
@@ -5478,6 +5489,9 @@ impl Manager {
             cx.notify();
         }
         let now = Instant::now();
+        if self.library_scroll.settle(now) {
+            cx.notify();
+        }
         self.max_gap_ms = self
             .max_gap_ms
             .max(now.duration_since(self.last_tick).as_secs_f64() * 1000.);
@@ -5973,6 +5987,54 @@ fn preferred_font_size(state: &Value) -> f32 {
         .round()
         .clamp(12., 18.) as f32
 }
+/// Keep a thin position marker between gestures. GPUI Kit animates width
+/// changes inward over 300 ms and respects the reduced motion preference.
+#[derive(Default)]
+struct LibraryScrollActivity {
+    settle_at: Option<Instant>,
+}
+
+impl LibraryScrollActivity {
+    fn scrolled(&mut self, now: Instant) {
+        self.settle_at = Some(now + Duration::from_millis(550));
+    }
+
+    // Reuse the manager's tick instead of starting a timer for each wheel event.
+    fn settle(&mut self, now: Instant) -> bool {
+        self.settle_at.take_if(|at| now >= *at).is_some()
+    }
+
+    fn bar(&self, list: &ListState, cx: &App) -> Scrollbar {
+        let ink = cx.theme().foreground;
+        let (width, opacity) = if self.settle_at.is_some() {
+            (5., 0.42)
+        } else {
+            (2., 0.26)
+        };
+        Scrollbar::vertical(&LibraryScrollbar(list.clone()))
+            .id("game-library-scrollbar")
+            .mode(ScrollbarMode::Always)
+            .styles(|styles| {
+                styles
+                    .track(|t| {
+                        t.width(px(12.))
+                            .bg(transparent_black())
+                            .border_color(transparent_black())
+                    })
+                    .thumb(|t| {
+                        t.width(px(width))
+                            .inset(px(0.))
+                            .radius(px(3.))
+                            .bg(ink.opacity(opacity))
+                    })
+                    // Inherit the current width so a parked cursor never
+                    // prevents the thumb from shrinking after a gesture.
+                    .thumb_hover(|t| t.bg(ink.opacity(0.54)))
+                    .thumb_active(|t| t.width(px(6.)).bg(ink.opacity(0.68)))
+            })
+    }
+}
+
 /// Unseen rows have estimated heights. When the thumb reaches the end, anchor
 /// to the last row, even if wrapped paths make it taller than the estimate.
 #[derive(Clone)]
@@ -6140,6 +6202,22 @@ mod layout_tests {
         assert_eq!(super::mfg_dll_summary(&dlls[..1]), "version.dll");
         assert_eq!(super::mfg_dll_summary(&dlls[..2]), "version.dll, winmm.dll");
         assert_eq!(super::mfg_dll_summary(&dlls), "version.dll  +2");
+    }
+
+    #[test]
+    fn library_scroll_settles_once_after_the_last_wheel_event() {
+        use std::time::{Duration, Instant};
+
+        let mut activity = super::LibraryScrollActivity::default();
+        let start = Instant::now();
+        assert!(!activity.settle(start));
+        activity.scrolled(start);
+        let again = start + Duration::from_millis(500);
+        assert!(!activity.settle(again));
+        activity.scrolled(again);
+        assert!(!activity.settle(again + Duration::from_millis(100)));
+        assert!(activity.settle(again + Duration::from_millis(550)));
+        assert!(!activity.settle(again + Duration::from_secs(1)));
     }
 
     #[test]
