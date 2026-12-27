@@ -1417,7 +1417,7 @@ fn deploy_prepared_files(
                 .remove("OptiScaler.ini")
                 .context("缺少 MFG 1.8 配套模板")?;
             ensure!(
-                hash(&template) == crate::rtxmfg::HOST_INI_HASH,
+                hash(&template) == crate::rtxmfg::host_ini_hash(version),
                 "配套模板校验失败"
             );
         }
@@ -1429,7 +1429,7 @@ fn deploy_prepared_files(
         && crate::rtxmfg::single_entry(version)
         && proxies == [crate::mfg_plugin::ENTRY]
     {
-        crate::mfg_nightly::take(&mut data, scene)?
+        crate::mfg_nightly::take(&mut data, version)?
     } else {
         BTreeMap::new()
     };
@@ -1463,6 +1463,12 @@ fn deploy_prepared_files(
         crate::rtxmfg::supplement::extend_expected(&data, &mut expected)?;
         if scene_host {
             expected.extend(crate::rtxmfg::scene::PRIVATE[1..].iter().map(|&n| n.into()));
+            expected.extend(
+                crate::rtxmfg::scene::SR
+                    .into_iter()
+                    .filter(|name| data.contains_key(*name))
+                    .map(String::from),
+            );
         }
     }
     if backend == crate::rtxmfg::BACKEND && data.contains_key(crate::mfg_host::PAYLOAD) {
@@ -1715,6 +1721,9 @@ fn deploy_prepared_files(
             record.backend == crate::rtxmfg::BACKEND
                 && record.selected() == selected
                 && (change_menu
+                    || crate::rtxmfg::scene::SR
+                        .iter()
+                        .any(|n| data.contains_key(*n) && !record.hashes.contains_key(*n))
                     || (crate::rtxmfg::supplement::installed_plan(record).is_none()
                         && crate::rtxmfg::supplement::plan_in(&data).is_some())
                     || selected

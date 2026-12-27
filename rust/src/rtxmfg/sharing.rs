@@ -1,5 +1,5 @@
-//! Replay an ASI installation using only an approved host filename and a
-//! request for the optional bundle. Derive the input and files on the recipient.
+//! Replay only the approved ASI host. 4.3.64 cards may still carry a
+//! supplement flag, but the recipient now uses the host's private Streamline.
 use super::{asi, supplement};
 use crate::{core, mfg_nightly, mfg_plugin, presets::Values, recommendation_presets::Action};
 use anyhow::{Context, Result, ensure};
@@ -13,7 +13,7 @@ pub struct Install {
 }
 
 pub fn supported(version: &str) -> bool {
-    matches!(version, "1.7.3" | "1.8.0" | "1.8.1")
+    matches!(version, "1.7.3" | "1.8.0" | "1.8.1" | "1.8.2")
 }
 
 impl Install {
@@ -39,8 +39,7 @@ impl Install {
             .context("不支持此 OptiScaler 入口")?;
         Ok(Some(Self {
             host: host.into(),
-            supplement: supplement::installed_plan(record).is_some()
-                || supplement::manual_location(target, record)?.is_some(),
+            supplement: false,
         }))
     }
 
@@ -56,34 +55,23 @@ impl Install {
         Ok(())
     }
 
-    pub(crate) fn plan(
+    pub(crate) fn preflight(
         &self,
-        target: &core::DeploymentTarget,
-        version: &str,
+        target: &mut core::DeploymentTarget,
         action: Action,
-    ) -> Result<Option<supplement::Plan>> {
-        if !action.installs() {
-            let record =
-                core::record(&target.directory)?.context("请先安装对应版本的 MFG Unlocker 插件")?;
-            target.validate_record(&record)?;
-            ensure!(
-                asi::applies(&record),
-                "请先安装对应版本的 MFG Unlocker 插件"
-            );
+    ) -> Result<()> {
+        if action.installs() {
+            target.mfg_host_entry = self.entry()?;
+            return Ok(());
         }
-        if !self.supplement || !action.runtimes() {
-            return Ok(None);
-        }
-        use supplement::Status;
-        match supplement::inspect(target, version, true)? {
-            Status::Native | Status::Installed => Ok(None),
-            Status::Offer(plan) if action.installs() => Ok(Some(plan)),
-            Status::Offer(_) => anyhow::bail!("补充帧生成需要同时勾选补丁方案"),
-            Status::External => anyhow::bail!("已有 MFGUnlock-Streamline 文件，请先核对原来的补丁"),
-            Status::Unsupported | Status::ExistingHost => {
-                anyhow::bail!("当前游戏无法补充帧生成，请取消勾选运行库后重试")
-            }
-        }
+        let record =
+            core::record(&target.directory)?.context("请先安装对应版本的 MFG Unlocker 插件")?;
+        target.validate_record(&record)?;
+        ensure!(
+            asi::applies(&record),
+            "请先安装对应版本的 MFG Unlocker 插件"
+        );
+        Ok(())
     }
 }
 
@@ -95,7 +83,7 @@ pub(crate) fn capture_defaults(current: &Values, defaults: &mut Values, version:
     }
     // These are the standalone generator's switches. Including a stale
     // standalone XeMFG value would request a second Intel runtime on apply.
-    defaults.retain(|k, _| !k.starts_with("rtx_xemfg"));
+    defaults.retain(|k, _| !k.starts_with("rtx_xemfg") && k != "rtx_feed_quality");
     for field in asi::shared_fields() {
         if asi::visible(field.key, current)
             && let Some(value) = current.get(field.key)

@@ -10,6 +10,7 @@ MFG_CATALOG_DIGESTS = {
     "6505f0e61c6119e50569bb252a738eb6562f7bc4b1da0a916a782599771a1fa7",  # 1.7.3
     "0f200d170e75119206f353d784b0bda011b8b7a64bca547f68229fef84e44c46",  # 1.8.0
     "82d26e3b7ddada52d3d3b5863b5eb74d09eddf6aa624e40277318507b19b640c",  # 1.8.1
+    "51c756fd91d30e8fbd3ac9693f558b0fb9447b6e34c2c64085672dcbf77ec3dd",  # 1.8.2
 }
 PRINTF = re.compile(r"%(?:%|[-+ #0']*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|ll|I64|I32|[hjltzL])?[diouxXfFeEgGaAcspn])")
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "s": " ", "=": "=", "\\": "\\"}
@@ -42,7 +43,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("font", type=Path)
     p.add_argument("out", type=Path)
-    p.add_argument("--mfg-catalog", type=Path, help="MFG Unlocker v1.7.3, v1.8.0 or v1.8.1 zh-CN.po")
+    p.add_argument("--mfg-catalog", type=Path, help="Pinned MFG Unlocker zh-CN.po (1.7.3 or 1.8.0–1.8.2)")
     args = p.parse_args()
     font_sha = hashlib.sha256(args.font.read_bytes()).hexdigest()
     if font_sha != "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b":

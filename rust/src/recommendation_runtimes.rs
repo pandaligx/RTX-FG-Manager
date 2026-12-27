@@ -246,9 +246,6 @@ pub fn preview_action(
 }
 
 /// One line per runtime kind; each version still belongs to its original source.
-// Display only. The private copies belong to the ASI installation, never to
-// the general runtime installer or user-specified component lists.
-pub const MFG_ASI_SL: &str = "mfg-asi-sl";
 pub fn grouped(components: &[Component]) -> Vec<(&str, Vec<&Component>)> {
     [
         "sr",
@@ -262,7 +259,6 @@ pub fn grouped(components: &[Component]) -> Vec<(&str, Vec<&Component>)> {
         "encorefg",
         "streamline",
         opti_streamline::KIND,
-        MFG_ASI_SL,
         renodx::KIND,
         opti_accel::KIND,
     ]
@@ -281,14 +277,6 @@ pub fn displayed_components(recipe: &crate::recommendations::Recipe) -> Vec<Comp
         .as_ref()
         .map(|s| s.components.clone())
         .unwrap_or_default();
-    if recipe.mfg_asi.as_ref().is_some_and(|a| a.supplement) {
-        components.push(Component {
-            kind: MFG_ASI_SL.into(),
-            versions: vec![renodx::VERSION.into()],
-            source: "managed".into(),
-            package_version: Some(renodx::VERSION.into()),
-        });
-    }
     if recipe.neural_runtime == "310.9.16" && !components.iter().any(|c| c.kind == "nr") {
         components.push(Component {
             kind: "nr".into(),
@@ -355,23 +343,7 @@ pub fn preview_changes(
             if c.kind == "streamline" && checked.is_none() {
                 continue;
             }
-            let step = if c.kind == MFG_ASI_SL {
-                use crate::rtxmfg::supplement::{self, Status};
-                let mut local = target.clone();
-                let Some(host) = recipe.mfg_asi.as_ref().and_then(|a| a.entry().ok()) else {
-                    combined = Some(RuntimeStep::Unavailable);
-                    break;
-                };
-                local.mfg_host_entry = host;
-                match supplement::inspect(&local, &recipe.patch_version, true) {
-                    Ok(Status::Native | Status::Installed) => RuntimeStep::Keep,
-                    Ok(Status::Offer(_)) => RuntimeStep::Install,
-                    _ => {
-                        combined = Some(RuntimeStep::Unavailable);
-                        break;
-                    }
-                }
-            } else if c.kind == renodx::KIND {
+            let step = if c.kind == renodx::KIND {
                 if !renodx::Route::inspect(target).uses_private() {
                     continue;
                 }
@@ -484,7 +456,6 @@ pub fn label(kind: &str) -> &'static str {
         "encorefg" => "新增 DLSS 帧生成组件",
         "streamline" => "Streamline 原生插件",
         opti_streamline::KIND => "OptiScaler 专用 Streamline",
-        MFG_ASI_SL => "MFGUnlock-Streamline",
         renodx::KIND => "MFG Unlock 专用 Streamline",
         opti_accel::KIND => "OptiScaler SR/RR 加速（RTX 20 / 30）",
         _ => "运行库",

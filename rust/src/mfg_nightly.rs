@@ -30,7 +30,8 @@ pub fn package() -> &'static cloud::Package {
     })
 }
 
-/// The three hosts report the same Windows file version but use different
+/// 1.8.2 already carries the bilingual DLL in its own signed-input package.
+/// The three legacy hosts report the same Windows file version but use different
 /// plugin ABIs and fixes. Never substitute the closest version.
 pub(crate) fn menu_package(version: Option<&str>) -> Option<&'static cloud::Package> {
     static V173: OnceLock<cloud::Package> = OnceLock::new();
@@ -61,16 +62,60 @@ pub(crate) fn matches(scheme: &str, version: Option<&str>, entry: &str) -> bool 
         && crate::rtxmfg::single_entry(version)
 }
 
+/// Resolve SR independently from the frame generator. A game can ship only
+/// the Streamline plugin, or only the NGX model. Never infer one from the other.
+#[derive(Clone, Copy, Default)]
+pub struct HostPlan {
+    pub(crate) managed: bool,
+    pub(crate) model: bool,
+    pub(crate) plugin: bool,
+}
+impl From<bool> for HostPlan {
+    // Target-free package previews and offline tests prepare the full set.
+    // Each game is checked again just before staging.
+    fn from(managed: bool) -> Self {
+        Self {
+            managed,
+            model: managed,
+            plugin: managed,
+        }
+    }
+}
+impl HostPlan {
+    pub fn for_targets(
+        scheme: &str,
+        version: &str,
+        entries: &[String],
+        targets: &[core::DeploymentTarget],
+    ) -> Result<Self> {
+        let mut plan = Self {
+            managed: targets.iter().any(|t| t.mfg_host_entry != EXISTING_ONLY),
+            ..Self::default()
+        };
+        if scheme == crate::rtxmfg_upgrade::SCHEME
+            && entries == [crate::mfg_plugin::ENTRY]
+            && crate::rtxmfg::scene_feed(Some(version))
+        {
+            for target in targets.iter().filter(|t| t.mfg_host_entry != EXISTING_ONLY) {
+                let route = crate::rtxmfg::scene::Route::detect(target, Some(version))?;
+                plan.model |= route.needs_model();
+                plan.plugin |= route.needs_plugin();
+            }
+        }
+        Ok(plan)
+    }
+}
+
 pub(crate) fn take(
     files: &mut BTreeMap<String, Vec<u8>>,
-    scene: bool,
+    version: Option<&str>,
 ) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut out = BTreeMap::new();
     for file in &package().files {
         if let Some(bytes) = files.remove(&file.name) {
             ensure!(
-                if scene && file.name == CONFIG {
-                    core::hash(&bytes) == crate::rtxmfg::HOST_INI_HASH
+                if crate::rtxmfg::scene_feed(version) && file.name == CONFIG {
+                    core::hash(&bytes) == crate::rtxmfg::host_ini_hash(version)
                 } else {
                     bytes.len() as u64 == file.bytes && core::hash(&bytes) == file.sha256
                 },

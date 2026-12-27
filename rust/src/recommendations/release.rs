@@ -80,6 +80,11 @@ impl PatchPlan {
             notices: Vec::new(),
             archives: archives(catalog, scheme, version),
         };
+        // Never propagate a 4.3.64 request for a second Streamline directory.
+        // Keep the original card intact so older clients can still read it.
+        if let Some(asi) = &mut plan.recipe.mfg_asi {
+            asi.supplement = false;
+        }
         if original.scheme != scheme || original.patch_version != version {
             // Do not make malformed shares usable by trimming invalid data.
             if catalog
@@ -90,14 +95,8 @@ impl PatchPlan {
             }
             plan.recipe.scheme = scheme.into();
             plan.recipe.patch_version = version.into();
-            if let Some(install) = &mut plan.recipe.mfg_asi {
-                if !crate::rtxmfg::sharing::supported(version) {
-                    plan.recipe.mfg_asi = None;
-                } else if install.supplement && !crate::rtxmfg::supplement::supported(version) {
-                    install.supplement = false;
-                    plan.notices
-                        .push("所选版本不支持部分运行库，已排除这些组件。");
-                }
+            if !crate::rtxmfg::sharing::supported(version) {
+                plan.recipe.mfg_asi = None;
             }
             let view = catalog.for_release(scheme, version);
             let allowed = view.proxies(scheme);
@@ -398,6 +397,7 @@ mod tests {
                 upstream040::PIPO_045,
             ),
             (rtxmfg_upgrade::SCHEME, "1.7.2", "1.8.1"),
+            (rtxmfg_upgrade::SCHEME, "1.7.2", "1.8.2"),
         ] {
             let mut r = share(id, from);
             r.entries.insert(0, "dxgi.dll".into());
@@ -405,12 +405,16 @@ mod tests {
             let selected = pick(&r, id, to)?;
             assert_eq!(selected.recipe.entries, ["version.dll"]);
             assert!(!selected.notices.is_empty());
-            let mut catalog = cloud::bundled();
+            let catalog = cloud::bundled();
+            selected.check_catalog(&catalog)?;
+            // A historical selection pins its own archive, not the first
+            // release listed on today's main channel.
+            let mut catalog = catalog.for_release(id, to).into_owned();
             selected.check_catalog(&catalog)?;
             catalog
                 .packages
                 .iter_mut()
-                .find(|p| p.scheme_id == id && !p.component)
+                .find(|p| p.scheme_id == id && p.release() == to && !p.component)
                 .unwrap()
                 .sha256 = "0".repeat(64);
             assert!(selected.check_catalog(&catalog).is_err());
@@ -482,13 +486,19 @@ mod tests {
             .into(),
         });
         let v180 = pick(&r, id, "1.8.0")?.recipe;
-        assert_eq!(v180.mfg_asi, r.mfg_asi);
+        for version in ["1.8.0", "1.8.1", "1.8.2"] {
+            let picked = pick(&r, id, version)?.recipe;
+            let info = picked.mfg_asi.unwrap();
+            assert_eq!(info.host, "dbghelp.dll");
+            assert!(!info.supplement);
+            assert_eq!(picked.presets, r.presets);
+        }
+        assert!(r.mfg_asi.as_ref().unwrap().supplement);
         assert_eq!(v180.presets, r.presets);
         let v173 = pick(&r, id, "1.7.3")?;
         let host = v173.recipe.mfg_asi.unwrap();
         assert_eq!(host.host, "dbghelp.dll");
         assert!(!host.supplement);
-        assert!(!v173.notices.is_empty());
         let earlier = pick(&r, id, "1.7.2")?;
         assert!(earlier.recipe.mfg_asi.is_none());
         assert!(earlier.recipe.presets.is_none());

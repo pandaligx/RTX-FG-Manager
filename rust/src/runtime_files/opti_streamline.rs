@@ -40,7 +40,7 @@ pub(crate) fn verify_bundle_members(files: &BTreeMap<String, Vec<u8>>) -> Result
 
 #[cfg(windows)]
 fn verify_signer(name: &str, path: &Path) -> Result<()> {
-    let signer = if name == "nvngx_dlssg.dll" {
+    let signer = if matches!(name, "nvngx_dlssg.dll" | "nvngx_dlss.dll") {
         "7B7B0B6697AFB438CF6F65A155F00E86676FB186"
     } else {
         "B66776FC8E70C58ED98199E8391264C827AAC534"
@@ -49,6 +49,76 @@ fn verify_signer(name: &str, path: &Path) -> Result<()> {
         win::authenticode_thumbprint(path)? == signer,
         "NVIDIA 文件签名不符：{name}"
     );
+    Ok(())
+}
+
+/// Reuse the published runtime ZIPs, but extract only the two SR members
+/// and the model license. No path comes from a share or from an INI.
+pub(crate) fn mfg_sr_packages(plan: crate::mfg_nightly::HostPlan) -> Result<Vec<Package>> {
+    let mut packages = Vec::new();
+    if plan.model {
+        packages.push(bundled_package("sr")?);
+    }
+    if plan.plugin {
+        let sl = bundled_package("streamline")?;
+        ensure!(sl.version == VERSION, "DLSS 超分辨率插件版本不匹配");
+        packages.push(sl);
+    }
+    Ok(packages)
+}
+
+pub(crate) fn append_mfg_sr(
+    plan: crate::mfg_nightly::HostPlan,
+    files: &mut BTreeMap<String, Vec<u8>>,
+    github: bool,
+    cancel: &AtomicBool,
+    report: &mut dyn FnMut(transfer::Progress),
+) -> Result<()> {
+    use crate::rtxmfg::scene::SR;
+    for p in mfg_sr_packages(plan)? {
+        let members = p.files.clone();
+        let sources = prepare_package(p, github, cancel, report)?;
+        for asset in members {
+            let dest = format!("{DIRECTORY}/{}", asset.name);
+            if !SR.contains(&dest.as_str()) {
+                continue;
+            }
+            ensure!(!cancel.load(Ordering::Relaxed), "下载已取消");
+            let path = sources.get(&asset.name).context("缺少 DLSS 超分辨率组件")?;
+            let data = core::read_bounded(path, asset.bytes)?;
+            ensure!(
+                data.len() as u64 == asset.bytes && core::hash(&data) == asset.sha256,
+                "DLSS 超分辨率组件校验失败：{}",
+                asset.name
+            );
+            ensure!(files.insert(dest, data).is_none(), "配套文件重复");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_mfg_sr(files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    use crate::rtxmfg::scene::SR;
+    let assets = renodx::assets_for(renodx::Route::PrivateWithSr)?;
+    #[cfg(windows)]
+    let temp = tempfile::tempdir()?;
+    for name in SR {
+        let Some(data) = files.get(name) else {
+            continue;
+        };
+        let member = name.rsplit('/').next().context("无效组件名称")?;
+        let asset = assets.get(member).context("未知 DLSS 超分辨率组件")?;
+        ensure!(
+            data.len() as u64 == asset.bytes && core::hash(data) == asset.sha256,
+            "DLSS 超分辨率组件校验失败：{member}"
+        );
+        #[cfg(windows)]
+        if member.ends_with(".dll") {
+            let path = temp.path().join(member);
+            fs::write(&path, data)?;
+            verify_signer(member, &path)?;
+        }
+    }
     Ok(())
 }
 

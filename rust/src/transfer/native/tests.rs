@@ -333,40 +333,30 @@ fn cancel_preserves_committed_blocks_and_resume_skips_them() -> Result<()> {
     let path = temp.path().join("file.zip");
     let marker = checkpoint_path(&path)?;
     let cancel = AtomicBool::new(false);
-    let finished = AtomicBool::new(false);
-    let (sent, received) = std::sync::mpsc::channel();
-    let mut failures = Vec::new();
-    let result = thread::scope(|scope| {
-        scope.spawn(|| {
-            while !finished.load(Ordering::Relaxed) {
-                if fs::read(&marker)
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<Checkpoint>(&b).ok())
-                    .is_some_and(|c| c.complete.iter().any(|v| *v))
-                {
-                    cancel.store(true, Ordering::Relaxed);
-                    sent.send(Instant::now()).unwrap();
-                    break;
-                }
-                thread::sleep(Duration::from_millis(2));
-            }
-        });
-        let result = transfer::download(&server.request(), &path, &cancel, |p| {
-            if !p.detail.is_empty() {
-                failures.push(p.detail);
-            }
-        });
-        finished.store(true, Ordering::Relaxed);
-        result
+    // Inspect the committed state at a real progress notification. Polling from a
+    // second thread could hold the checkpoint open during replacement on Windows.
+    let mut cancelled_at = None;
+    let result = transfer::download(&server.request(), &path, &cancel, |_| {
+        if cancelled_at.is_none()
+            && fs::read(&marker)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Checkpoint>(&b).ok())
+                .is_some_and(|c| c.complete.iter().any(|v| *v))
+        {
+            cancelled_at = Some(Instant::now());
+            cancel.store(true, Ordering::Relaxed);
+        }
     });
+    let Some(start) = cancelled_at else {
+        panic!("no committed block before {result:?}");
+    };
     assert!(
-        result.is_err(),
-        "fallback reasons: {failures:?}; requests: {:?}",
-        server.requests.lock().unwrap()
+        result.as_ref().is_err_and(transfer::is_cancelled),
+        "{result:?}"
     );
-    assert!(cancel.load(Ordering::Relaxed));
-    assert!(received.recv()?.elapsed() < Duration::from_secs(3));
+    assert!(start.elapsed() < Duration::from_secs(3));
     let saved: Checkpoint = serde_json::from_slice(&fs::read(&marker)?)?;
+    assert!(saved.complete.contains(&true) && saved.complete.contains(&false));
     let count = server.requests.lock().unwrap().len();
     transfer::download(&server.request(), &path, &AtomicBool::new(false), |_| {})?;
     let requests = server.requests.lock().unwrap();

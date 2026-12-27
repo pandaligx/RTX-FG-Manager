@@ -263,7 +263,8 @@ pub(crate) fn validate_private(record: &core::Record, names: &mut Vec<String>) -
             .as_deref()
             .or(record.payload_version.as_deref());
         ensure!(
-            version.is_some_and(supported)
+            // Preserve ownership when a 4.3.64 installation is upgraded in place.
+            (version.is_some_and(supported) || version == Some("1.8.2"))
                 && record.proxy == mfg_plugin::ENTRY
                 && record.scheme_id.as_deref() == Some(crate::rtxmfg_upgrade::SCHEME)
                 && !record.hashes.contains_key(super::INTERPOSER),

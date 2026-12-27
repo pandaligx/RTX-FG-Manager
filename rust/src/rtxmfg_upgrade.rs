@@ -112,6 +112,18 @@ impl Journal {
         // existing components must all stay identical at the same version.
         let mut expected = self.old.hashes.clone();
         expected.remove(self.old.config_name());
+        // Both receipts are validated against the pinned runtime catalogue.
+        // Same-version refresh may add missing private SR files, never
+        // remove or replace a previously recorded file.
+        let mut added_sr = false;
+        for name in rtxmfg::scene::SR {
+            if let Some(hash) = self.new.hashes.get(name)
+                && !expected.contains_key(name)
+            {
+                expected.insert(name.to_owned(), hash.clone());
+                added_sr = true;
+            }
+        }
         let before = installed_plan(&self.old);
         let after = installed_plan(&self.new);
         match (before, after) {
@@ -120,7 +132,7 @@ impl Journal {
                     expected.insert(name, file.sha256);
                 }
             }
-            _ if before == after && self.host.is_some() => {}
+            _ if before == after && (self.host.is_some() || added_sr) => {}
             _ => return Ok(false),
         }
         let mut actual = self.new.hashes.clone();
@@ -236,9 +248,19 @@ fn needs_provider_migration(j: &Journal) -> bool {
         && rtxmfg::vulkan_feed(j.new.upstream_version.as_deref())
 }
 
+fn adds_private_sr(j: &Journal) -> bool {
+    let model = rtxmfg::scene::SR[0];
+    j.old.selected() == [crate::mfg_plugin::ENTRY]
+        && !j.old.hashes.contains_key(model)
+        && j.new.hashes.contains_key(model)
+}
+
 fn move_legacy_settings(target: &core::DeploymentTarget, j: &Journal) -> Result<()> {
     if needs_provider_migration(j) {
-        return crate::mfg_plugin::migrate_auto_provider(target, true);
+        crate::mfg_plugin::migrate_auto_provider(target, true)?;
+    }
+    if adds_private_sr(j) {
+        crate::mfg_plugin::migrate_private_sr(target, true)?;
     }
     if j.old.config_name() != rtxmfg::CONFIG || j.new.config_name() != rtxmfg::MOD_CONFIG {
         return Ok(());
@@ -497,6 +519,9 @@ pub fn upgrade_locked(
     validate_journal(target, &j)?;
     if needs_provider_migration(&j) {
         crate::mfg_plugin::migrate_auto_provider(target, false)?;
+    }
+    if adds_private_sr(&j) {
+        crate::mfg_plugin::migrate_private_sr(target, false)?;
     }
     for name in &core::PROXIES {
         if !old.hashes.contains_key(*name) {

@@ -4,6 +4,8 @@ use super::*;
 use markdown::mdast::{AlignKind, Node};
 #[path = "ui_notes_edit.rs"]
 mod edit;
+#[path = "ui_notes_ink.rs"]
+mod ink;
 #[path = "ui_notes_paste.rs"]
 mod paste;
 use edit::{Edit, Mark};
@@ -14,7 +16,7 @@ pub(super) struct Document {
 }
 
 impl Document {
-    fn parse(raw: &str) -> Self {
+    fn root(raw: &str) -> Option<Node> {
         // Formatting is optional. Bound pathological nesting and cell expansion
         // before parsing untrusted input, and always retain the original text.
         let format = raw.len() <= rec::NOTES_LIMIT * 4
@@ -27,29 +29,31 @@ impl Document {
                     || l.matches("> ").count() > 16
                     || l.matches("* ").count() > 100
             });
-        let root = if format {
+        if format {
             let mut options = markdown::ParseOptions::gfm();
             options.gfm_strikethrough_single_tilde = false;
-            let markdown = raw
-                .lines()
-                .map(|line| {
-                    if let Some(quote) = line.strip_prefix("› ") {
-                        format!("> {quote}")
-                    } else {
-                        line.to_owned()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            markdown::to_mdast(&markdown, &options)
+            markdown::to_mdast(raw, &options)
                 .ok()
                 .filter(|n| bounded(n, 0))
         } else {
             None
-        };
+        }
+    }
+    fn parse(raw: &str) -> Self {
+        let markdown = raw
+            .lines()
+            .map(|line| {
+                if let Some(quote) = line.strip_prefix("› ") {
+                    format!("> {quote}")
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         Self {
             raw: raw.to_string(),
-            root,
+            root: Self::root(&markdown),
         }
     }
 }
@@ -89,6 +93,11 @@ impl Inline {
                 style.background_color = Some(cx.theme().muted);
                 style.font_weight = Some(FontWeight::MEDIUM);
                 self.append(&t.value, style);
+            }
+            Node::Link(link) => {
+                if let Some(ink) = ink::lookup(&link.url) {
+                    style.color = Some(rgb(ink.color(cx.theme().is_dark())).into());
+                }
             }
             Node::Strong(_) => style.font_weight = Some(FontWeight::BOLD),
             Node::Emphasis(_) => style.font_style = Some(FontStyle::Italic),
@@ -475,6 +484,76 @@ impl Recommendations {
         cx.notify();
     }
 
+    fn set_note_ink(&self, color: Option<ink::Ink>, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.notes.read(cx);
+        let source = input.value();
+        if let Some(edit) = ink::edit(source.as_str(), input.selected_range(), color) {
+            self.apply_note_edit(edit, window, cx);
+        } else {
+            tasks::notify(
+                tasks::FeedbackKind::Info,
+                self.t("请先选中同一行内的文字"),
+                window,
+                cx,
+            );
+        }
+    }
+
+    fn ink_bar(&self, cx: &Context<Self>) -> Div {
+        let mut row = div()
+            .h_flex()
+            .w_full()
+            .items_center()
+            .flex_wrap()
+            .gap_1()
+            .px_2()
+            .py_1()
+            .border_t_1()
+            .border_color(cx.theme().border);
+        let ring = crate::ui_focus::visible(cx);
+        for (i, ink) in ink::PALETTE.into_iter().enumerate() {
+            let name = self.t(ink.name);
+            row = row.child(
+                Button::new(("note-ink", i))
+                    .small()
+                    .ghost()
+                    .p_0()
+                    .w(rems(1.64))
+                    .h(rems(1.64))
+                    .focus_ring(ring)
+                    .tab_stop(true)
+                    .disabled(self.busy)
+                    .accessibility_label(name.clone())
+                    .tooltip(name)
+                    .child(
+                        div()
+                            .size(rems(0.91))
+                            .rounded_full()
+                            .bg(rgb(ink.color(cx.theme().is_dark()))),
+                    )
+                    .on_click(
+                        cx.listener(move |view, _, w, cx| view.set_note_ink(Some(ink), w, cx)),
+                    ),
+            );
+        }
+        row.child(
+            Button::new("note-ink-reset")
+                .ghost()
+                .small()
+                .focus_ring(ring)
+                .disabled(self.busy)
+                .tab_stop(true)
+                .label(self.t("默认颜色"))
+                .on_click(cx.listener(|view, _, w, cx| view.set_note_ink(None, w, cx))),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(self.t("选中文字后改色")),
+        )
+    }
+
     fn format_note(&self, mark: Mark, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.notes.read(cx);
         let source = input.value();
@@ -572,6 +651,26 @@ impl Recommendations {
                 }
             })));
         }
+        let color_label = self.t("文字颜色");
+        bar = bar.child(
+            Button::new("note-ink-picker")
+                .small()
+                .ghost()
+                .selected(self.note_palette_open)
+                .disabled(self.busy)
+                .p_0()
+                .w(rems(1.66))
+                .h(rems(1.76))
+                .focus_ring(ring)
+                .tab_stop(true)
+                .tooltip(color_label.clone())
+                .accessibility_label(color_label)
+                .child(Icon::new(IconName::Palette).size(rems(1.02)))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.note_palette_open = !view.note_palette_open;
+                    cx.notify();
+                })),
+        );
         let weak = cx.weak_entity();
         let textarea = Textarea::new(&self.notes)
             .appearance(false)
@@ -600,6 +699,7 @@ impl Recommendations {
                 },
             )
             .child(bar)
+            .when(self.note_palette_open, |d| d.child(self.ink_bar(cx)))
             .child(
                 div()
                     .border_t_1()

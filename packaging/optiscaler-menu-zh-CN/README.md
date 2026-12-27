@@ -27,10 +27,13 @@ MFG 的 ASI 使用 [dashdogy/OptiScaler](https://github.com/dashdogy/OptiScaler)
 | 1.7.3 | `mfgunlocker-v1.7.2` | `RTX40MFG-UI.ini` |
 | 1.8.0 | `mfgunlocker-v1.8.0` | `MFG-Unlocker/RTX40MFG-UI.ini` |
 | 1.8.1 | `mfgunlocker-v1.8.1` | `MFG-Unlocker/RTX40MFG-UI.ini` |
+| 1.8.2 | `mfgunlocker-v1.8.2` | `MFG-Unlocker/RTX40MFG-UI.ini` |
 
-1. 准备表中对应的干净源码和子模块。在本目录执行 `python patch_mfg_host.py <OptiScaler 源码> 1.8.1`，第二个参数填写表中第一列。脚本会核对提交并适配普通和现代主题。
+1. 准备表中对应的干净源码和子模块。在本目录执行 `python patch_mfg_host.py <OptiScaler 源码> 1.8.2`，第二个参数填写表中第一列。脚本会核对提交并适配普通和现代主题。
 2. 执行 `python build_menu.py <字体> <OptiScaler 源码>/OptiScaler/menu --mfg-catalog <同版本 MFG 源码>/source/native/locale/zh-CN.po`。所有编译单元统一定义 `MFG_MENU_RUNTIME_LANGUAGE`，使用 UTF-8 编译 Release x64。使用同一批 ImGui 和字体对象链接运行 `verify_mfg_menu.cpp`。
-3. 签名并验证宿主后，执行 `python tools/package_mfg_menu.py <DLL> <输出目录> <清单路径> <MFG 许可文件> --version 1.8.1`。选择对应的 `rust/assets/mfg-optiscaler-menu.json`、`mfg-optiscaler-menu-180.json` 或 `mfg-optiscaler-menu-181.json`。ZIP 仅含菜单宿主和许可。签名原件和 ZIP 都不写入公开源码。
+3. 签名并验证宿主后，按版本打包。
+   - **1.8.2** 使用 20261227 的 nightly 模板和该版本的宿主。执行 `python tools/package_mfg_180.py <原件目录> <已签双语宿主> <上游宿主> <nightly 目录> <源码目录> <输出目录> --version 1.8.2`。双语宿主已包含在完整包中。更新翻译后要重新验证控件和主文件，复核构建身份后再打包。
+   - **1.7.3、1.8.0、1.8.1** 执行 `python tools/package_mfg_menu.py <DLL> <输出目录> <清单路径> <MFG 许可文件> --version 1.8.1`。选择对应的 `rust/assets/mfg-optiscaler-menu.json`、`mfg-optiscaler-menu-180.json` 或 `mfg-optiscaler-menu-181.json`。ZIP 仅含菜单宿主和许可。签名原件和 ZIP 都不写入公开源码。
 4. 在游戏中按 Insert，打开 MFG Unlocker 或菜单设置，检查中英文切换。语言立即保存到表中对应的 `[Overlay] Language`。首次进入按地区初始化，未收录的文本沿用英文。
 
 1.8.x 保留配套的配置模板。自动安装的 OptiScaler 使用 `OptiScaler/streamline`，游戏没有原生输入时按上游说明选用随 MFG 提供的 2.14.1 入口。插件模式的可选帧生成组件由现有运行库包提供，默认关闭。独立模式不使用这项选配。

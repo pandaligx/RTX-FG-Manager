@@ -16,6 +16,49 @@ const content=()=>({schema:1,game:{id:'steam:292030',name:'巫师 3'},title:'DX1
 const shared=()=>({...content(),patchVersion:'1.4.2',presets:{schema:1,profile:'rtx_encore_json_v4',values:{nrIntensity:'0.5',nrEnabled:'0'},defaults:{nrIntensity:'1',nrEnabled:'0'}}});
 const complete=()=>({...shared(),runtimes:{schema:1,components:[{kind:'sr',source:'game',versions:['310.9.16.0']},{kind:'nr',source:'game',versions:['310.9.16.0']}]}});
 
+test('MFG 1.8.2 quality and host settings require a matching recipient, including cached rankings',async t=>{
+  const f=fixture(t), user=await f.login();
+  const old={'x-rtxfg-renodx':'1','x-rtxfg-renodx-21':'1','x-rtxfg-yanyun-nr':'1',
+    accept:'application/vnd.rtxfg.mfg180+json, application/vnd.rtxfg.mfg-asi-v1+json'};
+  const next={...old,accept:old.accept+', application/vnd.rtxfg.mfg182-v1+json'};
+  const get=(url,h)=>f.call('GET',url,null,user.token,'ip',16,h);
+  const post=(body,h)=>f.call('POST','/v1/recipes',{submission:randomUUID(),content:body},user.token,'ip',16,h);
+  const v181={...content(),scheme:'rtx40mfg-1.3.3-hf2',patchVersion:'1.8.1',entries:['version.dll']};
+  const standalone={...v181,patchVersion:'1.8.2',presets:{schema:1,profile:'rtxmfg_universal_133',
+    values:{rtx_feed_quality:'dynamic'},defaults:{rtx_feed_quality:'performance'}}};
+  const values={rtx_dlss_quality:'7',rtx_dlss_low:'46',rtx_dlss_high:'88',rtx_asi_output:'DLSSG',
+    rtx_asi_live:'true',rtx_asi_overlap:'aftercapture',rtx_asi_overlap_max:'4'};
+  const draft={...standalone,entries:['OptiScaler/plugins/MFGUnlocker.asi'],mfgAsi:{host:'dbghelp.dll',supplement:false},
+    notes:'[**记得开启抗锯齿**](#fg-blue)',presets:{...standalone.presets,values,defaults:{...values,rtx_asi_overlap:'auto'}}};
+  const list='/v1/recipes?game='+draft.game.id;
+  assert.equal((await get('/v1/capabilities',next)).mfg182,1);
+  assert.throws(()=>recipe({...v181,presets:standalone.presets}));
+  assert.throws(()=>recipe({...draft,presets:standalone.presets}));
+  assert.throws(()=>recipe({...draft,mfgAsi:{...draft.mfgAsi,supplement:true}}));
+  for(const invalid of [{rtx_dlss_low:'90'}, {rtx_dlss_high:'49'}, {rtx_asi_overlap_max:'9'}, {rtx_asi_overlap:'unsafe'}])
+    assert.throws(()=>recipe({...draft,presets:{...draft.presets,values:{...values,...invalid}}}));
+  for(const c of [draft,standalone]) await assert.rejects(post(c,old),/client_update_required/);
+  await post(v181,old);
+  const card=await post(draft,next), route='/v1/recipes/'+card.id;
+  const plain=await post(standalone,next);
+  for(const id of [plain.id,card.id]) await assert.rejects(get('/v1/recipes/'+id,old),/client_update_required/);
+  for(const [h,count] of [[next,3],[old,1],[next,3],[{},1]]){
+    assert.equal((await get('/v1/games?q='+draft.game.id,h)).items[0].recipes,count);
+    for(const suffix of ['','&mine=1','&sort=updated','&sort=downloads']) {
+      const page=await get(list+suffix,h);
+      assert.equal(page.total,count);
+      assert.equal(page.items.length,count);
+    }
+  }
+  const received=(await get(route,next)).content;
+  assert.deepEqual(received.presets,draft.presets);
+  assert.equal(received.notes,draft.notes);
+  await f.call('PUT',route,{revision:1,content:v181},user.token,'ip',16,next);
+  assert.equal((await get(list,old)).total,2);
+  await f.call('PUT',route,{revision:2,content:draft},user.token,'ip',16,next);
+  assert.equal((await get(list,old)).total,1);
+});
+
 test('MFG ASI shares use a fixed host list, portable rendering settings and per-client pages',async t=>{
   const f=fixture(t), user=await f.login();
   const old={'x-rtxfg-renodx':'1','x-rtxfg-renodx-21':'1','x-rtxfg-yanyun-nr':'1',accept:'application/vnd.rtxfg.mfg180+json'};

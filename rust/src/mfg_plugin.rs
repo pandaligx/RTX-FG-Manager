@@ -368,6 +368,20 @@ fn restore_fields(
     Ok(result)
 }
 
+pub(crate) fn migrate_private_sr(target: &core::DeploymentTarget, commit: bool) -> Result<()> {
+    if !crate::mfg_nightly::owns_config(target)? {
+        return Ok(());
+    }
+    let current = read_config(&target.directory)?;
+    if let Some(updated) = crate::rtxmfg::scene::private_sr_path(&current)? {
+        ensure!(updated.len() as u64 <= LIMIT, "OptiScaler.ini 文件过大");
+        if commit {
+            replace(target, &current, &updated)?;
+        }
+    }
+    Ok(())
+}
+
 /// Preflight and commit must parse the same keys and verify the same receipt.
 /// Only an automatic generator on the DLSSG route needs attention.
 pub(crate) fn migrate_auto_provider(target: &core::DeploymentTarget, commit: bool) -> Result<()> {

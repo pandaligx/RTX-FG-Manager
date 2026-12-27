@@ -232,6 +232,10 @@ pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
     }
     if profile == crate::rtxmfg::PROFILE {
         let dynamic = values.get("rtx_mode").map(String::as_str) == Some("dynamic");
+        let dynamic_sr = values.get("rtx_dlss_quality").is_some_and(|v| v == "7")
+            || values
+                .get("rtx_feed_quality")
+                .is_some_and(|v| v == "dynamic");
         return match key {
             "rtx_nr_scale" => {
                 values.get("rtx_nr").is_some_and(|v| v == "1")
@@ -243,7 +247,10 @@ pub fn parameter_enabled(profile: &str, key: &str, values: &Values) -> bool {
             }
             k if k.starts_with("rtx_nr_") => values.get("rtx_nr").is_some_and(|v| v == "1"),
             k if k.starts_with("rtx_xemfg_") => values.get("rtx_xemfg").is_some_and(|v| v == "1"),
-            "rtx_target" | "rtx_dynamic_max" => dynamic,
+            "rtx_target" => dynamic || dynamic_sr,
+            "rtx_dynamic_max" => dynamic,
+            "rtx_dlss_percent" => values.get("rtx_dlss_quality").is_some_and(|v| v == "6"),
+            "rtx_dlss_low" | "rtx_dlss_high" => dynamic_sr,
             "rtx_reflex_limit" => !dynamic,
             _ => true,
         };
@@ -449,6 +456,14 @@ pub fn validate(profile: &str, values: &Values) -> Result<()> {
                 || (profile == crate::transfusion::PROFILE
                     && crate::transfusion::valid_value(key, value)),
             "Invalid preset parameter: {key}"
+        );
+    }
+    if profile == crate::rtxmfg::PROFILE
+        && let (Some(low), Some(high)) = (values.get("rtx_dlss_low"), values.get("rtx_dlss_high"))
+    {
+        ensure!(
+            low.parse::<u32>()? <= high.parse::<u32>()?,
+            "最低渲染比例不能高于最高渲染比例"
         );
     }
     if crate::upstream040::is_modern(profile) {

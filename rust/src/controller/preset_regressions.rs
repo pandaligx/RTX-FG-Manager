@@ -6,7 +6,7 @@ use rtx_fg_manager::{presets, recommendation_presets as shared, recommendations}
 fn miles_renodx_preselection_is_local_to_one_eligible_target() {
     use runtime_files::{NativeComponent as N, renodx::Route};
     let option = DlssgInstallOption {
-        mfg: None,
+        mfg_warning: false,
         exe: "miles".into(),
         game: "Miles".into(),
         patch_label: "RenoDX".into(),
@@ -430,65 +430,60 @@ fn optiscaler_manual_options_follow_each_game_directory() -> Result<()> {
 }
 
 #[test]
-fn mfg_dialog_off_by_default_and_other_plans_cannot_supply_extras() {
-    use rtx_fg_manager::rtxmfg::supplement::{Plan, Status};
+fn mfg_only_confirms_protected_games_without_offering_an_extra_bundle() {
     let (_data, mut c) = controller();
     c.catalog = cloud::bundled();
-    assert!(!c.has_patch_options("", rtx_fg_manager::rtxmfg_upgrade::SCHEME));
-    let options: Vec<_> = [
-        Status::Offer(Plan::WithSuperResolution),
-        Status::Native,
-        Status::ExistingHost,
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(n, status)| DlssgInstallOption {
-        exe: format!("{n}.exe"),
+    let scheme = rtx_fg_manager::rtxmfg_upgrade::SCHEME;
+    let exe = "Game.exe".to_owned();
+    c.games = vec![Game {
+        exe: exe.clone(),
+        targets: vec![exe.clone()],
+        ..Default::default()
+    }];
+    c.focus = Some(exe.clone());
+    c.set_selection(
+        scheme.into(),
+        1,
+        vec![rtx_fg_manager::mfg_plugin::ENTRY.into()],
+    );
+    assert!(!c.has_patch_options(&exe, scheme));
+    c.games[0].anti = true;
+    assert!(c.has_patch_options(&exe, scheme));
+    let options = vec![DlssgInstallOption {
+        exe: exe.clone(),
         game: String::new(),
         patch_label: "MFG Unlocker".into(),
-        mfg: Some(status),
+        mfg_warning: true,
         renodx: None,
         yanyun: None,
         miles_profile: false,
-        anti_cheat: false,
+        anti_cheat: true,
         unavailable: BTreeMap::new(),
-    })
-    .collect();
-    let selection = NativeSelections::for_dialog(&options);
-    assert!(
-        selection.mfg_fg.is_empty()
-            && selection.runtimes.is_empty()
-            && selection.renodx_fg.is_empty()
-    );
-    for (name, choice) in [
-        ("0.exe", Plan::FrameGeneration),
-        ("1.exe", Plan::FrameGeneration),
-        ("2.exe", Plan::WithSuperResolution),
-        ("other.exe", Plan::FrameGeneration),
-    ] {
-        let paths = options.iter().map(|o| o.exe.clone()).collect();
-        c.patch_install_plan = Some(PatchInstallPlan {
-            fingerprint: c.patch_options_fingerprint(&paths),
-            paths,
-            choices: vec![],
-            opti_options: vec![],
-            dlssg_options: options.clone(),
-        });
-        let checked = NativeSelections {
-            mfg_fg: BTreeMap::from([(name.into(), choice)]),
-            ..Default::default()
-        };
-        assert!(c.confirm_patch_options(vec![], checked).is_err());
-        assert!(!c.busy && c.selected_native_components.mfg_fg.is_empty());
-    }
+    }];
+    let paths = BTreeSet::from([exe.clone()]);
+    c.patch_install_plan = Some(PatchInstallPlan {
+        fingerprint: c.patch_options_fingerprint(&paths),
+        paths,
+        choices: vec![],
+        opti_options: vec![],
+        dlssg_options: options,
+    });
+    let invalid = NativeSelections {
+        runtimes: BTreeMap::from([(
+            exe,
+            [runtime_files::NativeComponent::FrameGeneration].into(),
+        )]),
+        ..Default::default()
+    };
+    assert!(c.confirm_patch_options(vec![], invalid).is_err());
+    assert!(!c.busy);
     c.close();
     c.tick_close();
 }
 
 #[test]
 #[ignore = "requires the isolated signed MFG and Streamline cache on RTX"]
-fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
-    use rtx_fg_manager::rtxmfg::supplement::{Plan, Status};
+fn mfg_batch_uses_host_streamline_only_and_restores() -> Result<()> {
     anyhow::ensure!(
         std::env::var("RTXFG_OFFLINE_ARCHIVE_TESTS")? == std::env::var("LOCALAPPDATA")?
     );
@@ -503,6 +498,10 @@ fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
         std::fs::copy(std::env::current_exe()?, &exe)?;
         if name == "native" {
             std::fs::write(dir.join("sl.dlss_g.dll"), b"game-owned")?;
+            std::fs::write(dir.join("sl.dlss.dll"), b"native plugin")?;
+        }
+        if name == "default" {
+            std::fs::write(dir.join("nvngx_dlss.dll"), b"native model")?;
         }
         paths.push(exe.display().to_string());
     }
@@ -525,29 +524,11 @@ fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
         1,
         vec![rtx_fg_manager::mfg_plugin::ENTRY.into()],
     );
-    assert!(c.has_patch_options(&game.exe, mfg));
+    assert!(!c.has_patch_options(&game.exe, mfg));
     c.request_patch(false);
     finish(&mut c)?;
-    let options = &c
-        .patch_install_plan
-        .as_ref()
-        .context("no MFG dialog")?
-        .dlssg_options;
-    assert_eq!(options.len(), 3);
-    assert!(
-        options
-            .iter()
-            .any(|o| o.exe == paths[2] && o.mfg == Some(Status::Native))
-    );
-    let mut selection = NativeSelections::for_dialog(options);
-    assert!(selection.mfg_fg.is_empty());
-    selection
-        .mfg_fg
-        .insert(paths[0].clone(), Plan::WithSuperResolution);
-    c.confirm = None;
-    c.confirm_patch_options(vec![], selection)?;
-    finish(&mut c)?;
-    for (n, exe) in paths.iter().enumerate() {
+    assert!(c.patch_install_plan.is_none());
+    for exe in &paths {
         let t = game.deployment_target(std::path::Path::new(exe));
         assert!(t.directory.join("dbghelp.dll").is_file());
         assert!(
@@ -555,14 +536,15 @@ fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
                 .join(rtx_fg_manager::mfg_plugin::ENTRY)
                 .is_file()
         );
-        assert_eq!(
-            t.directory
+        assert!(
+            !t.directory
                 .join(rtx_fg_manager::rtxmfg::supplement::FOLDER)
-                .join("nvngx_dlssg.dll")
-                .is_file(),
-            n == 0
+                .exists()
         );
         assert!(!t.directory.join(".rtx-fg-runtimes").exists());
+        let private = t.directory.join("OptiScaler/streamline");
+        assert_eq!(private.join("nvngx_dlss.dll").exists(), *exe != paths[1]);
+        assert_eq!(private.join("sl.dlss.dll").exists(), *exe != paths[2]);
     }
     // The player saves a different generator, ratio and language in-game,
     // then opens the manager's presets. No automatic rewrite is permitted.
@@ -613,19 +595,29 @@ fn mfg_batch_applies_only_the_checked_folder_and_restores() -> Result<()> {
     finish(&mut c)?;
     for (n, exe) in paths.iter().enumerate() {
         let t = game.deployment_target(std::path::Path::new(exe));
-        assert_eq!(
-            std::fs::read_dir(&t.directory)?.count(),
-            1 + usize::from(n == 2)
-        );
+        assert_eq!(std::fs::read_dir(&t.directory)?.count(), [1, 2, 3][n]);
     }
     assert_eq!(
         std::fs::read(root.path().join("native/sl.dlss_g.dll"))?,
         b"game-owned"
     );
+    assert_eq!(
+        std::fs::read(root.path().join("native/sl.dlss.dll"))?,
+        b"native plugin"
+    );
+    assert_eq!(
+        std::fs::read(root.path().join("default/nvngx_dlss.dll"))?,
+        b"native model"
+    );
     c.request_patch(false);
     finish(&mut c)?;
-    assert!(c.patch_install_plan.is_some() && c.selected_native_components.mfg_fg.is_empty());
-    c.cancel_patch();
+    assert!(c.patch_install_plan.is_none());
+    c.request_patch(true);
+    finish(&mut c)?;
+    for (n, exe) in paths.iter().enumerate() {
+        let t = game.deployment_target(std::path::Path::new(exe));
+        assert_eq!(std::fs::read_dir(&t.directory)?.count(), [1, 2, 3][n]);
+    }
     c.close();
     c.tick_close();
     Ok(())
@@ -660,7 +652,7 @@ fn native_runtime_choices_require_standard_or_delta_dlssg_042() {
         choices: vec![],
         opti_options: vec![],
         dlssg_options: vec![DlssgInstallOption {
-            mfg: None,
+            mfg_warning: false,
             renodx: None,
             anti_cheat: false,
             exe: path.clone(),

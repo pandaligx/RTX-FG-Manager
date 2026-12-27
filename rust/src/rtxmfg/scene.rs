@@ -16,9 +16,27 @@ pub(crate) const PRIVATE: [&str; 7] = [
     "OptiScaler/streamline/sl.pcl.dll",
 ];
 
+pub(crate) const SR: [&str; 3] = [
+    "OptiScaler/streamline/nvngx_dlss.dll",
+    "OptiScaler/streamline/sl.dlss.dll",
+    "OptiScaler/streamline/NVIDIA-LICENSE.txt",
+];
+
+/// XeFG does not search the host's Streamline directory. Specify a relative
+/// path only for an automatic setting in a manager-created configuration.
+pub(crate) fn private_sr_path(bytes: &[u8]) -> Result<Option<Vec<u8>>> {
+    let (text, _) = diagnostics::decode_ini(bytes)?;
+    if diagnostics::ini_value(&text, "Libraries", "NvngxDlssPath")?
+        .is_some_and(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"))
+    {
+        return Ok(None);
+    }
+    diagnostics::edit_ini(bytes, "Libraries", "NvngxDlssPath", SR[0]).map(Some)
+}
+
 // Fixed cleanup allowlist. The installation record also has to contain each
 // file with its exact bundled digest before cleanup may consider it.
-pub(crate) const ALL_PRIVATE: [&str; 17] = [
+pub(crate) const ALL_PRIVATE: [&str; 20] = [
     PRIVATE[0],
     PRIVATE[1],
     PRIVATE[2],
@@ -26,6 +44,9 @@ pub(crate) const ALL_PRIVATE: [&str; 17] = [
     PRIVATE[4],
     PRIVATE[5],
     PRIVATE[6],
+    SR[0],
+    SR[1],
+    SR[2],
     "OptiScaler/plugins/MFGUnlock-Streamline/sl.interposer.dll",
     "OptiScaler/plugins/MFGUnlock-Streamline/sl.common.dll",
     "OptiScaler/plugins/MFGUnlock-Streamline/sl.dlss_g.dll",
@@ -55,6 +76,11 @@ pub(crate) struct Route {
     rtx: bool,
     vulkan: bool,
     native_dlss: bool,
+    // Only needed at deployment, never for replaying the INI recovery log.
+    #[serde(skip)]
+    native_model: bool,
+    #[serde(skip)]
+    native_plugin: bool,
     // Recovery reproduces the exact INI edits made by the installing release.
     // Old receipts predate the Vulkan feed and must stay byte-for-byte valid.
     #[serde(default)]
@@ -123,6 +149,8 @@ impl Route {
             rtx,
             vulkan,
             native_dlss,
+            native_model: e.super_resolution,
+            native_plugin: e.super_resolution_plugin,
             vulkan_feed: false,
             vulkan_xefg: false,
         })
@@ -178,6 +206,13 @@ impl Route {
         self.input == Input::Plugin && (!self.vulkan || self.vulkan_feed)
     }
 
+    pub(crate) fn needs_model(self) -> bool {
+        self.rtx && !self.vulkan && !self.native_model
+    }
+    pub(crate) fn needs_plugin(self) -> bool {
+        self.rtx && !self.vulkan && !self.native_plugin
+    }
+
     pub(crate) fn with_vulkan_feed(self, xefg: bool) -> Self {
         Self {
             vulkan_feed: true,
@@ -219,7 +254,13 @@ impl Route {
         edits
     }
     pub(crate) fn configure(self, bytes: &[u8]) -> Result<Vec<u8>> {
-        self.configure_with(bytes, diagnostics::IniSyntax::Current)
+        let configured = self.configure_with(bytes, diagnostics::IniSyntax::Current)?;
+        if self.needs_model()
+            && let Some(out) = private_sr_path(&configured)?
+        {
+            return Ok(out);
+        }
+        Ok(configured)
     }
 
     pub(crate) fn configure_with(
@@ -262,8 +303,9 @@ impl Route {
 /// interposer published with MFG. Never trust a deletion path from a game INI.
 pub(crate) fn validate_private(record: &core::Record, names: &mut Vec<String>) -> Result<()> {
     let plugin = record.proxy == mfg_plugin::ENTRY;
-    let assets = runtime_files::bundled_package("encorefg")?.files;
-    for path in PRIVATE {
+    use runtime_files::renodx;
+    let assets = renodx::assets_for(renodx::Route::PrivateWithSr)?;
+    for path in PRIVATE.into_iter().chain(SR) {
         let Some(hash) = record.hashes.get(path) else {
             continue;
         };
@@ -272,10 +314,10 @@ pub(crate) fn validate_private(record: &core::Record, names: &mut Vec<String>) -
             PLUGIN_INTERPOSER if hash == INTERPOSER_HASH => plugin,
             _ => {
                 plugin
-                    && assets.iter().any(|a| {
-                        path.strip_prefix("OptiScaler/streamline/") == Some(&a.name)
-                            && a.sha256 == *hash
-                    })
+                    && path
+                        .strip_prefix("OptiScaler/streamline/")
+                        .and_then(|name| assets.get(name))
+                        .is_some_and(|a| a.sha256 == *hash)
             }
         };
         ensure!(trusted, "MFG 配套组件与部署记录不符");
@@ -318,6 +360,23 @@ pub(crate) fn prepare(
     let host = plugin && target.mfg_host_entry != mfg_nightly::EXISTING_ONLY;
     if host {
         runtime_files::opti_streamline::verify_bundle_members(data)?;
+        // The download plan is a union across all selected games. Re-check
+        // each directory while locked. Never overwrite a game's own SR files.
+        for (name, needed) in [
+            (SR[0], route.needs_model()),
+            (SR[1], route.needs_plugin()),
+            (SR[2], route.needs_model()),
+        ] {
+            if !needed {
+                data.remove(name);
+            } else {
+                ensure!(
+                    data.contains_key(name),
+                    "缺少 DLSS 超分辨率组件：{name}，请重新安装"
+                );
+            }
+        }
+        runtime_files::opti_streamline::verify_mfg_sr(data)?;
         if !route.rtx && !route.vulkan {
             for path in &PRIVATE[1..] {
                 data.remove(*path);
@@ -328,7 +387,7 @@ pub(crate) fn prepare(
     if let Some(path) = route.companion(plugin) {
         data.insert(path.into(), interposer);
     }
-    for name in PRIVATE {
+    for name in PRIVATE.into_iter().chain(SR) {
         if !data.contains_key(name) || owned(name) {
             continue;
         }
@@ -373,6 +432,23 @@ pub(crate) fn preflight(dir: &Path, existing: Option<&core::Record>) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sr_path_migration_is_repeatable_and_respects_user_overrides() -> Result<()> {
+        for ini in [
+            "[Libraries]\nNvngxDlssPath=auto\n",
+            "[Unrelated]\nKeep=true\n",
+        ] {
+            let out = private_sr_path(ini.as_bytes())?.unwrap();
+            assert!(std::str::from_utf8(&out)?.contains(SR[0]));
+            assert_eq!(private_sr_path(&out)?, None);
+        }
+        assert_eq!(
+            private_sr_path(b"[Libraries]\nNvngxDlssPath=other/nvngx_dlss.dll\n")?,
+            None
+        );
+        Ok(())
+    }
+
     #[test]
     fn mfg_supplement_follows_input_api_and_real_gpu() -> Result<()> {
         use super::super::supplement::{Plan, Status};

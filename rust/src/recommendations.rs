@@ -571,10 +571,10 @@ impl Recipe {
         if let Some(install) = &self.mfg_asi {
             install.validate(&self.scheme, &self.patch_version, &self.entries)?;
             ensure!(
-                !self
-                    .presets
-                    .as_ref()
-                    .is_some_and(|p| p.values.keys().any(|key| key.starts_with("rtx_xemfg"))),
+                !self.presets.as_ref().is_some_and(|p| p
+                    .values
+                    .keys()
+                    .any(|key| key.starts_with("rtx_xemfg") || key == "rtx_feed_quality")),
                 "此分享需要匹配的 MFG Unlocker 插件版本"
             );
         }
@@ -1538,6 +1538,7 @@ impl Client {
                     "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json, ",
                     "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json, ",
                     "application/vnd.rtxfg.mfg-asi-v1+json, ",
+                    "application/vnd.rtxfg.mfg182-v1+json, ",
                     "application/vnd.rtxfg.long-feed+json"
                 ),
             )
@@ -1818,6 +1819,8 @@ impl Client {
                 recipe.gpu_alias.as_str(),
                 "unknown" | "unchanged" | "rtx4060" | "rtx5090"
             );
+        let mfg182 =
+            recipe.scheme == crate::rtxmfg_upgrade::SCHEME && recipe.patch_version == "1.8.2";
         let new_mfg = recipe.scheme == crate::rtxmfg_upgrade::SCHEME
             && recipe
                 .presets
@@ -1830,6 +1833,7 @@ impl Client {
         if kit
             || accel
             || new_mfg
+            || mfg182
             || recipe.mfg_asi.is_some()
             || renodx
             || authored_fields
@@ -1838,6 +1842,10 @@ impl Client {
         {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
+            ensure!(
+                !mfg182 || capabilities["mfg182"].as_u64() == Some(1),
+                "推荐服务暂不支持 MFG Unlocker 1.8.2，请稍后再试"
+            );
             ensure!(
                 recipe.mfg_asi.is_none() || capabilities["mfgAsi"].as_u64() == Some(1),
                 "推荐服务暂不支持 MFG 插件设置，请稍后再试"

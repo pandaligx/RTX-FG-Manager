@@ -712,7 +712,13 @@ impl Catalog {
                 expected_entries.insert(crate::mfg_host::PAYLOAD);
             }
             if scene_feed {
-                for (file, digest) in crate::rtxmfg::SCENE_FILES {
+                for (file, digest) in [
+                    (crate::rtxmfg::INTERPOSER, crate::rtxmfg::INTERPOSER_HASH),
+                    (
+                        "OptiScaler.ini",
+                        crate::rtxmfg::host_ini_hash(p.upstream_version.as_deref()),
+                    ),
+                ] {
                     ensure!(
                         p.files.iter().any(|f| f.name == file && f.sha256 == digest),
                         "Missing or mismatched MFG companion: {file}"
@@ -1669,14 +1675,15 @@ pub fn download_files_for_host(
     scheme: &str,
     series: usize,
     proxies: &[String],
-    with_nightly: bool,
+    host: impl Into<crate::mfg_nightly::HostPlan>,
 ) -> Result<Vec<crate::transfer::DownloadFile>> {
+    let host = host.into();
     ensure!(c.is_installable(scheme), "Scheme retired or unavailable");
     let mut files = Vec::new();
     for proxy in core::normalize_proxies(proxies)? {
         let p = selected_package(c, scheme, series, &proxy)?;
         files.push(p.download_file());
-        if with_nightly
+        if host.managed
             && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
         {
             files.push(crate::mfg_nightly::package().download_file());
@@ -1684,6 +1691,13 @@ pub fn download_files_for_host(
                 files.push(menu.download_file());
             }
             files.push(crate::runtime_files::opti_streamline::download_file()?);
+            if crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
+                files.extend(
+                    crate::runtime_files::opti_streamline::mfg_sr_packages(host)?
+                        .iter()
+                        .map(|pkg| pkg.download_file()),
+                );
+            }
         }
     }
     if scheme == crate::mfg_unlock::x86::SCHEME {
@@ -1718,10 +1732,11 @@ pub fn prepare_for_host(
     scheme: &str,
     series: usize,
     proxies: &[String],
-    with_nightly: bool,
+    host: impl Into<crate::mfg_nightly::HostPlan>,
     cancel: &AtomicBool,
     mut report: impl FnMut(CloudProgress),
 ) -> Result<Prepared> {
+    let host = host.into();
     c.validate()?;
     ensure!(
         c.is_installable(scheme),
@@ -1758,11 +1773,7 @@ pub fn prepare_for_host(
     );
     report(CloudProgress {
         transfer: crate::transfer::Progress::plan(download_files_for_host(
-            c,
-            scheme,
-            series,
-            proxies,
-            with_nightly,
+            c, scheme, series, proxies, host,
         )?),
         proxy: String::new(),
         package_index: 0,
@@ -1846,7 +1857,7 @@ pub fn prepare_for_host(
             );
             out.insert(name, bytes);
         }
-        if with_nightly
+        if host.managed
             && crate::mfg_nightly::matches(scheme, p.upstream_version.as_deref(), &proxy)
         {
             for (name, bytes) in opti_distribution::prepare(
@@ -1855,7 +1866,7 @@ pub fn prepare_for_host(
                 cancel,
                 &mut package_progress,
             )? {
-                // Eleven common libraries are identical to nightly-20261219.
+                // These eleven libraries also match the 20261219 and 20261227 nightlies.
                 // Keep the newer template. The host must match the exact ASI release.
                 if name == "OptiScaler.ini"
                     && crate::rtxmfg::scene_feed(p.upstream_version.as_deref())
@@ -1863,6 +1874,15 @@ pub fn prepare_for_host(
                     continue;
                 }
                 ensure!(out.insert(name, bytes).is_none(), "OptiScaler 配套文件重复");
+            }
+            if crate::rtxmfg::scene_feed(p.upstream_version.as_deref()) {
+                crate::runtime_files::opti_streamline::append_mfg_sr(
+                    host,
+                    &mut out,
+                    c.prefer_github,
+                    cancel,
+                    &mut package_progress,
+                )?;
             }
             let Some(menu_package) =
                 crate::mfg_nightly::menu_package(p.upstream_version.as_deref())
@@ -2232,10 +2252,15 @@ mod tests {
                 .version,
             "1.8.0"
         );
+        let old_menu = parse()?.expand_for_manager_version(&index, "4.3.64")?;
+        assert_eq!(
+            old_menu.selected(crate::rtxmfg_upgrade::SCHEME).version,
+            "1.8.1"
+        );
         for catalog in [&current, &offline_catalog()] {
             assert_eq!(
                 catalog.selected(crate::rtxmfg_upgrade::SCHEME).version,
-                "1.8.1"
+                "1.8.2"
             );
             for restored in [DELTA_SCHEME, DELTA_041_SCHEME] {
                 assert!(catalog.is_installable(restored));

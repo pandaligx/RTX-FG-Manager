@@ -27,11 +27,14 @@ pub const INTERPOSER: &str = "RTXMFG-Streamline/sl.interposer.dll";
 pub const PLUGIN_INTERPOSER: &str = "OptiScaler/streamline/sl.interposer.dll";
 pub const INTERPOSER_HASH: &str =
     "8c87c9499461da561edd529aa9bf7831d67d7b94ebb1c1a5ed54ef4934e1ea4c";
-pub const HOST_INI_HASH: &str = "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007";
-pub const SCENE_FILES: [(&str, &str); 2] = [
-    (INTERPOSER, INTERPOSER_HASH),
-    ("OptiScaler.ini", HOST_INI_HASH),
-];
+/// Pin the INI shipped with each host. The 20261227 nightly changed its
+/// template while the common binary dependencies stayed identical.
+pub(crate) fn host_ini_hash(version: Option<&str>) -> &'static str {
+    match version {
+        Some("1.8.2") => "102157983fde7f48a478a6f16699af6f879533df889ea819d0c465efd63f4cfe",
+        _ => "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007",
+    }
+}
 pub fn scene_feed(version: Option<&str>) -> bool {
     version
         .and_then(|v| semver::Version::parse(v).ok())
@@ -89,6 +92,50 @@ pub const ENTRIES: [&str; 20] = {
     }
     entries
 };
+/// Use the upstream range, including percentages entered directly in game.
+/// The menu strings are allocated once and shared by all preset views.
+fn percentages(minimum: usize) -> Vec<(&'static str, &'static str)> {
+    static LABELS: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
+        (30..=100)
+            .map(|n| (n.to_string(), format!("{n}%")))
+            .collect()
+    });
+    LABELS[minimum - 30..]
+        .iter()
+        .map(|(n, label)| (n.as_str(), label.as_str()))
+        .collect()
+}
+
+pub fn is_182_key(key: &str) -> bool {
+    matches!(
+        key,
+        "rtx_dlss_quality"
+            | "rtx_dlss_percent"
+            | "rtx_dlss_low"
+            | "rtx_dlss_high"
+            | "rtx_feed_quality"
+            | "rtx_asi_live"
+            | "rtx_asi_overlap"
+            | "rtx_asi_overlap_max"
+    )
+}
+
+/// Keep the bounds ordered in the editor. The game raises the upper bound
+/// when reading an inverted range from disk (NormalizeRange).
+pub fn order_dlss_bounds(values: &mut Values, editing_high: bool) {
+    let number = |key: &str| values.get(key).and_then(|s| s.parse::<u32>().ok());
+    let high = number("rtx_dlss_high").unwrap_or(66);
+    if let Some(low) = number("rtx_dlss_low")
+        && low > high
+    {
+        if editing_high {
+            values.insert("rtx_dlss_low".into(), high.to_string());
+        } else {
+            values.insert("rtx_dlss_high".into(), low.to_string());
+        }
+    }
+}
+
 pub fn parameters() -> Vec<Parameter> {
     let mut fields = vec![
         Parameter {
@@ -107,6 +154,62 @@ pub fn parameters() -> Vec<Parameter> {
                 ("6", "6X"),
                 ("dynamic", "动态多帧（仅 DX12）"),
             ],
+        },
+        Parameter {
+            key: "rtx_dlss_quality",
+            section: "",
+            ini_key: "dlssQuality",
+            label: "原生 DLSS 画质",
+            default: "0",
+            choices: vec![
+                ("0", "跟随游戏"),
+                ("1", "DLAA"),
+                ("2", "质量"),
+                ("3", "平衡"),
+                ("4", "性能"),
+                ("5", "极致性能"),
+                ("6", "自定义"),
+                ("7", "动态"),
+            ],
+        },
+        Parameter {
+            key: "rtx_feed_quality",
+            section: "SceneFeed",
+            ini_key: "DlssMode",
+            label: "无原生 DLSS 时的画质",
+            default: "performance",
+            choices: vec![
+                ("dlaa", "DLAA"),
+                ("quality", "质量"),
+                ("balanced", "平衡"),
+                ("performance", "性能"),
+                ("ultra_performance", "极致性能"),
+                ("dynamic", "动态"),
+            ],
+        },
+        Parameter {
+            key: "rtx_dlss_percent",
+            section: "",
+            ini_key: "dlssQualityPercent",
+            label: "DLSS 渲染比例",
+            default: "67",
+            choices: percentages(30),
+        },
+        Parameter {
+            key: "rtx_dlss_low",
+            section: "",
+            ini_key: "dlssDynamicLow",
+            label: "最低渲染比例",
+            default: "30",
+            choices: percentages(30),
+        },
+        Parameter {
+            key: "rtx_dlss_high",
+            section: "",
+            ini_key: "dlssDynamicHigh",
+            label: "最高渲染比例",
+            default: "66",
+            choices: percentages(50),
         },
         Parameter {
             key: "rtx_target",
@@ -583,6 +686,7 @@ pub fn read(bytes: &[u8]) -> Result<Values> {
             }
         }
     }
+    order_dlss_bounds(&mut values, false);
     crate::presets::validate(PROFILE, &values)?;
     Ok(values)
 }
@@ -619,7 +723,7 @@ pub fn valid_value(key: &str, value: &str) -> bool {
 pub fn is_sidecar_key(key: &str) -> bool {
     matches!(
         key,
-        "rtx_flip_metering" | "rtx_gpu_override" | "rtx_diagnostic_logging"
+        "rtx_flip_metering" | "rtx_gpu_override" | "rtx_diagnostic_logging" | "rtx_feed_quality"
     )
 }
 
@@ -644,6 +748,13 @@ pub fn help_for_version(key: &str, version: Option<&semver::Version>) -> Option<
 }
 pub fn help(key: &str) -> Option<&'static str> {
     match key {
+        "rtx_dlss_quality" => {
+            Some("自定义可指定渲染比例。动态会按目标帧率调节分辨率，部分游戏需重启。")
+        }
+        "rtx_feed_quality" => Some("仅在补丁接管渲染分辨率时有效。Vulkan 使用游戏自己的超分辨率。"),
+        "rtx_dlss_high" => Some("高于 66% 时，预设 L 和 M 可能明显增加显存占用。"),
+        "rtx_asi_live" => Some("在游戏菜单中切换帧生成输入和输出。部分模式仍需重启游戏。"),
+        "rtx_asi_overlap" => Some("实验功能。优先使用自动，画面异常或帧率下降时请关闭。"),
         "rtx_nr" => Some(
             "需要 MFG 1.7+ 和 NR 运行库；右侧可单独下载安装。游戏需启用 DLSS SR、DLAA 或 RR；Backspace 打开菜单。",
         ),
@@ -685,8 +796,11 @@ pub fn is_180_key(key: &str) -> bool {
 }
 pub fn validate_version(version: Option<&str>, values: &Values) -> Result<()> {
     ensure!(
-        !values.keys().any(|k| asi::local(k))
-            || matches!(version, Some("1.7.3" | "1.8.0" | "1.8.1")),
+        !values.keys().any(|key| is_182_key(key)) || version == Some("1.8.2"),
+        "此选项需要 MFG Unlocker 1.8.2"
+    );
+    ensure!(
+        !values.keys().any(|k| asi::local(k)) || version.is_some_and(sharing::supported),
         "请先安装对应版本的 MFG Unlocker 插件"
     );
     ensure!(
@@ -750,6 +864,16 @@ pub fn read_ui(bytes: &[u8]) -> Result<Values> {
     let mut values = Values::new();
     for p in parameters().into_iter().filter(|p| is_sidecar_key(p.key)) {
         if let Some(v) = crate::diagnostics::ini_value(&text, p.section, p.ini_key)? {
+            if p.key == "rtx_feed_quality" {
+                let mut value = v.trim().to_ascii_lowercase();
+                if value == "ultraperformance" {
+                    value = "ultra_performance".into();
+                }
+                if p.choices.iter().any(|(mode, _)| *mode == value) {
+                    values.insert(p.key.into(), value);
+                }
+                continue;
+            }
             let normalized = match v.to_ascii_lowercase().as_str() {
                 "1" | "true" | "on" => Some("1"),
                 "0" | "false" | "off" => Some("0"),
@@ -831,6 +955,60 @@ mod tests {
         let before = b"\xef\xbb\xbf{\r\n  \"followGame\": true, \"custom\": {\"keep\": 7}\r\n}\r\n";
         assert_eq!(configure(before, &Values::new())?, before);
         assert!(configure(b"[]", &Values::new()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn v182_quality_modes_preserve_native_and_scene_feed_settings_independently() -> Result<()> {
+        let mut values = Values::from([
+            ("rtx_dlss_quality".into(), "7".into()),
+            ("rtx_dlss_percent".into(), "73".into()),
+            ("rtx_dlss_low".into(), "42".into()),
+            ("rtx_dlss_high".into(), "87".into()),
+            ("rtx_feed_quality".into(), "dynamic".into()),
+        ]);
+        assert!(validate_version(Some("1.8.1"), &values).is_err());
+        validate_version(Some("1.8.2"), &values)?;
+        let written = configure(br#"{"futureKey":12}"#, &values)?;
+        let raw: Value = serde_json::from_slice(&written)?;
+        assert_eq!(
+            raw,
+            json!({"futureKey":12, "dlssQuality":7, "dlssQualityPercent":73,
+            "dlssDynamicLow":42, "dlssDynamicHigh":87})
+        );
+        let ini = configure_ui(b"[SceneFeed]\nOptiDlssMode=quality\n", &values)?;
+        assert!(std::str::from_utf8(&ini)?.contains("OptiDlssMode=quality"));
+        let mut both = read(&written)?;
+        both.extend(read_ui(&ini)?);
+        for (key, value) in &values {
+            assert_eq!(both.get(key), Some(value));
+        }
+        assert_eq!(
+            read_ui(b"[SceneFeed]\nDlssMode=UltraPerformance\n")?["rtx_feed_quality"],
+            "ultra_performance"
+        );
+        values.insert("rtx_dlss_percent".into(), "29".into());
+        assert!(configure(b"{}", &values).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn v182_dynamic_range_follows_the_menu_when_missing_or_reversed() -> Result<()> {
+        for input in [
+            r#"{"dlssDynamicLow":89}"#,
+            r#"{"dlssDynamicLow":89,"dlssDynamicHigh":50}"#,
+        ] {
+            let mut values = read(input.as_bytes())?;
+            assert_eq!(values["rtx_dlss_high"], "89");
+            values.insert("rtx_dlss_high".into(), "58".into());
+            assert!(configure(b"{}", &values).is_err());
+            order_dlss_bounds(&mut values, true);
+            assert_eq!(values["rtx_dlss_low"], "58");
+            configure(b"{}", &values)?;
+            values.insert("rtx_dlss_low".into(), "77".into());
+            order_dlss_bounds(&mut values, false);
+            assert_eq!(values["rtx_dlss_high"], "77");
+        }
         Ok(())
     }
 

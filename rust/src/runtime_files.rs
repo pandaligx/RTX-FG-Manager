@@ -245,7 +245,7 @@ pub(crate) struct Package {
     pub files: Vec<Asset>,
 }
 impl Package {
-    fn download_file(&self) -> transfer::DownloadFile {
+    pub(crate) fn download_file(&self) -> transfer::DownloadFile {
         let name = match self.kind.as_str() {
             yanyun::KIND => "DLSS5 NR",
             opti_accel::KIND => "OptiScaler SR/RR",

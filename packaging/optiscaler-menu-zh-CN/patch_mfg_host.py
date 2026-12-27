@@ -10,7 +10,38 @@ VERSIONS = {
     "1.7.3": ("mfgunlocker-v1.7.2", "7f382da9c5f59b85539f1556afc1b88c3fe07330"),
     "1.8.0": ("mfgunlocker-v1.8.0", "9267fa83af40f495892377677ed19f7dd9419c8e"),
     "1.8.1": ("mfgunlocker-v1.8.1", "50dc2b121cf48e13248448743b74c7e490fac43b"),
+    "1.8.2": ("mfgunlocker-v1.8.2", "68c3df81ffedb8540bbc702591ffe7f487fa8af0"),
 }
+
+
+def translate_live_switches(text):
+    # 1.8.2 builds tooltips from several parts after selecting the current API.
+    # Translate at composition time and leave the option values and IDs alone.
+    def replace(old, new, count=1):
+        nonlocal text
+        if text.count(old) != count:
+            raise ValueError(f"Unrecognized 1.8.2 live switching UI at {old}")
+        text = text.replace(old, new)
+
+    replace('option.tooltip += option.tooltip.empty() ? "" : "\\n\\n";',
+            'if (auto display = MenuZh::Find(option.tooltip); !display.empty())\n'
+            '                option.tooltip = display;\n'
+            '            option.tooltip += option.tooltip.empty() ? "" : "\\n\\n";', 2)
+    replace('? "Applies immediately" : "Needs a restart"',
+            '? MenuZh::Format("Applies immediately") : MenuZh::Format("Needs a restart")', 2)
+    tip = r'''"\nTurn the game's FSR FG off and on again after picking it"'''
+    replace('option.tooltip += ' + tip + ';', 'option.tooltip += MenuZh::Format(' + tip + ');')
+    replace(r'''return std::string(tip) + "\n\nApplies immediately\n"
+                                  "The max frame multiplier the game offers can stay limited\n"
+                                  "to what was available at startup until a restart";''',
+            r'''return std::string(MenuZh::Format(tip)) + "\n\n" + MenuZh::Format("Applies immediately") +
+               "\n" + MenuZh::Format("The max frame multiplier the game offers can stay limited\n"
+                                      "to what was available at startup until a restart");''')
+    replace(r'''notification.setContent("Can't switch to %s, %s.\nStaying on %s.", optionLabel(selected).c_str(), reason,''',
+            r'''notification.setContent(MenuZh::Format("Can't switch to %s, %s.\nStaying on %s."), optionLabel(selected).c_str(), MenuZh::Format(reason),''')
+    replace('''notification.setContent("Can't switch: %s.", rollbackReason.c_str());''',
+            '''notification.setContent(MenuZh::Format("Can't switch: %s."), MenuZh::Format(rollbackReason.c_str()));''')
+    return text
 
 
 def finalize(folder, version):
@@ -27,6 +58,8 @@ def finalize(folder, version):
     )
     if count != 1:
         raise ValueError("Unrecognized plugin tab layout")
+    if version == "1.8.2":
+        text = translate_live_switches(text)
     source.write_text(text, encoding="utf-8", newline="\n")
 
     # The newer alternative theme draws titles directly and uses its own fonts.

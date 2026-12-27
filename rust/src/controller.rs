@@ -211,7 +211,6 @@ fn defer_if_running(
 }
 #[derive(Clone, Default)]
 pub struct NativeSelections {
-    pub mfg_fg: BTreeMap<String, rtx_fg_manager::rtxmfg::supplement::Plan>,
     pub runtimes: BTreeMap<String, BTreeSet<runtime_files::NativeComponent>>,
     pub yanyun: BTreeSet<String>,
     pub opti_nr: BTreeSet<String>,
@@ -250,7 +249,7 @@ fn dlssg_native_options(scheme: &str) -> bool {
 }
 #[derive(Clone)]
 pub struct DlssgInstallOption {
-    pub mfg: Option<rtx_fg_manager::rtxmfg::supplement::Status>,
+    pub mfg_warning: bool,
     pub exe: String,
     pub game: String,
     pub patch_label: String,
@@ -1427,6 +1426,11 @@ impl Controller {
         names
             .into_iter()
             .filter_map(|key| {
+                if rtx_fg_manager::rtxmfg::is_182_key(key)
+                    && self.package_for(Some(exe), scheme).release() != "1.8.2"
+                {
+                    return None;
+                }
                 if scheme == rtx_fg_manager::mfg_unlock::SCHEME
                     && !rtx_fg_manager::mfg_unlock::supports_field(
                         key,
@@ -1634,6 +1638,12 @@ impl Controller {
             }
         } else {
             values.extend(edits.clone());
+            if profile == rtx_fg_manager::rtxmfg::PROFILE {
+                rtx_fg_manager::rtxmfg::order_dlss_bounds(
+                    &mut values,
+                    edits.contains_key("rtx_dlss_high"),
+                );
+            }
         }
         self.preset_context(exe).normalize(&mut values);
         if rtx_fg_manager::presets::validate(&profile, &values).is_err() {
@@ -1658,6 +1668,11 @@ impl Controller {
                 dirty_keys.extend(values.keys().cloned());
             } else {
                 dirty_keys.extend(edits.keys().cloned());
+                if profile == rtx_fg_manager::rtxmfg::PROFILE
+                    && (edits.contains_key("rtx_dlss_low") || edits.contains_key("rtx_dlss_high"))
+                {
+                    dirty_keys.extend(["rtx_dlss_low".into(), "rtx_dlss_high".into()]);
+                }
                 if rtx_fg_manager::upstream040::is_modern(&profile)
                     && edits.contains_key("fg_engine")
                 {
@@ -2689,8 +2704,15 @@ impl Controller {
         let version = self.package_for(Some(exe), scheme).release();
         match scheme {
             rtx_fg_manager::rtxmfg_upgrade::SCHEME => {
-                rtx_fg_manager::rtxmfg::supplement::supported(version)
+                // The ASI has no optional download. Keep the warning for protected games.
+                rtx_fg_manager::rtxmfg::scene_feed(Some(version))
                     && self.proxies_for(Some(exe)) == [rtx_fg_manager::mfg_plugin::ENTRY]
+                    && (self.games.iter().any(|g| g.exe == exe && g.anti)
+                        || self
+                            .evidence
+                            .get(exe)
+                            .and_then(Option::as_ref)
+                            .is_some_and(|e| e.anti_cheat))
             }
             rtx_fg_manager::optiscaler_nr::SCHEME => true,
             rtx_fg_manager::encore::SCHEME => rtx_fg_manager::encore::supports_200(Some(version)),
@@ -2770,10 +2792,6 @@ impl Controller {
                             continue;
                         }
                         if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME {
-                            let plugin = proxies == [rtx_fg_manager::mfg_plugin::ENTRY];
-                            let status = rtx_fg_manager::rtxmfg::supplement::inspect(
-                                &target, &version, plugin,
-                            )?;
                             dlssg_options.push(DlssgInstallOption {
                                 exe,
                                 game: name.clone(),
@@ -2784,11 +2802,11 @@ impl Controller {
                                 } else {
                                     format!("MFG {version} · ASI · {}", target.mfg_host_entry)
                                 },
-                                mfg: Some(status),
+                                mfg_warning: true,
                                 renodx: None,
                                 miles_profile: false,
                                 yanyun: None,
-                                anti_cheat: game.anti,
+                                anti_cheat: true,
                                 unavailable: BTreeMap::new(),
                             });
                             continue;
@@ -2801,7 +2819,7 @@ impl Controller {
                                     runtime_files::renodx::Route::inspect_with_protection(&target)
                                 });
                             dlssg_options.push(DlssgInstallOption {
-                                mfg: None,
+                                mfg_warning: false,
                                 renodx: renodx.map(|(route, _)| route),
                                 anti_cheat: game.anti
                                     || renodx.is_some_and(|(_, protected)| protected),
@@ -2927,22 +2945,10 @@ impl Controller {
                 .iter()
                 .all(|(exe, checked)| !checked.is_empty()
                     && plan.dlssg_options.iter().any(|option| &option.exe == exe
-                        && option.mfg.is_none()
+                        && !option.mfg_warning
                         && checked
                             .iter()
                             .all(|kind| !option.unavailable.contains_key(kind)))),
-            "安装计划已变化"
-        );
-        anyhow::ensure!(
-            selected_native.mfg_fg.iter().all(|(exe, selection)| {
-                plan.dlssg_options.iter().any(|option| {
-                    &option.exe == exe
-                        && option.mfg
-                            == Some(rtx_fg_manager::rtxmfg::supplement::Status::Offer(
-                                *selection,
-                            ))
-                })
-            }),
             "安装计划已变化"
         );
         anyhow::ensure!(
@@ -3779,13 +3785,26 @@ impl Controller {
             if defer_if_running(c, &guards, retry)? {
                 return Ok(());
             }
+            // Inspect once on the worker. Share the per-game decision between
+            // the progress queue and actual preparation, never across games.
+            let host_plans: Vec<_> = jobs.iter().map(|(_, paths, game, scheme, version, _, proxies, _, _)| {
+                if clean || scheme != rtx_fg_manager::rtxmfg_upgrade::SCHEME {
+                    return Ok(rtx_fg_manager::mfg_nightly::HostPlan::default());
+                }
+                let targets = paths.iter().map(|p| game.deployment_target(std::path::Path::new(p))).collect::<Vec<_>>();
+                for target in &targets {
+                    ensure_directory_outside_data(&target.directory, &data)?;
+                }
+                rtx_fg_manager::mfg_nightly::HostPlan::for_targets(scheme, version, proxies, &targets)
+            }).collect();
             if !clean {
                 let mut queue = Vec::new();
-                for (_, targets, game, scheme, version, series, proxies, _, _) in &jobs {
+                for ((_, targets, game, scheme, version, series, proxies, _, _), host) in jobs.iter().zip(&host_plans) {
+                    let Ok(host) = host else { continue; };
                     let catalog = catalog.for_release(scheme, version);
                     // Keep invalid destinations out of both downloads and their UI plan.
                     if targets.iter().any(|exe| ensure_directory_outside_data(&game.deployment_target(std::path::Path::new(exe)).directory,&data).is_err()) { continue; }
-                    if let Ok(files) = cloud::download_files_for_host(&catalog, scheme, *series, proxies, game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY) {
+                    if let Ok(files) = cloud::download_files_for_host(&catalog, scheme, *series, proxies, *host) {
                         queue.extend(files);
                     }
                     if matches!(scheme.as_str(),rtx_fg_manager::optiscaler_nr::SCHEME | rtx_fg_manager::mfg_unlock::SCHEME) {
@@ -3797,15 +3816,6 @@ impl Controller {
                         if needs_nr { queue.push(rtx_fg_manager::neural_runtime::OptiScalerCompanion::download()?); }
                         if targets.iter().any(|exe| selected_native.opti_accel.contains(exe)) {
                             queue.push(runtime_files::opti_accel::download_file(version)?);
-                        }
-                    }
-                    if scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME {
-                        for plan in targets.iter().filter_map(|exe| selected_native.mfg_fg.get(exe)) {
-                            for file in plan.downloads()? {
-                                if !queue.iter().any(|queued| queued.id == file.id) {
-                                    queue.push(file);
-                                }
-                            }
                         }
                     }
                     if dlssg_native_options(scheme) {
@@ -3834,7 +3844,7 @@ impl Controller {
                 if !queue.is_empty() { c.send(Event::PayloadProgress(cloud::CloudProgress { transfer:rtx_fg_manager::transfer::Progress::plan(queue),proxy:String::new(),package_index:0,package_count:0 })); }
             }
             let mut errors = Vec::new();
-            for (primary, targets, game, scheme, version, series, proxies, options, overrides) in jobs {
+            for ((primary, targets, game, scheme, version, series, proxies, options, overrides), host) in jobs.into_iter().zip(host_plans) {
                 let catalog = catalog.for_release(&scheme, &version);
                 if cancel.load(Ordering::Relaxed) {
                     break;
@@ -3857,7 +3867,6 @@ impl Controller {
                 let mut opti_nr = None;
                 let mut opti_accel = None;
                 let mut renodx_sets = BTreeMap::new();
-                let mut mfg_sets = BTreeMap::new();
                 let prepared = if clean {
                     Ok(None)
                 } else {
@@ -3871,14 +3880,6 @@ impl Controller {
                                 &game.deployment_target(std::path::Path::new(exe)),
                                 &proxies, &scheme,
                             )?;
-                            if let Some(plan) = selected_native.mfg_fg.get(exe) {
-                                anyhow::ensure!(scheme == rtx_fg_manager::rtxmfg_upgrade::SCHEME, "安装计划已变化");
-                                let target = game.deployment_target(std::path::Path::new(exe));
-                                let plugin = proxies == [rtx_fg_manager::mfg_plugin::ENTRY];
-                                let files = plan.prepare(&target, &version, plugin,
-                                    catalog.prefer_github, &cancel, &mut runtime_progress)?;
-                                mfg_sets.insert(exe.clone(), files);
-                            }
                             if scheme == rtx_fg_manager::mfg_unlock::SCHEME {
                             let target = game.deployment_target(std::path::Path::new(exe));
                             let previous = core::record(&target.directory)?;
@@ -3942,7 +3943,7 @@ impl Controller {
                             &scheme,
                             series,
                             &proxies,
-                            game.mfg_host_entry() != rtx_fg_manager::mfg_nightly::EXISTING_ONLY,
+                            host?,
                             &cancel,
                             |p| c.send(Event::PayloadProgress(p)),
                         )
@@ -3991,9 +3992,6 @@ impl Controller {
                             )?;
                             c.send(Event::Progress("正在备份并安装补丁…".into()));
                             let mut files = payload.files.clone();
-                            if let Some(extra) = mfg_sets.remove(&exe) {
-                                extra.append_to(&mut files, &cancel)?;
-                            }
                             let context = rtx_fg_manager::presets::Context::new(
                                 &payload.scheme_id,
                                 &payload.policy,
@@ -6360,13 +6358,19 @@ mod tests {
             None,
             install,
         ));
-        let package = c
+        // An older share is pinned to its own archive, even when the current
+        // version has been updated. Mutate the pinned release before retry.
+        let release = c
             .catalog
-            .packages
+            .history
+            .get_mut(scheme)
+            .unwrap()
             .iter_mut()
-            .find(|p| p.scheme_id == scheme && !p.component)
+            .find(|group| group[0].release() == share.patch_version)
             .unwrap();
-        package.bytes += 1;
+        for package in std::sync::Arc::make_mut(release) {
+            package.bytes += 1;
+        }
         c.retry_operation(pending);
         assert!(!c.busy);
         assert!(c.warning.as_deref().is_some_and(|w| w.contains("已变化")));

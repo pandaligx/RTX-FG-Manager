@@ -221,15 +221,24 @@ pub fn preflight(
 pub fn read_ui_at(target: &core::DeploymentTarget) -> Result<Values> {
     let ui = read(&path(target, rtxmfg::UI_CONFIG)?)?.unwrap_or_default();
     let mut values = rtxmfg::read_ui(&ui)?;
-    if let Some(record) = core::record(&target.directory)?
-        && rtxmfg::asi::applies(&record)
-    {
-        let ini = read(&path(target, rtxmfg::asi::CONFIG)?)?.context("缺少 OptiScaler.ini")?;
-        values.extend(rtxmfg::asi::read(&ini)?);
-        values.extend(rtxmfg::asi::read_menu(
-            &ui,
-            record.config_name() == rtxmfg::MOD_CONFIG,
-        )?);
+    if let Some(record) = core::record(&target.directory)? {
+        if rtxmfg::asi::applies(&record) {
+            let ini = read(&path(target, rtxmfg::asi::CONFIG)?)?.context("缺少 OptiScaler.ini")?;
+            values.remove("rtx_feed_quality");
+            values.extend(rtxmfg::asi::read(&ini)?);
+            values.extend(rtxmfg::asi::read_menu(
+                &ui,
+                record.config_name() == rtxmfg::MOD_CONFIG,
+            )?);
+        }
+        if record
+            .upstream_version
+            .as_deref()
+            .or(record.payload_version.as_deref())
+            != Some("1.8.2")
+        {
+            values.retain(|k, _| !rtxmfg::is_182_key(k));
+        }
     }
     Ok(values)
 }

@@ -80,6 +80,7 @@ struct Recommendations {
     pending_share: bool,
     preview_expanded: bool,
     notes_expanded: bool,
+    note_palette_open: bool,
     preview_scroll: ScrollHandle,
     formatted_note: RefCell<Option<note_ui::Document>>,
     account: Entity<Account>,
@@ -246,6 +247,7 @@ impl Recommendations {
             pending_share,
             preview_expanded: true,
             notes_expanded: true,
+            note_palette_open: false,
             preview_scroll: ScrollHandle::default(),
             formatted_note: RefCell::new(None),
             account_generation: account.read(cx).generation,
@@ -623,6 +625,7 @@ impl Recommendations {
                     if !reload {
                         self.preview_scroll = ScrollHandle::default();
                         self.preview_expanded = true;
+                        self.note_palette_open = false;
                     }
                     self.mode = Mode::Share;
                 }
@@ -1834,17 +1837,49 @@ impl Recommendations {
     fn preview_sections(
         &self,
         recipe: &rec::Recipe,
+        original: &rec::Recipe,
         available: Option<&str>,
         compatible: bool,
         cx: &Context<Self>,
     ) -> Div {
-        div()
-            .v_flex()
-            .gap_3()
-            .min_w_0()
-            .flex_shrink_0()
-            .child(self.parameter_comparison(recipe, cx))
-            .child(self.runtime_inventory(recipe, available, compatible, cx))
+        let mut sections = div().v_flex().gap_3().min_w_0().flex_shrink_0();
+        if let Some(snapshot) = original
+            .presets
+            .as_ref()
+            .filter(|_| recipe.presets.is_none())
+        {
+            // Conversion was declined. The original card did include settings.
+            // Only name edits the selected version is definitely missing.
+            let mut fields = presets::parameters_for_scheme(&original.scheme, &snapshot.profile);
+            if original.mfg_asi.is_some() {
+                fields.extend(rtx_fg_manager::rtxmfg::asi::shared_fields());
+            }
+            let missing = snapshot
+                .changes()
+                .into_iter()
+                .filter(|(key, _, _)| {
+                    !recommendation_presets::supported(
+                        &snapshot.profile,
+                        key,
+                        &recipe.patch_version,
+                    )
+                })
+                .filter_map(|(key, _, _)| fields.iter().find(|p| p.key == key))
+                .map(|field| self.t(field.label))
+                .collect::<Vec<_>>();
+            if !missing.is_empty() {
+                sections = sections.child(
+                    div()
+                        .text_sm()
+                        .whitespace_normal()
+                        .text_color(cx.theme().foreground)
+                        .child(self.t("当前版本不支持的设置") + " · " + &missing.join(" / ")),
+                );
+            }
+        } else {
+            sections = sections.child(self.parameter_comparison(recipe, cx));
+        }
+        sections.child(self.runtime_inventory(recipe, available, compatible, cx))
     }
     fn card_date(&self, card: &rec::Card) -> String {
         let (label, stamp) = if card.has_update() {
@@ -3198,11 +3233,21 @@ impl Recommendations {
                 })
                 .children(plan.into_iter().flat_map(|p| &p.notices).map(|msg| {
                     div()
-                        .text_xs()
-                        .text_color(cx.theme().warning)
+                        .text_sm()
+                        .whitespace_normal()
+                        .pl_2()
+                        .border_l_2()
+                        .border_color(cx.theme().warning)
+                        .text_color(cx.theme().foreground)
                         .child(self.t(msg))
                 }))
-                .child(self.preview_sections(recipe, available.ok(), runtime_error.is_none(), cx));
+                .child(self.preview_sections(
+                    recipe,
+                    &card.content,
+                    available.ok(),
+                    runtime_error.is_none(),
+                    cx,
+                ));
             if changed
                 && recipe.presets.is_some()
                 && card
@@ -3238,21 +3283,8 @@ impl Recommendations {
                         "旧版垂直同步设置将转换；RTX 20 平滑运动从 Encore 1.5.1 起固定使用 V2。",
                     )));
             }
-            let needs_asi_patch = !self.selected_parts[0]
-                && recipe.mfg_asi.as_ref().is_some_and(|a| a.supplement)
-                && self.runtime_plan.as_ref().is_some_and(|p| {
-                    p.iter().any(|((kind, _), change)| {
-                        kind == recommendation_runtimes::MFG_ASI_SL
-                            && matches!(
-                                change.step,
-                                recommendation_runtimes::RuntimeStep::Install
-                                    | recommendation_runtimes::RuntimeStep::Mixed
-                            )
-                    })
-                });
             let runtime_notice = runtime_error
                 .as_deref()
-                .or(needs_asi_patch.then_some("补充帧生成需要同时勾选补丁方案"))
                 .or(blocked_here.then_some("当前游戏的部分运行库无法安装。"));
             if let Some(error) = runtime_notice
                 && self.selected_parts[2]
@@ -3340,11 +3372,10 @@ impl Recommendations {
                 );
                 return body;
             }
-            let has_runtimes = recipe.mfg_asi.as_ref().is_some_and(|a| a.supplement)
-                || recipe
-                    .runtimes
-                    .as_ref()
-                    .is_some_and(|r| !r.components.is_empty())
+            let has_runtimes = recipe
+                .runtimes
+                .as_ref()
+                .is_some_and(|r| !r.components.is_empty())
                 || recipe.neural_runtime == "310.9.16";
             let parts = self.selected_parts;
             let action = RecipeAction::Selected {

@@ -160,10 +160,10 @@ export function recipe(input) {
     exact(asi,['host','supplement']);
     need(input.scheme==='rtx40mfg-1.3.3-hf2' && input.entries.length===1 &&
       input.entries[0]==='OptiScaler/plugins/MFGUnlocker.asi' &&
-      ['1.7.3','1.8.0','1.8.1'].includes(input.patchVersion) &&
+      ['1.7.3','1.8.0','1.8.1','1.8.2'].includes(input.patchVersion) &&
       schemes['optiscaler-nr-presr-mfg'].includes(asi.host) &&
-      !Object.keys(presets?.values || {}).some(key=>key.startsWith('rtx_xemfg')) &&
-      typeof asi.supplement==='boolean' && (!asi.supplement || input.patchVersion!=='1.7.3'),
+      !Object.keys(presets?.values || {}).some(key=>key.startsWith('rtx_xemfg') || key==='rtx_feed_quality') &&
+      typeof asi.supplement==='boolean' && (!asi.supplement || ['1.8.0','1.8.1'].includes(input.patchVersion)),
       'invalid_mfg_asi');
   } else {
     need(!Object.keys(presets?.values || {}).some(key=>key.startsWith('rtx_asi_')),'invalid_mfg_asi');

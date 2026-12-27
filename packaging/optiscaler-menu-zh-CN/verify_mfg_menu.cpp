@@ -54,6 +54,12 @@ int main()
     CHECK(MenuZh::Find("MFG Unlocker") == "MFG 多帧生成");
     CHECK(MenuZh::Find("DLSSG Settings") == "DLSS 帧生成设置");
     CHECK(MenuZh::Find("Save Settings") == "保存设置");
+    CHECK(MenuZh::Find("Applies immediately") == "立即生效");
+    CHECK(MenuZh::Find("Needs a restart") == "需重启游戏");
+    CHECK(MenuZh::Find("FG Overlap (experimental)") == "帧生成并行处理（实验性）");
+    CHECK(MenuZh::Find("Can't switch: %s.", true) == "切换失败，%s。");
+    CHECK(MenuZh::Find("%s active, but currently not used by the game\nPlease load into the game", true)
+              .starts_with("%s 已加载"));
     CHECK(!MenuZh::Find("Save failed. Check write access to RTX40MFG-UI.ini.").empty());
     const char* unknown = "Unlisted label###id";
     const char* start = unknown;

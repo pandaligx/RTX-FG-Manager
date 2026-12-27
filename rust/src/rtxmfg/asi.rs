@@ -16,7 +16,7 @@ pub(crate) fn applies(record: &core::Record) -> bool {
                 .upstream_version
                 .as_deref()
                 .or(record.payload_version.as_deref()),
-            Some("1.7.3" | "1.8.0" | "1.8.1")
+            Some(v) if super::sharing::supported(v)
         )
 }
 
@@ -137,6 +137,43 @@ pub fn fields() -> Vec<Parameter> {
             "Enabled",
             "OptiScaler 帧生成",
             switch(),
+        ),
+        field(
+            "rtx_asi_live",
+            "FrameGen",
+            "LiveSwitching",
+            "游戏内切换帧生成",
+            switch(),
+        ),
+        field(
+            "rtx_asi_overlap",
+            "FrameGen",
+            "Overlap",
+            "并行生成下一帧",
+            vec![
+                ("auto", "自动"),
+                ("off", "关闭"),
+                ("afterfirstframe", "生成第一帧后（3X 起）"),
+                ("aftercapture", "采集后立即开始（2X 起）"),
+            ],
+        ),
+        field(
+            "rtx_asi_overlap_max",
+            "FrameGen",
+            "OverlapMaxFrames",
+            "并行帧数上限",
+            vec![
+                ("auto", "自动"),
+                ("0", "不限制"),
+                ("1", "1"),
+                ("2", "2"),
+                ("3", "3"),
+                ("4", "4"),
+                ("5", "5"),
+                ("6", "6"),
+                ("7", "7"),
+                ("8", "8"),
+            ],
         ),
         field(
             "rtx_asi_output",
@@ -281,6 +318,9 @@ pub fn shared_fields() -> impl Iterator<Item = Parameter> {
         matches!(
             p.key,
             ENABLED
+                | "rtx_asi_live"
+                | "rtx_asi_overlap"
+                | "rtx_asi_overlap_max"
                 | "rtx_asi_output"
                 | "rtx_asi_provider"
                 | "rtx_asi_dlssg"
@@ -304,6 +344,14 @@ pub fn shared_fields() -> impl Iterator<Item = Parameter> {
 pub fn visible(key: &str, values: &Values) -> bool {
     let output = values.get("rtx_asi_output").map(String::as_str);
     match key {
+        "rtx_asi_overlap" => output == Some("DLSSG"),
+        "rtx_asi_overlap_max" => {
+            output == Some("DLSSG")
+                && matches!(
+                    values.get("rtx_asi_overlap").map(String::as_str),
+                    Some("afterfirstframe" | "aftercapture")
+                )
+        }
         "rtx_asi_scene_mode" | "rtx_asi_scene_jitter" => {
             values.get(INPUT).is_some_and(|v| v == "MFGUnlocker")
                 && values.get("rtx_asi_scene_dlss").is_some_and(|v| v == "1")

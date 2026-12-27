@@ -17,7 +17,7 @@ try {
   const headers={'x-rtxfg-feedback':'16','x-rtxfg-renodx':'1','x-rtxfg-renodx-21':'1',
     'x-rtxfg-mfg171':'1','x-rtxfg-mfg172':'1','x-rtxfg-native-streamline':'1',
     'x-rtxfg-yanyun-nr':'1','x-rtxfg-optiscaler-sl':'1',
-    accept:'application/json, application/vnd.rtxfg.cards-v2+json, application/vnd.rtxfg.mfg180+json, application/vnd.rtxfg.mfg-asi-v1+json'};
+    accept:'application/json, application/vnd.rtxfg.cards-v2+json, application/vnd.rtxfg.mfg180+json, application/vnd.rtxfg.mfg-asi-v1+json, application/vnd.rtxfg.mfg182-v1+json'};
   const call=(method,path,body,extra={})=>api({method,url:new URL(path,'http://localhost'),
     body,ip:'fixture',headers:{...headers,...extra}});
   const {challenge}=await call('POST','/v1/auth/code',{email:'player@example.com'});

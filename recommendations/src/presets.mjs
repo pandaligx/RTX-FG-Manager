@@ -41,6 +41,10 @@ export function presetSnapshot(input,scheme,version){
         && (!f.integer || /^\d+$/.test(value)) && (minimum==null || n>=minimum) && (f.max==null || n<=f.max),'invalid_preset_value');
     }
   }
+  if(input.profile==='rtxmfg_universal_133') for(const values of [input.values,input.defaults]){
+    if (values.rtx_dlss_low!==undefined && values.rtx_dlss_high!==undefined)
+      need(Number(values.rtx_dlss_low)<=Number(values.rtx_dlss_high),'invalid_preset_combination');
+  }
   if(input.profile==='mfg_vulkan_sm86_7') for(const values of [input.values,input.defaults]){
     need(Number(values.force_multiplier||0)<=Number(values.max_interpolated_frames||5)+1,'invalid_preset_combination');
   }

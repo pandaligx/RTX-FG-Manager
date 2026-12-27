@@ -222,3 +222,76 @@ Natural D10 (default): Natural sharpening.\nCrisp D10 p50: Stronger.\n(fp16 pack
 Before the overlay's scale, the far left is the menu's font size	叠加层缩放前的字号。最左侧与菜单字号相同。
 Overrides the game's Vulkan present mode, the game recreates its swapchain to apply it.\n\nImmediate: no V-Sync, tears.\nMailbox: no tearing, newest frame replaces the queued one.\nFIFO: V-Sync.\nFIFO Relaxed: V-Sync, tears when below the refresh rate.\nFIFO Latest Ready: V-Sync, shows the newest ready frame at each refresh.\n\nMailbox and FIFO Latest Ready can drop generated frames above the refresh rate.\nOnly modes the display supports are listed.	覆盖 Vulkan 呈现模式，游戏会重建交换链。\n立即：无垂直同步，可能撕裂。邮箱：无撕裂，新帧取代队列中的旧帧。\nFIFO：垂直同步。宽松 FIFO：低于刷新率时可能撕裂。\nFIFO 最新就绪：每次刷新显示最新就绪帧。\n邮箱和 FIFO 最新就绪可能丢弃超过刷新率的生成帧。只列出显示器支持的模式。
 Compatibility list, known issues and FG options explained	兼容列表、已知问题与帧生成选项说明
+Overlap	并行处理
+Max overlapped frames	最多并行帧数
+Turned on while the game runs: frame pacing is off.\nSave the settings and restart the game.	游戏运行时已启用，帧间隔控制尚未生效。\n请保存设置并重启游戏。
+Switching FG, the game can freeze for a moment...	正在切换帧生成，游戏可能会短暂停顿…
+Fullscreen Menu Detection	检测全屏菜单
+Lets DLSSG turn itself off when it detects a fullscreen menu\nMight not detect every menu\nGreyed out while there's no UI texture	检测到全屏菜单时暂停 DLSS 帧生成。\n部分菜单可能无法识别。\n未获取到界面纹理时不可用。
+vkd3d-proton pacing: %s, %s	vkd3d-proton 帧间隔控制：%s，%s
+Fixed rate: shows every frame at the time OptiScaler gives it\nSmoothed frame time: used for the multipliers\n\nThe compositor holds the frames with Wine's Wayland driver,\nwith Xwayland vkd3d-proton does	固定速率按 OptiScaler 指定的时间显示每帧。\n平滑帧时间用于多倍帧生成。\n\nWine 的 Wayland 驱动由合成器排队，\nXwayland 则由 vkd3d-proton 排队。
+Driver pacing: %s, %s	驱动帧间隔控制：%s，%s
+Adaptive mode: smooths the frame time, used for the multipliers\non DX12 below the display's refresh rate\nFrame index mode: follows the last frame time, used for the rest\n\nHardware flip queue: the display hardware holds the frames\nDriver timer: the driver holds them, the hardware flip queue\nneeds Windows 11 22H2 or later	自适应模式可平滑帧时间，适用于 DX12 下低于显示器刷新率的多倍帧生成。\n其他情况采用帧索引模式，沿用上一帧的时间。\n\n硬件翻转队列由显示硬件控制，需 Windows 11 22H2 或更高版本。\n驱动计时器由驱动控制。
+Uneven by %.2f ms	平均偏差 %.2f 毫秒
+How much the time between two shown frames differs\nfrom the usual one on average, as the driver reports it	驱动报告的相邻两帧显示间隔与常规间隔的平均偏差。
+Driver pacing: refused, paced by OptiScaler (%d)	驱动未接受请求，改由 OptiScaler 控制帧间隔（%d）
+Frame pacing is disabled in the driver or not supported.	驱动未启用帧间隔控制或不支持该功能。
+Too many generated frames for the driver.	生成帧数超出驱动支持范围。
+The driver doesn't support the pacing mode.	驱动不支持此帧间隔模式。
+The window is composed by Windows. Try closing overlays and windows on top of the game.	Windows 正在合成窗口。可尝试关闭其他叠加层和置顶窗口。
+Another app is using the driver's pacing, only one per GPU can.	其他应用正在使用驱动的帧间隔控制。每张显卡同时只支持一个应用。
+Driver pacing: refused, paced by OptiScaler (%08X, status %u)	驱动未接受请求，改由 OptiScaler 控制帧间隔（%08X，状态 %u）
+Also shows for a moment after the settings change	更改设置后也会短暂显示。
+Flip metering is disabled in the driver or not supported.	驱动未启用翻转计量或不支持该功能。
+Another app is using the driver's flip metering, only one per GPU can.	其他应用正在使用驱动的翻转计量。每张显卡同时只支持一个应用。
+HUDFix needs a start with OptiFG as the FG Input, or with HUDFix=true in the ini	使用 HUD 修复时，启动前须将帧生成输入设为 OptiFG，或在 INI 中设置 HUDFix=true。
+Natural D10\nBalanced sharpening with a natural look.\nTrained on HDR photos and synthetic scenes with simulated TAA.\n\nB50-E1\nFewer dark outlines and a higher strength range.\nTrained using a blend of Natural-V4p2 and a DLSS M teacher.\n\nCrisp D10 p50\nStronger sharpening for a crisper image.\nTrained on the same data as Natural, with sharper targets.	Natural D10\n自然、均衡的锐化，使用 HDR 照片和模拟 TAA 的合成场景训练。\n\nB50-E1\n减少暗边，支持更高强度。使用 Natural-V4p2 与 DLSS M 教师模型训练。\n\nCrisp D10 p50\n锐化更强。与 Natural 使用相同数据，目标画面更锐利。
+Light	轻度
+Texture Strength	纹理强度
+Brings out fine texture on top of the sharpening.\nDoesn't depend on Strength, it also works when that's 0.\n\n0 is off, 1.5 is light, 2.9 is strong.	在锐化之外增强细节。即便锐化强度为零也可单独使用。\n\n0 为关闭，1.5 为轻度，2.9 为强。
+Limiter Preset	限制器预设
+Delete key cycles the presets.\n\nPRODUCTION: Low-P, HC and HM on\nLOW-P OFF: only Low-P disabled\nALL OFF: Low-P, HC and HM disabled	按 Delete 键循环切换预设。\n\n标准：开启 Low-P、HC 和 HM\n关闭 Low-P：仅禁用 Low-P\n全部关闭：禁用 Low-P、HC 和 HM
+Used instead of Strength and the game's value while this preset is active.\nFollows Strength until it's changed.	启用此预设后将覆盖锐化强度和游戏内设置。\n修改前沿用当前锐化强度。
+Upscalers (%zu): %.2fms (avg: %.2fms)	超分辨率（%zu 个）：%.2f 毫秒（平均 %.2f 毫秒）
+Upscaler #%u, %ux%u	超分辨率 #%u，%ux%u
+Upscaler #%u	超分辨率 #%u
+\nTurn the game's FSR FG off and on again after picking it	\n选择后，请在游戏内关闭再开启 FSR 帧生成。
+Aggressive (2X too)	激进（含 2X）
+Applies immediately	立即生效
+Can't switch: %s.	切换失败，%s。
+Default option.\nThe fastest one, good enough up to a ratio of 2.0.\nBicubic is used above that.	默认选项。\n速度最快，适合不超过 2.0 的比例。\n更高比例使用双三次插值。
+FG Overlap (experimental)	帧生成并行处理（实验性）
+Inputs are copied by OptiScaler (uses more VRAM)	由 OptiScaler 复制输入，显存用量较高
+Inputs are copied by the FG replacement	由帧生成替代组件复制输入
+Instances	实例
+Limiters: %s	限制器：%s
+Needs a restart	需重启游戏
+No limit	不限制
+Not available while the reprojection is on	开启重投影时不可用
+Not available with NVIDIA's own DLSSG, pick an FG Nvngx Replacement	原生 DLSSG 不支持此项，请选择帧生成替代组件
+Not available with this FG Nvngx Replacement	当前帧生成替代组件不支持此项
+Only matters at 5X and up: overlapping more generated frames\nthan this tends to lower the frame rate. Default 3.	仅影响 5X 及以上。并行处理过多生成帧可能降低帧率，默认 3 帧。
+Safe (3X and up)	稳妥（3X 及以上）
+Show Preset Name	显示预设名称
+Smooth, without halos around edges.\nSofter than Lanczos3, but cheaper.	边缘平滑无光晕。比 Lanczos3 柔和，开销也更低。
+Starts the game's next frame while the generated frames are still being made.\nCan raise the frame rate when the GPU is the limit.	在插帧期间开始渲染下一帧。\n当性能受限于显卡时，可能提高帧率。
+Strength %s	强度 %s
+The game runs multiple upscalers at the same time:	游戏正在同时运行多个超分辨率实例：
+The sharpest image, but also the heaviest on the GPU.\nCan have slight halos around edges.	画面最锐利，显卡开销也最高。\n边缘可能出现轻微光晕。
+The softest image, but with the least moire.\nCheaper than Bicubic.	画面最柔和，摩尔纹最少，开销低于双三次插值。
+XeFG starts again with the new low latency output...	正在使用新的低延迟输出重启 XeFG…
+driver timer	驱动计时器
+fixed rate	固定速率
+hardware flip queue	硬件翻转队列
+held by the compositor	由合成器排队
+held by vkd3d-proton	由 vkd3d-proton 排队
+smoothed frame time	平滑帧时间
+Starts the game's next frame while the generated frames are still being made.\nCan raise the frame rate when the GPU is the limit.\n\nSafe: the game goes on after the first generated frame.\nAggressive: it goes on right away. Glitches in generated frames?\nUse Safe.	在插帧期间开始渲染下一帧。\n当性能受限于显卡时，可能提高帧率。\n\n稳妥模式在第一张插帧完成后继续，激进模式会立即继续。\n如有画面异常，请选稳妥模式。
+Starts the game's next frame while the generated frames are still being made.\nCan raise the frame rate when the GPU is the limit.\nTurns on after a few frames, with one short FG restart.	在插帧期间开始渲染下一帧。\n当性能受限于显卡时，可能提高帧率。\n数帧后生效，期间帧生成会短暂重启。
+%s active, but currently not used by the game\nPlease load into the game	%s 已加载，游戏暂未使用\n进入实际场景后仍无变化，请检查游戏内抗锯齿或超分设置。
+The max frame multiplier the game offers can stay limited\nto what was available at startup until a restart	可用的最高倍率可能仍受启动时的设置限制，重启游戏后更新。
+Can't switch to %s, %s.\nStaying on %s.	无法切换至 %s，%s。\n继续使用 %s。
+it can't be loaded	无法加载该组件
+it doesn't support Vulkan	该组件不支持 Vulkan
+it doesn't support DX12	该组件不支持 DX12
+the game runs in exclusive fullscreen, use borderless	请将独占全屏改为无边框模式

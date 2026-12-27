@@ -13,6 +13,7 @@ use gpui_component::{
     input::{Input, InputEvent, InputState},
     menu::{ContextMenuExt, DropdownMenu, PopupMenuItem},
     resizable::{ResizableState, h_resizable, resizable_panel},
+    scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode},
     select::{Select, SelectEvent, SelectItem, SelectState},
     slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
@@ -455,7 +456,10 @@ impl Manager {
             _subscription: subscription,
             split_state,
             _split_subscription: split_subscription,
-            scroll: ListState::new(0, ListAlignment::Top, px(200.)),
+            // Include offscreen games in the thumb from the first frame.
+            // Multi-directory rows replace the estimate as they are measured.
+            scroll: ListState::new(0, ListAlignment::Top, px(200.))
+                .with_uniform_item_height(window.rem_size() * 4.5),
             filtered: GameFilter::default(),
             theme_choice,
             language,
@@ -1787,7 +1791,7 @@ impl Manager {
         style.font_family = cx.theme().font_family.clone();
         // Use GPUI's cached glyph runs so proportional and CJK labels are
         // measured in the actual UI font, even on mixed-language desktops.
-        let bar = LibraryBar::fit(pane_rems, selected, |key| {
+        let bar = LibraryBar::fit(pane_rems, selected, self.search_open, |key| {
             let label = self.t(key);
             let run = style.to_run(label.len());
             let line = window
@@ -1804,11 +1808,7 @@ impl Manager {
             (false, false) => "全选搜索结果",
             (false, true) => "取消全选搜索结果",
         });
-        let search_label = self.t(if self.search_open {
-            "收起搜索"
-        } else {
-            "搜索游戏"
-        });
+        let search_label = self.t("搜索游戏");
         let mut actions = Toolbar::new("library-actions")
             .small()
             .p_0()
@@ -1829,20 +1829,22 @@ impl Manager {
                         gpui::assets::IconName::ListChecks
                     }),
             )
-            .content(
+            .content(if self.search_open {
+                self.library_search(bar.search_width, cx).into_any_element()
+            } else {
                 Button::new("toggle-library-search")
                     .track_focus(&self.search_toggle)
                     .small()
                     .focus_ring(crate::ui_focus::visible(cx))
-                    .aria_expanded(self.search_open)
-                    .selected(self.search_open)
+                    .aria_expanded(false)
                     .accessibility_label(search_label.clone())
                     .tooltip(search_label)
                     .icon(IconName::Search)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.set_library_search(!this.search_open, window, cx);
-                    })),
-            )
+                        this.set_library_search(true, window, cx);
+                    }))
+                    .into_any_element()
+            })
             .content(div().w_px().h_4().bg(cx.theme().border))
             .content(self.scan_button(bar.primary, cx))
             .content(self.add_game_button(bar.primary, cx));
@@ -1883,70 +1885,31 @@ impl Manager {
         }
         actions
     }
-    fn floating_library_search(&self, cx: &Context<Self>) -> Div {
+    fn library_search(&self, width: f32, cx: &Context<Self>) -> Stateful<Div> {
         let close_label = self.t("收起搜索");
-        // Keep the content-sized surface above the list. Only the field and
-        // close button intercept clicks, leaving the rest of the list usable.
         div()
-            .absolute()
-            .left_4()
-            .right_4()
-            .bottom_4()
-            .h_flex()
-            .justify_center()
+            .id("library-search-surface")
+            .w(rems(width))
+            .min_w_0()
+            .on_action(
+                cx.listener(|this, _: &gpui_component::input::Escape, window, cx| {
+                    this.set_library_search(false, window, cx);
+                }),
+            )
             .child(
-                div()
-                    .id("library-search-surface")
-                    .occlude()
-                    .h_flex()
+                Input::new(&self.search)
+                    .small()
+                    .aria_label(self.t("搜索游戏"))
                     .w_full()
-                    .max_w(rems(24.))
-                    .min_w_0()
-                    .gap_2()
-                    .pl_3()
-                    .pr_1()
-                    .py_1()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().popover)
-                    .text_color(cx.theme().popover_foreground)
-                    .shadow_md()
-                    .on_action(cx.listener(
-                        |this, _: &gpui_component::input::Escape, window, cx| {
-                            this.set_library_search(false, window, cx);
-                        },
-                    ))
-                    .on_mouse_down_out({
-                        let search = self.search.clone();
-                        move |_, window, cx| {
-                            let focus = search.focus_handle(cx);
-                            window.defer(cx, move |window, cx| {
-                                if focus.is_focused(window) {
-                                    window.blur(cx);
-                                }
-                            });
-                        }
-                    })
-                    .child(
+                    .cleanable(false)
+                    .prefix(
                         Icon::new(IconName::Search)
                             .small()
                             .text_color(cx.theme().muted_foreground),
                     )
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.search)
-                                .aria_label(self.t("搜索游戏"))
-                                .appearance(false)
-                                .bordered(false)
-                                .focus_ring(false)
-                                .cleanable(false)
-                                .w_full(),
-                        ),
-                    )
-                    .child(
+                    .suffix(
                         Button::new("close-library-search")
-                            .small()
+                            .xsmall()
                             .ghost()
                             .focus_ring(crate::ui_focus::visible(cx))
                             .accessibility_label(close_label.clone())
@@ -1996,21 +1959,27 @@ impl Manager {
                     })),
             );
         } else {
+            let games = list(
+                self.scroll.clone(),
+                cx.processor(|this, i, _, cx| this.game_row(this.filtered.indices[i], i + 1, cx)),
+            )
+            .flex_1()
+            .min_h_0()
+            .pr_3();
             card = card.child(
-                list(
-                    self.scroll.clone(),
-                    cx.processor(|this, i, window, cx| {
-                        this.game_row(this.filtered.indices[i], window, cx)
-                    }),
-                )
-                .flex_1()
-                // Extra scroll range lets the last row clear the floating field.
-                .when(self.search_open, |list| list.pb(rems(3.25)))
-                .min_h_0(),
+                div()
+                    .relative()
+                    .v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(games)
+                    .child(
+                        div().absolute().inset_0().child(
+                            Scrollbar::vertical(&LibraryScrollbar(self.scroll.clone()))
+                                .mode(ScrollbarMode::Always),
+                        ),
+                    ),
             );
-        }
-        if self.search_open {
-            card = card.child(self.floating_library_search(cx));
         }
         card.into_any_element()
     }
@@ -2119,7 +2088,7 @@ impl Manager {
             .child(self.t(&label))
             .into_any_element()
     }
-    fn game_row(&self, index: usize, _window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn game_row(&self, index: usize, ordinal: usize, cx: &Context<Self>) -> AnyElement {
         let game = &self.c.games[index];
         let directories = game_directories(game);
         let preset_exe = game.exe.clone();
@@ -2302,8 +2271,7 @@ impl Manager {
                                     .truncate()
                                     .text_sm()
                                     .font_weight(FontWeight::MEDIUM)
-                                    .truncate()
-                                    .child(self.c.game_name(game)),
+                                    .child(format!("{ordinal}. {}", self.c.game_name(game))),
                             )
                             .child(
                                 div()
@@ -2600,6 +2568,18 @@ impl Manager {
                 parameters = host;
             }
             for mut param in parameters {
+                if rtx_fg_manager::rtxmfg::is_182_key(param.key)
+                    && (mfg_version
+                        .as_ref()
+                        .is_none_or(|v| *v < semver::Version::new(1, 8, 2))
+                        || (plugin && param.key == "rtx_feed_quality")
+                        || (matches!(
+                            param.key,
+                            "rtx_dlss_low" | "rtx_dlss_high" | "rtx_dlss_percent"
+                        ) && !context.parameter_enabled(param.key, &options)))
+                {
+                    continue;
+                }
                 if asi::local(param.key) && options.get(param.key).is_some_and(|v| v == "custom") {
                     param.choices.push(("custom", "自定义"));
                 }
@@ -2795,6 +2775,9 @@ impl Manager {
                         && !matches!(
                             param.key,
                             "rtx_asi_scene_jitter"
+                                | "rtx_asi_live"
+                                | "rtx_asi_overlap"
+                                | "rtx_asi_overlap_max"
                                 | "rtx_asi_fps_limit"
                                 | "rtx_asi_plugins"
                                 | "rtx_asi_reflex"
@@ -3260,6 +3243,7 @@ impl Manager {
                         }
                         EXISTING_ONLY => "需要游戏已安装 OptiScaler 10 nightly-20261122 或更新版。",
                         "OptiScaler.asi" => "OptiScaler.asi 需要游戏已有 ASI 加载器。",
+                        _ if modern_mfg => "自动安装 OptiScaler，按需补齐 DLSS 超分组件。",
                         _ => "按所选文件名安装配套的 OptiScaler。",
                     };
                     panel = panel
@@ -4310,6 +4294,9 @@ impl Manager {
         if let Some(exe) = &self.c.focus {
             let game = self.c.games.iter().find(|g| &g.exe == exe);
             let probe = self.c.evidence.get(exe).and_then(Option::as_ref);
+            // The scanner excludes OptiScaler/streamline. Its private DLLs
+            // are not evidence of native DLSS support in the game.
+            let mfg = self.c.cloud_scheme() == rtx_fg_manager::rtxmfg_upgrade::SCHEME;
             let (dlss, anti) = match probe {
                 Some(p) => (
                     if p.frame_generation
@@ -4324,10 +4311,14 @@ impl Manager {
                         }
                     } else if p.super_resolution {
                         "DLSS：超分辨率"
-                    } else if p.super_resolution_plugin {
+                    } else if p.super_resolution_plugin && !mfg {
                         "DLSS：组件不完整"
                     } else if p.limited {
                         "DLSS：检测未完成"
+                    } else if p.super_resolution_plugin {
+                        "游戏自带 DLSS：仅检测到超分插件"
+                    } else if mfg {
+                        "游戏自带 DLSS：未检测到"
                     } else {
                         "DLSS：未检测到"
                     },
@@ -5982,18 +5973,54 @@ fn preferred_font_size(state: &Value) -> f32 {
         .round()
         .clamp(12., 18.) as f32
 }
+/// Unseen rows have estimated heights. When the thumb reaches the end, anchor
+/// to the last row, even if wrapped paths make it taller than the estimate.
+#[derive(Clone)]
+struct LibraryScrollbar(ListState);
+impl ScrollbarHandle for LibraryScrollbar {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        self.0.viewport_bounds()
+    }
+    fn offset(&self) -> Point<Pixels> {
+        self.0.offset()
+    }
+    fn content_size(&self) -> gpui::Size<Pixels> {
+        self.0.content_size()
+    }
+    fn set_offset(&self, offset: Point<Pixels>) {
+        let end = self.0.max_offset_for_scrollbar().y;
+        if end > px(0.) && -offset.y >= end - px(1.) {
+            self.0.scroll_to_end();
+        } else {
+            self.0.set_offset_from_scrollbar(offset);
+        }
+    }
+    fn start_drag(&self) {
+        self.0.scrollbar_drag_started();
+    }
+    fn end_drag(&self) {
+        self.0.scrollbar_drag_ended();
+    }
+}
+
 /// All dimensions in rem so the library follows both the pane splitter and font size.
 struct LibraryBar {
+    search_width: f32,
     primary: bool,
     secondary: bool,
     overflow: bool,
 }
 impl LibraryBar {
-    fn fit(pane: f32, selected: bool, measure: impl Fn(&str) -> f32) -> Self {
-        // The two leading icons, divider, split buttons and actions have a
-        // fixed footprint. Opening the floating search never resizes them.
+    fn fit(pane: f32, selected: bool, search: bool, measure: impl Fn(&str) -> f32) -> Self {
+        // Replace just the magnifier. Reserve space for the two split buttons
+        // and overflow menu, then fit action labels in the remaining width.
+        let search_width = if search {
+            (pane - 13.).clamp(7., 16.)
+        } else {
+            1.5
+        };
         let icons = 17. + if selected { 1.875 } else { 0. };
-        let available = pane - 2.;
+        let available = pane - 2. - (search_width - 1.5);
         let overflow = available < icons;
         let label = |name: &str| measure(name) + 0.875;
         let with_primary = icons + label("扫描") + label("添加游戏");
@@ -6006,6 +6033,7 @@ impl LibraryBar {
                     + label("移除游戏")
                     + if selected { label("批量操作") } else { 0. };
         Self {
+            search_width,
             primary,
             secondary,
             overflow,
@@ -6082,6 +6110,7 @@ mod layout_tests {
             ("1.7.3", true),
             ("1.8.0", true),
             ("1.8.1", true),
+            ("1.8.2", true),
         ] {
             let package = c
                 .releases(rtxmfg_upgrade::SCHEME)
@@ -6102,7 +6131,10 @@ mod layout_tests {
                 rtxmfg::scene_feed(Some(version)),
                 version.starts_with("1.8.")
             );
-            assert_eq!(rtxmfg::vulkan_feed(Some(version)), version == "1.8.1");
+            assert_eq!(
+                rtxmfg::vulkan_feed(Some(version)),
+                matches!(version, "1.8.1" | "1.8.2")
+            );
         }
         let dlls = ["version.dll", "winmm.dll", "dxgi.dll"].map(str::to_owned);
         assert_eq!(super::mfg_dll_summary(&dlls[..1]), "version.dll");
@@ -6132,7 +6164,7 @@ mod layout_tests {
     fn toolbar_keeps_the_leading_icons_and_fits_localized_action_labels() {
         for label_rem in [0.875, 1.25, 2.5] {
             let fit = |pane, checked| {
-                super::LibraryBar::fit(pane, checked, |text| {
+                super::LibraryBar::fit(pane, checked, false, |text| {
                     assert!(!matches!(text, "搜索游戏" | "全选" | "收起搜索"));
                     text.chars().count() as f32 * label_rem
                 })
@@ -6151,6 +6183,17 @@ mod layout_tests {
             } else {
                 assert!(!fit(48., true).secondary);
             }
+        }
+    }
+    #[test]
+    fn inline_search_reserves_room_for_actions_at_every_pane_size() {
+        for selected in [false, true] {
+            let fit = |pane| super::LibraryBar::fit(pane, selected, true, |_| 2.);
+            let narrow = fit(20.);
+            assert!(narrow.overflow && !narrow.primary && !narrow.secondary);
+            assert_eq!(narrow.search_width, 7.);
+            assert_eq!(fit(30.).search_width, 16.);
+            assert!(fit(68.).secondary);
         }
     }
     #[test]
