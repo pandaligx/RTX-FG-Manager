@@ -562,6 +562,113 @@ mod tests {
     use super::*;
 
     #[test]
+    fn precision_and_switches_preserve_the_menu() -> Result<()> {
+        let data = b"[FrameGen]\r\nFGInput=plUGin\r\nCustomFGInput=mFGunLOCKer\r\n[Framerate]\r\nFramerateLimit=1000.000000\r\n";
+        assert_eq!(read(data)?[INPUT], "MFGUnlocker");
+        for engine in [
+            "NoFG", "Upscaler", "DLSSG", "NvngxFG", "FSRFG", "FSRFG30", "XeFG",
+        ] {
+            let encoded = format!("[FrameGen]\r\nFGInput={}\r\n", engine.to_ascii_lowercase());
+            assert_eq!(read(encoded.as_bytes())?[INPUT], engine);
+        }
+        let key = "rtx_asi_fps_limit";
+        for (raw, canonical) in [
+            ("0.000000", "0"),
+            ("60.000000", "60"),
+            ("143.500000", "143.5"),
+            ("240.001000", "240.001"),
+            ("1000.000000", "1000"),
+        ] {
+            assert_eq!(fps_value(key, raw), Some(canonical));
+            let v = Values::from([(key.into(), raw.into())]);
+            let encoded = configure(b"[Player]\nGamma=0.75\n", &v)?;
+            let ini = std::str::from_utf8(&encoded)?;
+            assert_eq!(
+                diagnostics::ini_value(ini, "Framerate", "FramerateLimit")?.as_deref(),
+                Some(canonical)
+            );
+            assert_eq!(read(&encoded)?[key], canonical);
+            assert!(ini.contains("[Player]\nGamma=0.75\n"));
+        }
+        let keep = Values::from([("rtx_asi_provider".into(), "custom".into())]);
+        assert_eq!(configure(data, &keep)?, data);
+        Ok(())
+    }
+
+    #[test]
+    fn route_drives_visibility_and_portability() {
+        for output in ["DLSSG", "XeFG", "auto", "FSRFG", "NoFG"] {
+            for overlap in ["aftercapture", "afterfirstframe", "off", "auto"] {
+                for active in ["true", "false", "auto"] {
+                    for dynamic in ["true", "false", "auto"] {
+                        let mut values = Values::new();
+                        for (key, v) in [
+                            ("rtx_asi_output", output),
+                            ("rtx_asi_overlap", overlap),
+                            ("rtx_asi_xe_dynamic", dynamic),
+                            ("rtx_asi_dlss_override_dynamic", active),
+                            ("rtx_asi_dlss_dynamic", dynamic),
+                        ] {
+                            values.insert(key.into(), v.into());
+                        }
+                        assert_eq!(visible("rtx_asi_overlap", &values), output == "DLSSG");
+                        assert_eq!(
+                            visible("rtx_asi_overlap_max", &values),
+                            output == "DLSSG" && overlap.starts_with("after")
+                        );
+                        assert_eq!(
+                            visible("rtx_asi_xe_target", &values),
+                            output == "XeFG" && dynamic == "true"
+                        );
+                        assert_eq!(
+                            visible("rtx_asi_dlss_dynamic", &values),
+                            output == "DLSSG" && active == "true"
+                        );
+                        assert_eq!(
+                            visible("rtx_asi_dlss_target", &values),
+                            output == "DLSSG" && active == "true" && dynamic == "true"
+                        );
+                    }
+                }
+            }
+        }
+        for input in ["MFGUnlocker", "DLSSG", "Upscaler"] {
+            for enabled in ["0", "1"] {
+                let v = Values::from([
+                    (INPUT.into(), input.into()),
+                    ("rtx_asi_scene_dlss".into(), enabled.into()),
+                ]);
+                assert_eq!(
+                    visible("rtx_asi_scene_mode", &v),
+                    input == "MFGUnlocker" && enabled == "1"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_selectable_asi_values_round_trip() -> Result<()> {
+        for field in fields() {
+            for (choice, _) in field.choices {
+                let v = Values::from([(field.key.into(), choice.into())]);
+                let bytes = configure(b"; player\n", &v)?;
+                let actual = read(&bytes)?;
+                assert_eq!(actual[field.key], choice, "{}", field.key);
+                assert_eq!(configure(&bytes, &v)?, bytes);
+            }
+        }
+        for field in menu_fields() {
+            for (choice, _) in field.choices {
+                let v = Values::from([(field.key.into(), choice.into())]);
+                let bytes = configure_menu(b"; player\n", &v)?;
+                assert_eq!(read_menu(&bytes, true)?[field.key], choice, "{}", field.key);
+                assert_eq!(configure_menu(&bytes, &v)?, bytes);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn builtin_outputs_and_game_saved_vrr_limit_are_portable() -> Result<()> {
         let saved = b"[FrameGen]\nFGOutput=FSRFG\nFGNvngxReplacement=FFX\n[Framerate]\nFramerateLimit=119.880000\n";
         let values = read(saved)?;

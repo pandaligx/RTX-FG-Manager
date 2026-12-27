@@ -663,6 +663,23 @@ pub fn apply(ticket: &Path) -> Result<()> {
 mod download_tests {
     use super::*;
 
+    #[test]
+    fn cancellation_is_checked_before_every_fetch() {
+        for choice in ["auto", "github"] {
+            for stop in 0..3 {
+                let mut calls = 0;
+                let cancel = AtomicBool::new(stop == 0);
+                let value = check_with_fetch(choice, &cancel, &mut |_, flag| {
+                    calls += 1;
+                    flag.store(calls == stop, Ordering::Relaxed);
+                    anyhow::bail!("offline failure")
+                });
+                assert_eq!(calls, stop);
+                assert!(value.unwrap_err().to_string().contains("取消"));
+            }
+        }
+    }
+
     fn checked_github_manifest() -> Manifest {
         Manifest {
             schema: 1,

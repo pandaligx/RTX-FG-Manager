@@ -1,5 +1,6 @@
 //! Silver Palace's UE settings belong to the game, not to the patch archive.
 //! Only the installed original bugfix2 client owns this reversible adjustment.
+use crate::diagnostics::IniSyntax;
 use crate::{core, diagnostics, presets, upstream040, win};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -110,20 +111,24 @@ pub(crate) fn check_install(
     Ok(())
 }
 
-fn patched(bytes: &[u8], manage_loaders: bool) -> Result<Vec<u8>> {
+fn patched(bytes: &[u8], renderer: Option<IniSyntax>) -> Result<Vec<u8>> {
     let mut out = bytes.to_vec();
     // Schema 1/2 only wrote the motion-vector keys. Reproduce those exact
     // bytes when checking an existing backup, even if it selected native XeFG.
-    if manage_loaders {
+    if let Some(syntax) = renderer {
         let (text, encoding) = diagnostics::decode_ini(bytes)?;
         // Put a missing renderer section before the other sections. Appending
         // it would also add a newline to the user's last, unrelated setting.
-        let has_renderer = text.lines().any(|line| {
-            line.trim()
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .is_some_and(|s| s.trim().eq_ignore_ascii_case(RENDERER))
-        });
+        let mut has_renderer = false;
+        for line in text.lines() {
+            if syntax
+                .section(line.trim())?
+                .is_some_and(|s| s.eq_ignore_ascii_case(RENDERER))
+            {
+                has_renderer = true;
+                break;
+            }
+        }
         if !has_renderer {
             let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
             let start: usize = text
@@ -307,15 +312,20 @@ impl Backup {
             .as_ref()
             .map(|v| STANDARD.decode(v))
             .transpose()?;
+        // Some schema-3 receipts were issued after inserting a second header
+        // ahead of a commented header. Reproduce that layout only to verify
+        // the exact recorded bytes. Never use the old syntax for a new edit.
+        let matches = |renderer| -> Result<bool> {
+            let applied = patched(bytes.as_deref().unwrap_or_default(), renderer)?;
+            Ok(core::hash(&applied) == self.applied_hash)
+        };
         ensure!(
             bytes
                 .as_ref()
                 .is_none_or(|b| b.len() as u64 <= core::CONFIG_LIMIT)
                 && (self.schema == 1 || bytes.as_deref().map(core::hash) == self.original_hash)
-                && core::hash(&patched(
-                    bytes.as_deref().unwrap_or_default(),
-                    self.schema >= 3
-                )?) == self.applied_hash,
+                && (matches((self.schema >= 3).then_some(IniSyntax::Current))?
+                    || (self.schema == 3 && matches(Some(IniSyntax::LegacyReceipt))?)),
             "Engine.ini 备份校验失败"
         );
         Ok(State {
@@ -413,7 +423,10 @@ impl State {
 
     fn with_patch(&self) -> Result<Self> {
         Ok(Self {
-            bytes: Some(patched(self.bytes.as_deref().unwrap_or_default(), true)?),
+            bytes: Some(patched(
+                self.bytes.as_deref().unwrap_or_default(),
+                Some(IniSyntax::Current),
+            )?),
             readonly: true,
             #[cfg(unix)]
             mode: self.mode & !0o222,
@@ -595,4 +608,66 @@ pub(crate) fn sync_locked<T>(
         backup.prune(&path);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_only_applies_to_this_release_game_and_active_engine() {
+        let exe = Path::new("silverpalace/binaries/WIN64/SILVERPALACECLIENT-WIN64-SHIPPING.EXE");
+        assert!(eligible(
+            exe,
+            upstream040::SCHEME,
+            Some(upstream040::BUGFIX2)
+        ));
+        assert!(!eligible(exe, upstream040::SCHEME, Some("0.4.2")));
+        assert!(!eligible(exe, "other", Some(upstream040::BUGFIX2)));
+        let mut values = presets::Values::from([("fg_engine".into(), "xess".into())]);
+        assert!(uses_xess(&values));
+        values.insert("enabled".into(), "0".into());
+        assert!(!uses_xess(&values));
+    }
+
+    #[test]
+    fn preserve_crlf_and_reconcile_later_renderer_changes() -> Result<()> {
+        let original = b"[User]\r\nMusic=0\r\n";
+        let stage = patched(original, Some(IniSyntax::Current))?;
+        assert!(
+            !std::str::from_utf8(&stage)?
+                .replace("\r\n", "")
+                .contains('\n')
+        );
+        let previous=b"[/Script/Engine.RendererSettings]\nr.XeFG.Load=1\nr.Streamline.DLSSG.Load=0\nr.FidelityFX.FI.Load=0\n";
+        let trimmed=b"[/Script/Engine.RendererSettings]\nr.XeFG.Load=0\nr.Streamline.DLSSG.Load=1\nr.FidelityFX.FI.Load=0\n";
+        assert_eq!(restore_edits(previous, trimmed, true)?, previous);
+        let fsr=b"[/Script/Engine.RendererSettings]\nr.XeFG.Load=0\nr.Streamline.DLSSG.Load=0\nr.FidelityFX.FI.Load=1\n[User]\nVolume=4\n";
+        assert_eq!(restore_edits(previous, fsr, true)?, fsr);
+        Ok(())
+    }
+
+    #[test]
+    fn loader_checks_and_edits_agree_on_commented_headers() -> Result<()> {
+        for suffix in [" ; launcher", " # custom"] {
+            let sample = format!(
+                "[{RENDERER}]{suffix}\r\nr.XeFG.Load=1\r\nr.Streamline.DLSSG.Load=0\r\nr.FidelityFX.FI.Load=0\r\n"
+            );
+            assert_eq!(
+                diagnostics::ini_value(&sample, RENDERER, "r.XeFG.Load")?.as_deref(),
+                Some("1")
+            );
+            let out = patched(sample.as_bytes(), Some(IniSyntax::Current))?;
+            let text = std::str::from_utf8(&out)?;
+            assert!(text.contains(suffix));
+            assert_eq!(text.matches(RENDERER).count(), 1);
+            for (k, v) in LOADERS {
+                assert_eq!(
+                    diagnostics::ini_value(text, RENDERER, k)?.as_deref(),
+                    Some(v)
+                );
+            }
+        }
+        Ok(())
+    }
 }

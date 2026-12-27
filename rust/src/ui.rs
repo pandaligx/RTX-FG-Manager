@@ -6160,6 +6160,18 @@ mod layout_tests {
     use super::{GameFilter, deployment_label, fitted_bounds, game_display_name};
     use gpui::component::tag::TagVariant;
     use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn toolbar_accounts_for_multiselect_before_it_hides_buttons() {
+        for width in [19.0, 19.25, 20.0, 20.75] {
+            let normal = super::LibraryBar::fit(width, false, false, |_| 2.);
+            let selected = super::LibraryBar::fit(width, true, false, |_| 2.);
+            assert!(!normal.overflow);
+            assert!(selected.overflow);
+            assert_eq!(normal.search_width, selected.search_width);
+        }
+    }
+
     #[test]
     fn mfg_picker_keeps_each_releases_own_selection_rules() {
         use rtx_fg_manager::{cloud, mfg_plugin, rtxmfg, rtxmfg_upgrade};

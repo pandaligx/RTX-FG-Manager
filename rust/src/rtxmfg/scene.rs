@@ -432,6 +432,91 @@ pub(crate) fn preflight(dir: &Path, existing: Option<&core::Record>) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_model_and_plugin_are_three_different_questions() -> Result<()> {
+        for mask in 0..64 {
+            let model = mask & 1 != 0;
+            let plugin = mask & 2 != 0;
+            let vk = mask & 4 != 0;
+            let rtx = mask & 8 != 0;
+            let fsr = mask & 16 != 0;
+            let other = mask & 32 != 0;
+            let evidence = scanner::Evidence {
+                super_resolution: model,
+                super_resolution_plugin: plugin,
+                mfg_fsr_frame_input: fsr,
+                mfg_other_upscaler: other,
+                ..Default::default()
+            };
+            let route = Route::choose(&evidence, rtx, vk)?;
+            assert_eq!(route.needs_model(), rtx && !vk && !model);
+            assert_eq!(route.needs_plugin(), rtx && !vk && !plugin);
+            let expected = if fsr {
+                Input::Fsr
+            } else if model || plugin || other {
+                Input::Upscaler
+            } else {
+                Input::Plugin
+            };
+            assert_eq!(route.input, expected);
+            if rtx && !vk {
+                let b = route.configure(b"[Player]\nValue=1\n")?;
+                let text = std::str::from_utf8(&b)?;
+                assert_eq!(text.contains("NvngxDlssPath="), !model, "mask={mask}");
+                assert!(text.contains("[Player]\nValue=1\n"));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn sr_plan_unifies_complementary_targets_in_both_orders() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let entries = [mfg_plugin::ENTRY.to_owned()];
+        let mut targets = Vec::new();
+        // Exercise the actual installation scanner. Fixed RTX / non-RTX inputs are
+        // also covered in the routing matrix, including on hosts without a GPU.
+        let rtx = has_rtx();
+        let plan = |targets: &[core::DeploymentTarget]| {
+            mfg_nightly::HostPlan::for_targets(
+                crate::rtxmfg_upgrade::SCHEME,
+                "1.8.2",
+                &entries,
+                targets,
+            )
+        };
+        for (i, (model, plugin)) in [(true, false), (false, true), (true, true), (false, false)]
+            .into_iter()
+            .enumerate()
+        {
+            let root = dir.path().join(i.to_string());
+            fs::create_dir(&root)?;
+            let exe = root.join("Game.exe");
+            fs::write(&exe, b"fixture")?;
+            if model {
+                fs::write(root.join("nvngx_dlss.dll"), b"model")?;
+            }
+            if plugin {
+                fs::write(root.join("sl.dlss.dll"), b"plugin")?;
+            }
+            let target = core::DeploymentTarget::for_game(&exe);
+            let single = plan(std::slice::from_ref(&target))?;
+            assert_eq!(
+                (single.model, single.plugin),
+                (rtx && !model, rtx && !plugin)
+            );
+            targets.push(target);
+        }
+        for order in [[0, 1], [1, 0]] {
+            let pair = order.map(|i| targets[i].clone());
+            let combined = plan(&pair)?;
+            assert!(combined.managed);
+            assert_eq!((combined.model, combined.plugin), (rtx, rtx));
+        }
+        Ok(())
+    }
+
     #[test]
     fn sr_path_migration_is_repeatable_and_respects_user_overrides() -> Result<()> {
         for ini in [

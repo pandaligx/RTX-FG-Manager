@@ -229,6 +229,30 @@ impl Tasks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_events_and_inexact_byte_counters_are_bounded() {
+        let mut task = Task::new("Multi".to_owned());
+        for _ in 0..5 {
+            task.note("checking".into());
+        }
+        assert_eq!(
+            task.details
+                .iter()
+                .filter(|v| v.as_str() == "checking")
+                .count(),
+            1
+        );
+        task.download("zip".into(), report(file(1), Phase::Downloading, 101));
+        assert_eq!(task.bytes(), Some((100, 100)));
+        assert_eq!(task.completed_files(), 0);
+        task.download("zip".into(), report(file(1), Phase::Complete, 0));
+        assert_eq!(task.bytes(), Some((100, 100)));
+        assert_eq!(task.completed_files(), 1);
+        assert_eq!(task.fraction(), Some(100.));
+        assert!(!task.is_downloading());
+    }
+
     fn file(n: u64) -> DownloadFile {
         DownloadFile::new(&format!("{n:064x}"), 100, format!("file-{n}.zip"))
     }

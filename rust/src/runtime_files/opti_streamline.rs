@@ -307,3 +307,30 @@ impl Component {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_missing_piece_no_download_and_the_two_components_are_independent() -> Result<()> {
+        for (model, plugin, expected) in [
+            (false, false, vec![]),
+            (true, false, vec!["sr"]),
+            (false, true, vec!["streamline"]),
+            (true, true, vec!["sr", "streamline"]),
+        ] {
+            let plan = crate::mfg_nightly::HostPlan {
+                managed: true,
+                model,
+                plugin,
+            };
+            let packages = mfg_sr_packages(plan)?;
+            assert_eq!(
+                packages.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(),
+                expected
+            );
+        }
+        Ok(())
+    }
+}

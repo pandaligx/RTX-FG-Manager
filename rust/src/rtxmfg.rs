@@ -951,6 +951,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn version_names_and_mode_defaults() -> Result<()> {
+        for v in ["1.7.1", "1.7.2", "1.7.3"] {
+            assert_eq!(config_for(Some(v)), "RTXMFG-Universal.json");
+        }
+        for v in ["1.8.0", "1.8.1", "1.8.2"] {
+            assert_eq!(config_for(Some(v)), "MFG-Unlocker/RTXMFG-Universal.json");
+        }
+        assert_eq!(read(b"{}")?["rtx_mode"], "2");
+        let option = Values::from([("rtx_xemfg_route".to_string(), "2".to_string())]);
+        assert!(validate_version(Some("1.7.1"), &option).is_err());
+        validate_version(Some("1.7.2"), &option)?;
+        Ok(())
+    }
+
+    #[test]
+    fn generations_and_limits_survive_an_edit() -> Result<()> {
+        for (key, max) in [
+            ("rtx_target", 1000),
+            ("rtx_xemfg_target", 1000),
+            ("rtx_reflex_limit", 1000),
+            ("rtx_nr_scale", 200),
+        ] {
+            assert!(valid_value(key, &max.to_string()), "{key}");
+            assert!(!valid_value(key, &(max + 1).to_string()), "{key}");
+        }
+        for v in 0..=6u32 {
+            let original =
+                serde_json::to_vec(&json!({"dlss5DefaultsVersion":v,"extra":{"value":"原始"}}))?;
+            let updated = configure(&original, &Values::from([("rtx_nr".into(), "1".into())]))?;
+            let data: Value = serde_json::from_slice(&updated)?;
+            assert_eq!(data["dlss5DefaultsVersion"], v.max(3));
+            assert_eq!(data["extra"]["value"], "原始");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn native_and_game_default_values_round_trip() -> Result<()> {
+        for mode in ["follow", "dynamic", "2", "3", "4", "5", "6"] {
+            let mut v = Values::from([("rtx_mode".to_owned(), mode.to_owned())]);
+            for percent in 30..=100 {
+                v.insert("rtx_dlss_percent".to_owned(), percent.to_string());
+                let actual = read(&configure(b"{}", &v)?)?;
+                for (key, value) in &v {
+                    assert_eq!(actual.get(key), Some(value));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn no_explicit_edits_preserve_original_json_bytes() -> Result<()> {
         let before = b"\xef\xbb\xbf{\r\n  \"followGame\": true, \"custom\": {\"keep\": 7}\r\n}\r\n";
         assert_eq!(configure(before, &Values::new())?, before);

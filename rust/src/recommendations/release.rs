@@ -336,6 +336,65 @@ mod tests {
     use super::*;
     use crate::{recommendation_runtimes as runtime, rtxmfg, rtxmfg_upgrade};
 
+    #[test]
+    fn early_encore_without_manifest_notifies_recipient() -> Result<()> {
+        let mut r = share(encore::SCHEME, "2.7.0");
+        r.runtimes = None;
+        r.neural_runtime = "none".into();
+        let p = pick(&r, &r.scheme, &r.patch_version)?;
+        assert!(
+            p.notices
+                .iter()
+                .any(|s| s.contains("Encore") && s.contains("运行库"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_intel_runtime_selection_survives_but_legacy_nr_does_not() {
+        let mut recipe = share(encore::SCHEME, "2.7.0");
+        recipe.neural_runtime = "none".into();
+        let entry = |kind: &str, src: &str| runtime::Component {
+            kind: kind.into(),
+            versions: vec!["1.0.0".into()],
+            source: src.into(),
+            package_version: None,
+        };
+        let expected = vec![
+            entry("xess", "patch"),
+            entry("xess_fg", "patch"),
+            entry("xell", "patch"),
+        ];
+        recipe.runtimes = Some(runtime::Snapshot {
+            schema: 1,
+            components: expected.clone(),
+        });
+        let mut p = PatchPlan {
+            recipe,
+            notices: vec![],
+            archives: vec![],
+        };
+        p.adapt_runtimes();
+        assert_eq!(p.recipe.runtimes.unwrap().components, expected);
+        let mut recipe = share(MFG_161_COMPAT, "1.6.1");
+        recipe.neural_runtime = "none".into();
+        let expected = vec![entry("sr", "game")];
+        let mut fields = expected.clone();
+        fields.push(entry("nr", "game"));
+        recipe.runtimes = Some(runtime::Snapshot {
+            schema: 1,
+            components: fields,
+        });
+        let mut p = PatchPlan {
+            recipe,
+            notices: vec![],
+            archives: vec![],
+        };
+        p.adapt_runtimes();
+        assert_eq!(p.recipe.runtimes.unwrap().components, expected);
+        assert!(!p.notices.is_empty());
+    }
+
     fn share(id: &str, version: &str) -> Recipe {
         let mut r = super::super::tests::card("RTX 3060", "", 0).content;
         r.scheme = id.into();

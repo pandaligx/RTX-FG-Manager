@@ -530,8 +530,18 @@ fn hard_links_are_not_modified() -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires the signed bugfix2 archive in an isolated cache and a user-provided Engine.ini"]
+#[ignore = "requires the signed bugfix2 archive in an isolated cache and a fixture Engine.ini"]
 fn signed_package_shared_preset_and_restore() -> Result<()> {
+    signed_share_round_trip(NATIVE_FSR)
+}
+
+#[test]
+#[ignore = "requires the signed bugfix2 archive in an isolated cache and a fixture Engine.ini"]
+fn signed_share_with_commented_renderer_header_restores_the_recipients_file() -> Result<()> {
+    signed_share_round_trip(b"[/Script/Engine.RendererSettings] ; local preset\r\nr.XeFG.Load=1\r\nr.Streamline.DLSSG.Load=0\r\nr.FidelityFX.FI.Load=0\r\n")
+}
+
+fn signed_share_round_trip(recipient_ini: &[u8]) -> Result<()> {
     use rtx_fg_manager::{
         assets, recommendation_presets as shared, recommendations, scanner, transfer,
     };
@@ -549,7 +559,7 @@ fn signed_package_shared_preset_and_restore() -> Result<()> {
     assert_eq!(original, ORIGINAL);
     publisher.seed(&original)?;
     let second = [
-        NATIVE_FSR,
+        recipient_ini,
         b"[SystemSettings]\r\n; local-only\r\nQuality=3\r\nr.Streamline.DilateMotionVectors=1\r\n",
     ]
     .concat();
@@ -612,5 +622,172 @@ fn signed_package_shared_preset_and_restore() -> Result<()> {
     recipient.uninstall()?;
     assert_eq!(fs::read(publisher.engine)?, original);
     assert_eq!(fs::read(recipient.engine)?, second);
+    Ok(())
+}
+
+#[test]
+fn renderer_section_comments_survive_reapplication() -> Result<()> {
+    let f = Fixture::silver()?;
+    let input = b"[/Script/Engine.RendererSettings] ; Quality preset\r\nr.XeFG.Load=1\r\nr.Streamline.DLSSG.Load=0\r\nr.FidelityFX.FI.Load=0\r\n";
+    f.seed(input)?;
+    f.install(sm86::BUGFIX2, "XeSS")?;
+    f.check_xess()?;
+    let after = String::from_utf8(fs::read(&f.engine)?)?;
+    assert!(after.contains("; Quality preset"));
+    assert_eq!(
+        after.matches("[/Script/Engine.RendererSettings]").count(),
+        1
+    );
+    f.apply("XeSS")?;
+    f.uninstall()?;
+    assert_eq!(fs::read(&f.engine)?, input);
+    Ok(())
+}
+
+// Run through the same install/apply/cleanup entry points as the release tests.
+#[test]
+fn renderer_comments_keep_encoding_and_restore_all_native_modes() -> Result<()> {
+    for suffix in ["", " ; 画面预设", " # 用户设置", ";Quality [custom]"] {
+        for (switches, native) in [
+            ("0,1,0", "DLSS"),
+            ("1,0,0", "XeSS"),
+            ("0,0,1", "FSR"),
+            ("", "unset"),
+        ] {
+            for encoding in ["utf8", "utf8-bom", "utf16-le"] {
+                let f = Fixture::silver()?;
+                let mut source =
+                    format!("[Other]\r\na=2\r\n  [/script/engine.renderersettings]{suffix}\r\n");
+                for (key, value) in [
+                    "r.XeFG.Load",
+                    "r.Streamline.DLSSG.Load",
+                    "r.FidelityFX.FI.Load",
+                ]
+                .iter()
+                .zip(switches.split(',').filter(|s| !s.is_empty()))
+                {
+                    source.push_str(&format!("{key}={value}\r\n"));
+                }
+                let input = match encoding {
+                    "utf16-le" => format!("\u{feff}{source}")
+                        .encode_utf16()
+                        .flat_map(u16::to_le_bytes)
+                        .collect::<Vec<_>>(),
+                    "utf8-bom" => format!("\u{feff}{source}").into_bytes(),
+                    _ => source.as_bytes().to_vec(),
+                };
+                f.seed(&input)?;
+                let key = format!("header={suffix:?}/{native}/{encoding}");
+                f.install(sm86::BUGFIX2, "XeSS")
+                    .unwrap_or_else(|err| panic!("{key}: {err:#}"));
+                let live = fs::read(&f.engine)?;
+                let (text, _) = diagnostics::decode_ini(&live)?;
+                assert_eq!(
+                    text.to_ascii_lowercase()
+                        .matches("[/script/engine.renderersettings]")
+                        .count(),
+                    1,
+                    "{key}"
+                );
+                assert!(text.contains(suffix) && text.contains("a=2"), "{key}");
+                f.check_xess()?;
+                f.apply("XeSS")?;
+                assert_eq!(fs::read(&f.engine)?, live, "reapply {key}");
+                f.apply("DLSS")?;
+                assert_eq!(fs::read(&f.engine)?, input, "switch {key}");
+                f.apply("XeSS")?;
+                f.check_xess()?;
+                f.uninstall()?;
+                assert_eq!(fs::read(&f.engine)?, input, "uninstall {key}");
+                assert!(!fs::metadata(&f.engine)?.permissions().readonly(), "{key}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn pre_fix_schema_3_duplicate_header_receipt_supports_uninstall_and_reapply() -> Result<()> {
+    // Simulate the exact schema 3 bytes that the pre-fix emitter wrote,
+    // not an old receipt created by the proposed new emitter.
+    let original = b"[/Script/Engine.RendererSettings] ; Quality preset\nr.XeFG.Load=0\nr.Streamline.DLSSG.Load=1\nr.FidelityFX.FI.Load=0\n";
+    let legacy = [
+        b"[/Script/Engine.RendererSettings]\n" as &[u8],
+        original,
+        b"[SystemSettings]\nr.NGX.DLSS.DilateMotionVectors=0\nr.Streamline.DilateMotionVectors=0\n",
+    ]
+    .concat();
+    for mode in ["uninstall", "reapply", "reject_invalid_hash"] {
+        let f = Fixture::silver()?;
+        f.seed(original)?;
+        f.install(sm86::BUGFIX2, "XeSS")?;
+        let marker = f
+            .target
+            .directory
+            .join(core::OWN)
+            .join("silver-palace-engine.json");
+        let mut receipt: serde_json::Value = serde_json::from_slice(&fs::read(&marker)?)?;
+        assert_ne!(fs::read(&f.engine)?, legacy);
+        receipt["schema"] = 3.into();
+        receipt["applied_hash"] = core::hash(&legacy).into();
+        f.game_rewrite(&legacy)?;
+        let mut permissions = fs::metadata(&f.engine)?.permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&f.engine, permissions)?;
+        fs::write(&marker, serde_json::to_vec(&receipt)?)?;
+        if mode == "reapply" {
+            f.apply("XeSS")?;
+            f.check_xess()?;
+        } else if mode == "reject_invalid_hash" {
+            let mut invalid = receipt.clone();
+            invalid["applied_hash"] = core::hash(b"unrelated").into();
+            fs::write(&marker, serde_json::to_vec(&invalid)?)?;
+            assert!(f.apply("XeSS").is_err());
+            assert_eq!(fs::read(&f.engine)?, legacy);
+            fs::write(&marker, serde_json::to_vec(&receipt)?)?;
+        }
+        f.uninstall()?;
+        assert_eq!(fs::read(&f.engine)?, original);
+    }
+    Ok(())
+}
+
+#[test]
+fn permuted_game_save_restores_prior_xefg_order() -> Result<()> {
+    // Switch from an original XeFG choice to the manager's DLSS-G route.
+    // The game removes SystemSettings and changes the order of the switches on exit.
+    let before = b"[/Script/Engine.RendererSettings]\r\nr.XeFG.Load=1\r\nr.Streamline.DLSSG.Load=0\r\nr.FidelityFX.FI.Load=0\r\n";
+    let lines = [
+        "r.Streamline.DLSSG.Load=1\n",
+        "r.FidelityFX.FI.Load=0\n",
+        "r.XeFG.Load=0\n",
+    ];
+    for [a, b, c] in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let f = Fixture::silver()?;
+        f.seed(before)?;
+        f.install(sm86::BUGFIX2, "XeSS")?;
+        f.check_xess()?;
+        let live = [
+            "[/Script/Engine.RendererSettings]\n",
+            lines[a],
+            lines[b],
+            lines[c],
+        ]
+        .concat();
+        f.game_rewrite(live.as_bytes())?;
+        f.uninstall()?;
+        assert_eq!(
+            std::str::from_utf8(&fs::read(&f.engine)?)?,
+            std::str::from_utf8(before)?,
+            "wrong line order or EOL after uninstall {a}{b}{c}"
+        );
+    }
     Ok(())
 }

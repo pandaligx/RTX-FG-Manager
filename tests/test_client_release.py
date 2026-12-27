@@ -20,6 +20,23 @@ def manifest(v='4.3.21', schema=2, digest='a'):
 
 
 class ClientReleaseTests(unittest.TestCase):
+    def test_exact_bridge_is_valid_on_first_publish(self):
+        self.assertEqual(client.transition(None, json.dumps(manifest(schema=1)), client.LEGACY), 'advance')
+
+    def test_identical_republish_is_idempotent_on_both_channels(self):
+        for version, schema, channel in [('4.3.21', 1, client.LEGACY), ('4.3.21', 2, client.MODERN),
+                                         ('4.3.65', 2, client.MODERN), ('4.3.66', 2, client.MODERN)]:
+            with self.subTest(version=version, schema=schema):
+                current = manifest(version, schema)
+                reformatted = json.dumps(current, indent=2, sort_keys=True)
+                self.assertEqual(client.transition(json.dumps(current), reformatted, channel), 'current')
+
+    def test_release_preserves_the_original_bridge_bytes(self):
+        old = json.dumps(manifest(schema=1), sort_keys=True, separators=(',', ':')).encode() + b'\r\n'
+        for version in ['4.3.21', '4.3.22', '4.3.65', '4.3.66']:
+            with self.subTest(version=version):
+                self.assertEqual(client.release_manifests(manifest(version), old)[client.LEGACY], old)
+
     def test_bridge_and_two_future_releases_keep_old_clients_on_the_same_bridge(self):
         bridge = client.release_manifests(manifest())
         old = client.checked(bridge['update.json'], 'update.json')
