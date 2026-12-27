@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.3.65 — 2026-12-27
+
+- MFG Unlocker 1.8.2 adds controls for custom DLSS render scale, dynamic resolution limits and native quality. In plugin mode, press Insert to open the bundled OptiScaler menu in English or Simplified Chinese.
+- On compatible RTX systems running DX11 or DX12 games, the bundled MFG 1.8.x plugin setup now adds only missing DLSS Super Resolution and Streamline components. It preserves game files and no longer needs an extra frame generation checkbox or a separate folder.
+- Shared setups can include the new settings saved in game. Older setups still default to the author's patch version and keep your own menu language and shortcuts.
+- Highlight text in player notes to choose from six colors, clear the color or undo a change.
+- The library now has row numbers and a draggable scrollbar that widens while scrolling and narrows at the edge when idle. Select the search icon to start typing and press Esc to collapse the field. Thanks for the feedback in GitHub #29.
+
 ## 4.3.64 — 2026-12-26
 
 - MFG Unlocker 1.7.3, 1.8.0 and 1.8.1 now offer English and Simplified Chinese menus in plugin mode. Press Insert to open the menu and select your language. The initial language follows your region.

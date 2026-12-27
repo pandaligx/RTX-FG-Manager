@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.64/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.64/RTXManager-4.3.64-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## 下载
 
-**版本 4.3.64** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.65** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 下载源 | Windows x64 | Linux x86_64 | 发行说明 |
 | :--- | :--- | :--- | :--- |
-| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.64/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.64/RTXManager-4.3.64-x86_64.AppImage) | [v4.3.64](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.64) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.64/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.64/RTXManager-4.3.64-x86_64.AppImage) | [v4.3.64](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.64) |
+| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.65) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.65) |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust 或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.64-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.65-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.64-x86_64.AppImage
-./RTXManager-4.3.64-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.65-x86_64.AppImage
+./RTXManager-4.3.65-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.64/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -90,13 +90,13 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.64 更新亮点
+## 4.3.65 更新亮点
 
-- MFG Unlocker 1.7.3、1.8.0、1.8.1 插件模式新增中英文菜单。按 Insert 打开，首次按地区选择语言，也可手动切换。
-- 1.8.0、1.8.1 插件模式可为没有原生帧生成的适用游戏补充组件，默认不勾选。已有帧生成时保留原组件。
-- 管理器能读取游戏内保存的帧生成引擎、倍率和目标帧率等设置。保存后退出游戏再分享，其他玩家可连同加载入口和所需组件一键安装，保留自己的语言和快捷键。
-- 修复重复安装和分享时可能误判配套运行库的问题。卸载会保留玩家手动放入的补充文件。
-- 《原神》支持尝试多倍帧生成。小南瓜的方案发布后，打开「其他玩家分享的方案」并选中它，核对游戏版本后点击「安装并应用」。请遵守游戏规则，实际效果取决于设备和游戏版本。
+- [MFG Unlocker 1.8.2](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.2) 支持设置 DLSS 渲染比例、动态分辨率上下限和原生画质。插件模式按 **Insert** 打开配套的中英文 OptiScaler 菜单。
+- RTX 显卡运行兼容的 DX11 / DX12 游戏时，配套的 MFG 1.8.x 插件改为自动补齐缺少的 DLSS 超分辨率组件，保留游戏原件。
+- 分享方案前可在游戏内保存画质和倍率。旧方案默认选中作者使用的补丁版本，接收方保留自己的菜单语言和快捷键。
+- 玩家备注支持六种文字颜色。选中文字即可改色，也能清除颜色或撤销操作。
+- 游戏库新增序号和可拖动的滚动条。滚动时自动加宽，停下后贴边收窄。点击放大镜可直接输入游戏名，按 Esc 收起搜索框。感谢 [GitHub #29](https://github.com/pandaligx/RTX-FG-Manager/issues/29) 的反馈。
 
 [从 4.3.6 升级？查看累计变化与完整更新日志 →](CHANGELOG.zh-CN.md)
 
@@ -110,8 +110,8 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | **Dlssg_for_sm86-MFG-version · 0.4.5 · DX12** | 默认预设 C、内核模式 2、4X。六个入口只选一个，默认 `version.dll`。旧版多入口升级时优先保留原来选过的 `version.dll`，否则保留首个已选入口。 | 管理器 / INI |
 | **MFG Unlock (RenoDX) 64 位** | 4.3.63 起默认 2.1.1，可选 2.0.0。只选一个入口。DX12 游戏先试 `dxgi.dll`，《迈尔斯》用 `d3d12.dll`。切换为 XeMFG 时按提示配齐 XeSS FG 和 XeLL，再重启游戏。 | **Ctrl+Home** 菜单，**Shift+F10** 帧率 |
 | **MFG Unlock (RenoDX) 32 位** | 4.3.63 新增，实验性。仅适用于无反作弊的 DX9 / DX11 游戏。选择游戏实际使用的接口后，管理器会配齐 DXVK 和独立的 64 位辅助程序。使用 DLAA 时请先关掉游戏内的 MSAA。 | **Ctrl+Home** 菜单，**Shift+F10** 帧率 |
-| **MFG Unlocker 1.8.1** | 选独立 DLL，或用插件模式自动安装配套的 OptiScaler。两种方式选其一。 | 独立模式 **Backspace**，插件模式 **Insert** |
-| **MFG Unlocker 旧版** | 1.8.0 和 1.7.3 可自动配套双语菜单。1.7.2 及更早版本的插件模式需要已有兼容的 OptiScaler。 | **Backspace** 或 **Insert** |
+| **MFG Unlocker 1.8.2** | 选独立 DLL，或用插件模式自动安装配套的 OptiScaler。两种方式选其一。 | 独立模式 **Backspace**，插件模式 **Insert** |
+| **MFG Unlocker 旧版** | 1.8.1、1.8.0 和 1.7.3 可自动配套双语菜单。1.7.2 及更早版本的插件模式需要已有兼容的 OptiScaler。 | **Backspace** 或 **Insert** |
 | **RTX Encore · 2.7.0** | 提供 SR/RR/FG、DLSSNR、Smooth Motion、XeSS/XeFG。无原生 DLSS 的游戏也可选 MWSR 空间超分。 | 默认 **Insert** |
 | **ANR FG · V.B20** | 包含 OptiScaler 和 23 个模型程序，支持 scRGB HDR 和 Blackwell 显卡。选一个入口，默认最高 6X。 | **Insert（Ins）** 或管理器预设 |
 | **OptiScaler-NR-PreSR-MFG · 0.10.17** | 安装时选一个入口。神经渲染、模型和帧生成可在管理器的中文预设里调整。 | 游戏内按 **Insert** 打开简体中文菜单 |
@@ -127,7 +127,7 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 | Dlssg_for_sm86 · 0.4.3-bugfix2 | 支持 | 支持 | 支持 | 支持 |
 | 小南瓜方案 0.4.3 R1 | 支持 | 支持 | 支持 | 支持 |
 | MFG Unlock (RenoDX) 64 位 | 支持 | 支持 | 支持 | 支持 |
-| MFG Unlocker 1.8.1 | 支持 | 支持 | 支持 | 支持 |
+| MFG Unlocker 1.8.2 | 支持 | 支持 | 支持 | 支持 |
 | RTX Encore · 2.7.0 | 支持 | 支持 | 支持 | 支持 |
 | ANR FG · V.B20 | 支持 | 支持 | 支持 | 支持 |
 | OptiScaler-NR-PreSR-MFG · 0.10.17 | 支持 | 支持 | 支持 | 支持 |
@@ -138,7 +138,7 @@ Pipo 0.4.5 基于原版 0.4.3-bugfix2。作者在 RTX 3070 上测试，其他显
 
 参考 [Dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86)、[Pipo 分支](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version)、[MFG-Unlocker](https://github.com/dashdogy/MFG-Unlocker)、[Encore 兼容性](https://github.com/SilyNoMeta/rtx-encore/blob/main/docs/COMPATIBILITY.md)。表中列出各方案支持的显卡系列，具体功能还取决于驱动、运行库和游戏。
 
-MFG 1.8.1 在 RTX 20 / 30 上的 DLSS 多帧生成仍属实验功能。没有原生 DLSS 的 64 位 DX11、DX12 或 Vulkan 游戏也可尝试。Vulkan 游戏沿用游戏内的超分设置。如果菜单没有出现，可尝试选择 `winmm.dll`。管理器按需补齐独立目录中的 Streamline 2.14.1，已有原生 DLSS 的游戏保留原文件。兼容 XeSS 的 AMD 和 Intel 显卡可以使用 XeMFG。参见[无原生 DLSS 游戏说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/scene-feed.md)。
+MFG 1.8.2 在 RTX 20 / 30 上的 DLSS 多帧生成仍属实验功能。没有原生 DLSS 的 64 位 DX11、DX12 或 Vulkan 游戏也可尝试。Vulkan 游戏沿用游戏内的超分设置。如果菜单没有出现，可尝试选择 `winmm.dll`。使用独立 DLL 时，管理器会按需在单独目录安装 Streamline 2.14.1，保留游戏原有的 DLSS 文件。兼容 XeSS 的 AMD 和 Intel 显卡可以使用 XeMFG。参见[无原生 DLSS 游戏说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.2/docs/scene-feed.md)。
 
 原版 Dlssg_for_sm86 0.4.3 使用 DX12，XeSS 引擎需要支持 CUDA 的 NVIDIA 显卡。原三角洲专用版现名为 **小南瓜方案**，支持 DX12 和 Vulkan。0.4.3 R1、0.4.2 R3、0.4.1 R2 的 DLSS 最高 6X，XeSS 最高 4X。0.3.5 最高 4X。
 
@@ -166,9 +166,9 @@ RTX Encore 需要 GeForce RTX 显卡。使用专业卡或其他 CMP 型号时，
 - 部分方案支持多选 DLL，RenoDX 和 ANR 每次只能选一个入口。多个入口可能重复加载并产生冲突；开放选择不代表已验证所有组合。ASI / 插件模式仍与独立 DLL 模式互斥。
 - Encore 的 `version.dll`、`winmm.dll`、`dxgi.dll`、`dinput8.dll` 与 `rtx-encore.asi` 使用上游对应文件，其他受支持名称使用主 DLL。原字节重命名保留原签名，不会替单独编译的代理签名，也不会增加图形 API 支持。
 - 使用 Bink 入口时，原文件应保留在补丁旁并命名为 `binkw64Hooked.dll` 或 `bink2w64Hooked.dll`。管理器不会自动改名或删除游戏原件。
-- MFG 1.8.1 独立安装默认用 `version.dll`。选 `MFGUnlocker.asi` 时，管理器会将插件装至 `OptiScaler/plugins`，文件名选项对应配套的 OptiScaler 主文件，新安装默认 `dxgi.dll`。游戏需要 `dbghelp.dll` 时请在插件模式选择它。已有兼容的 OptiScaler 10 时可选「只安装插件」，这样会保留它原来的菜单。该组合无需另装下方的 OptiScaler-NR。查看[上游搭配说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/docs/optiscaler.md)。
-- MFG 自动配套的菜单可在 **Insert → MFG Unlocker** 中切换简体中文和英语。1.8.0、1.8.1 插件模式在适用的 RTX 游戏中可勾选「补充帧生成」，默认关闭。管理器复用已有运行库，卸载时移除自己添加的组件。
-- 在游戏里改完设置后，请点「保存设置」并退出游戏，再打开管理器的「预设参数」或「分享」。4.3.64 可分享插件入口、帧生成输出、倍率和场景输入画质。接收方保留自己的菜单语言、快捷键和界面缩放。勾选补丁和运行库后，管理器会按本机游戏需要安装 `OptiScaler/plugins/MFGUnlock-Streamline`，保留游戏原有组件。
+- MFG 1.8.2 独立安装默认用 `version.dll`。选 `MFGUnlocker.asi` 时，管理器会将插件装至 `OptiScaler/plugins`，文件名选项对应配套的 OptiScaler 主文件，新安装默认 `dxgi.dll`。游戏需要 `dbghelp.dll` 时请在插件模式选择它。已有兼容的 OptiScaler 10 时可选「只安装插件」，这样会保留它原来的菜单。该组合无需另装下方的 OptiScaler-NR。查看[上游搭配说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.2/docs/optiscaler.md)。
+- 按 **Insert → MFG Unlocker** 可切换简体中文或英语。RTX 显卡运行兼容的 DX11 / DX12 游戏时，配套的 MFG 1.8.x 插件会检查 DLSS 超分辨率运行库 `nvngx_dlss.dll` 和 Streamline 插件 `sl.dlss.dll`。管理器只将缺失的文件安装到 `OptiScaler/streamline`，保留游戏原件。无需手动复制 `MFGUnlock-Streamline`。
+- 在游戏内点「保存设置」并退出游戏，再打开管理器的「预设参数」或「分享」。分享包含加载入口、帧生成输出、倍率和画质。接收方保留自己的语言、快捷键和界面缩放。若菜单显示超分组件已加载但未使用，可检查游戏内的抗锯齿设置，例如在《原神》中选择 SMAA。
 - 在 [OptiScaler 0.10.17](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.17) 中按 **Insert** 打开简中菜单，可保存神经渲染预设，在 DX12 游戏中还可校准参数。个人预设保存在 `nr-presets` 目录，分享时不会上传，卸载时会保留。
 - 复用首轮计算要求 DX12 渲染路径和兼容的神经渲染运行库。各轮分辨率设为自动，关闭该轮的“重复上次变化”，再选择复用方式。
 - Windows 下使用 RTX 20 / 30 系列时，可在安装时勾选 **DLSS 超分辨率与光线重建加速**。只用帧生成可跳过。光线重建加速需要 580 或更高版本驱动。安装后按 **Insert** 选择模式，保存设置并重启游戏。
