@@ -19,8 +19,8 @@
 
 [下载软件](#下载) · [界面导览](#界面导览) · [选择方案](#方案怎么选) · [更新日志](CHANGELOG.zh-CN.md) · [English](README.md)
 
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
-<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe"><img src="docs/download-zh.svg" alt="下载 Windows x64 版" width="232" height="64"></a>
+<a href="https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage"><img src="docs/download-linux-zh.svg" alt="下载 Linux x86_64 AppImage（实验性）" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## 下载
 
-**版本 4.3.65** · Windows 10 / 11 x64 · Linux x86_64（实验性）
+**版本 4.3.66** · Windows 10 / 11 x64 · Linux x86_64（实验性）
 
 | 下载源 | Windows x64 | Linux x86_64 | 发行说明 |
 | :--- | :--- | :--- | :--- |
-| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.65) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.65) |
+| **GitCode（国内）** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage) | [v4.3.66](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.66) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage) | [v4.3.66](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.66) |
 
 Windows 用户下载 **`RTXManager.exe`** 后运行，无需另装 Python、Rust 或 CUDA Toolkit。补丁按需下载，完整且校验通过的缓存可离线复用；发行附件提供签名 EXE 与校验摘要。
 
 ### Linux（实验性）
 
-下载上方 **`RTXManager-4.3.65-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
+下载上方 **`RTXManager-4.3.66-x86_64.AppImage`** 即可，无需自行编译。要求 x86_64、glibc 2.35 或更新版本（构建基线 Ubuntu 22.04），以及系统图形驱动和桌面运行库。赋予执行权限后启动：
 
 ```sh
-chmod +x RTXManager-4.3.65-x86_64.AppImage
-./RTXManager-4.3.65-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.66-x86_64.AppImage
+./RTXManager-4.3.66-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
+将前缀路径替换为游戏实际使用的 Wine 目录；Steam Proton 通常选择 `steamapps/compatdata/<AppID>/pfx`。再添加游戏的 Windows EXE，不用于原生 Linux ELF 游戏，也不自动配置 Proton 启动参数。AppImage 已内置 XKB 键盘库，可用[配套 SHA-256 校验文件](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/SHA256SUMS-linux.txt)核对下载。依赖、免 FUSE 启动和源码构建见[Linux 说明](BUILDING.md#linux-appimage-experimental--实验性)。
 
 AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改、EXE 自动更新、DPAPI 登录存储及进程占用修复不适用于 Linux。下方显卡支持范围主要面向 Windows，不能直接视为 Wine / Proton 游戏兼容性保证。
 
@@ -90,13 +90,10 @@ AppImage 支持独立自动更新。Windows 专属的 GPU 调度、驱动修改�
 
 **外观、下载与恢复。** 在左侧 **设置** 里调整字号、主题、动效或下载来源。首次使用时，中国大陆优先 GitCode，其他地区优先 GitHub。移除游戏库条目、清理下载缓存和卸载游戏补丁是三个单独的操作，具体影响见[更新、卸载与恢复](#更新卸载与恢复)。
 
-## 4.3.65 更新亮点
+## 4.3.66 更新亮点
 
-- [MFG Unlocker 1.8.2](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.2) 支持设置 DLSS 渲染比例、动态分辨率上下限和原生画质。插件模式按 **Insert** 打开配套的中英文 OptiScaler 菜单。
-- RTX 显卡运行兼容的 DX11 / DX12 游戏时，配套的 MFG 1.8.x 插件改为自动补齐缺少的 DLSS 超分辨率组件，保留游戏原件。
-- 分享方案前可在游戏内保存画质和倍率。旧方案默认选中作者使用的补丁版本，接收方保留自己的菜单语言和快捷键。
-- 玩家备注支持六种文字颜色。选中文字即可改色，也能清除颜色或撤销操作。
-- 游戏库新增序号和可拖动的滚动条。滚动时自动加宽，停下后贴边收窄。点击放大镜可直接输入游戏名，按 Esc 收起搜索框。感谢 [GitHub #29](https://github.com/pandaligx/RTX-FG-Manager/issues/29) 的反馈。
+- **《白银之城》** 使用原版 Dlssg 0.4.3-bugfix2 时，管理器现在能识别 Engine.ini 分节标题后的注释。如果之前因此无法应用 XeSS 帧生成参数，更新后请重新应用一次。切回 DLSS 或卸载补丁时会还原原配置。
+- **分享方案的备注** 现在可以整行选中标题、列表或引用再上色，标记和排版保持不变。在表格中，请选中单元格内的文字。
 
 [从 4.3.6 升级？查看累计变化与完整更新日志 →](CHANGELOG.zh-CN.md)
 

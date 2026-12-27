@@ -19,8 +19,8 @@
 
 [Download](#download) · [Interface tour](#interface-tour) · [Patch guide](#choose-a-patch) · [Changelog](CHANGELOG.md) · [中文文档](README.zh-CN.md)
 
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
-<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe"><img src="docs/download-en.svg" alt="Download Windows x64" width="232" height="64"></a>
+<a href="https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage"><img src="docs/download-linux-en.svg" alt="Download Linux x86_64 AppImage (experimental)" width="232" height="64"></a>
 
 </div>
 
@@ -32,25 +32,25 @@
 
 ## Download
 
-**Version 4.3.65** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
+**Version 4.3.66** · Windows 10 / 11 x64 · Linux x86_64 (experimental)
 
 | Source | Windows x64 | Linux x86_64 | Release notes |
 | :--- | :--- | :--- | :--- |
-| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.65) |
-| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/RTXManager-4.3.65-x86_64.AppImage) | [v4.3.65](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.65) |
+| **GitCode** | [RTXManager.exe](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe) | [AppImage](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage) | [v4.3.66](https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager/releases/v4.3.66) |
+| **GitHub** | [RTXManager.exe](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager.exe) | [AppImage](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/RTXManager-4.3.66-x86_64.AppImage) | [v4.3.66](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.66) |
 
 On Windows, download **`RTXManager.exe`** and run it. No separate Python, Rust or CUDA Toolkit installation is needed. Patch files download when selected; a verified complete cache can be reused offline. The release includes the signed executable and checksums.
 
 ### Linux (experimental)
 
-Download **`RTXManager-4.3.65-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
+Download **`RTXManager-4.3.66-x86_64.AppImage`** above; no compilation is needed. It requires x86_64, glibc 2.35 or newer (built on Ubuntu 22.04), system graphics drivers and desktop libraries. Make it executable, then launch:
 
 ```sh
-chmod +x RTXManager-4.3.65-x86_64.AppImage
-./RTXManager-4.3.65-x86_64.AppImage --wine-prefix "/path/to/prefix"
+chmod +x RTXManager-4.3.66-x86_64.AppImage
+./RTXManager-4.3.66-x86_64.AppImage --wine-prefix "/path/to/prefix"
 ```
 
-Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.65/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
+Replace the prefix with the game's actual Wine directory; Steam Proton normally uses `steamapps/compatdata/<AppID>/pfx`. Add the game's Windows EXE. Native Linux ELF games and automatic Proton launch configuration are outside this port's scope. The AppImage includes the XKB keyboard libraries. Verify the download with its [SHA-256 checksum](https://github.com/pandaligx/RTX-FG-Manager/releases/download/v4.3.66/SHA256SUMS-linux.txt). See the [Linux instructions](BUILDING.md#linux-appimage-experimental--实验性) for dependencies, running without FUSE and source builds.
 
 AppImage has its own automatic update channel. Windows-only GPU scheduling, driver modification, EXE self-updates, DPAPI login storage and process-handle repair are unavailable on Linux. The GPU guide below primarily describes upstream Windows support, not verified Wine / Proton compatibility.
 
@@ -90,13 +90,10 @@ When sharing, clear **Include the game icon (thumbnail only)** to skip the icon.
 
 **Appearance, downloads and recovery.** Open **Settings** in the sidebar to change the font size, theme, animations or download source. On first launch, the manager prefers GitCode in mainland China and GitHub elsewhere. Removing a library entry, clearing the download cache and uninstalling a game patch each have a different effect. See [Update, remove and recover](#update-remove-and-recover).
 
-## 4.3.65 highlights
+## 4.3.66 highlights
 
-- [MFG Unlocker 1.8.2](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.2) adds controls for custom DLSS render scale, dynamic resolution limits and native quality. In plugin mode, press Insert to open the bundled OptiScaler menu in English or Simplified Chinese.
-- On compatible RTX systems running DX11 or DX12 games, the bundled MFG 1.8.x plugin setup now adds only missing DLSS Super Resolution and Streamline components. It preserves game files and no longer needs an extra frame generation checkbox or a separate folder.
-- Shared setups can include the new settings saved in game. Older setups still default to the author's patch version and keep your own menu language and shortcuts.
-- Highlight text in player notes to choose from six colors, clear the color or undo a change.
-- The library now has row numbers and a draggable scrollbar that widens while scrolling and narrows at the edge when idle. Select the search icon to start typing and press Esc to collapse the field. Thanks for the feedback in [GitHub #29](https://github.com/pandaligx/RTX-FG-Manager/issues/29).
+- **Silver Palace** — The manager now recognizes comments on Engine.ini section headers when using the original Dlssg 0.4.3-bugfix2. If those comments prevented XeSS frame generation settings from applying, reapply the preset after updating. Switching back to DLSS or uninstalling the patch restores the original configuration.
+- **Shared setup notes** — Select an entire heading, list item or quote to color the text while keeping its formatting. In tables, select text within one cell.
 
 [Upgrading from 4.3.6? See the cumulative changes and full changelog →](CHANGELOG.md)
 

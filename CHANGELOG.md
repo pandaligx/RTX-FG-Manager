@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.3.66 — 2026-12-27
+
+- Fixed an issue in Silver Palace with the original Dlssg 0.4.3-bugfix2. Comments after section headers could prevent XeSS frame generation presets from applying or create duplicate sections. Reapply the XeSS preset if affected. Switching back to DLSS or uninstalling restores the original configuration.
+- Coloring shared preset notes now preserves headings, lists and quotes, even when you select a whole line. You can color text within a table cell. Clearing a color keeps the original formatting.
+
 ## 4.3.65 — 2026-12-27
 
 - MFG Unlocker 1.8.2 adds controls for custom DLSS render scale, dynamic resolution limits and native quality. In plugin mode, press Insert to open the bundled OptiScaler menu in English or Simplified Chinese.
