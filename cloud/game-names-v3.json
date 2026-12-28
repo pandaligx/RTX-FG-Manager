@@ -2,16 +2,16 @@
   "schema": 3,
   "games": {
     "schema": 1,
-    "revision": 202612210323,
-    "file": "names-4ed998a3a0446e924a1e.json",
-    "bytes": 675628,
-    "sha256": "4ed998a3a0446e924a1e15234507fbb9d5d17e02c58b31c6693e1973899a29b6"
+    "revision": 202612280323,
+    "file": "names-abe096874adb3ef75641.json",
+    "bytes": 675850,
+    "sha256": "abe096874adb3ef75641a466fb3d21e9207f9461caa9df4ad637a235551d6462"
   },
   "labels": {
     "schema": 1,
-    "revision": 202612210324,
-    "file": "names-23353a11c3adc93b18a1.json",
-    "bytes": 132568,
-    "sha256": "23353a11c3adc93b18a1cc2cdd14f487c0b2ec29b763c77015a94381ef782eed"
+    "revision": 202612280323,
+    "file": "names-18a5258f074cc878f724.json",
+    "bytes": 132425,
+    "sha256": "18a5258f074cc878f7249af975ec15e29585fa51dd1280aca89633a361b8dd40"
   }
 }
