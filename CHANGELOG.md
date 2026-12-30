@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.3.67 — 2026-12-30
+
+- RTX Encore 2.8.0 adds MWSR Quality, SGSR (SDR only), motion estimation resolution and DLSS-G quick warm-up. Experimental Smooth Motion low latency is off by default. Upgrades preserve existing image settings.
+- OptiScaler NR 0.10.19 updates the Simplified Chinese menu and optional SR/RR pack. RTX 20 and 30 series users can choose internal multi-frame generation. Restart the game after switching. External mode remains the default, with separate controls for the output multiplier and limit.
+- Share the new settings in player presets. The manager checks compatibility when switching versions, prevents stale presets after changing games and preserves user files when resuming a Streamline installation.
+- Updated GPUI Kit to 1.2.0 and GPUI Fast to 0.1.25. Fixed occasional redraw issues when reopening windows and improved stability on exit.
+
 ## 4.3.66 — 2026-12-27
 
 - Fixed an issue in Silver Palace with the original Dlssg 0.4.3-bugfix2. Comments after section headers could prevent XeSS frame generation presets from applying or create duplicate sections. Reapply the XeSS preset if affected. Switching back to DLSS or uninstalling restores the original configuration.
