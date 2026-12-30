@@ -22,7 +22,7 @@ fn nis_has_no_dlss_or_intel_runtime_requirement_and_is_version_gated() {
     plan.components.sr = false;
     plan.components.intel = false;
     assert!(plan.values().is_none());
-    plan.nis_available = true;
+    plan.version = Some("2.2.0".into());
     let values = plan.values().unwrap();
     assert_eq!(values["dlssWithoutGameDlssEngine"], "nis");
     assert!(encore::configure_for_version(b"{}", &values, Some("2.1.0")).is_err());

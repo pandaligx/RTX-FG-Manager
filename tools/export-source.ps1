@@ -91,6 +91,8 @@ Add-File 'packaging/optiscaler-menu-zh-CN/MfgMenuLanguage.h'
 Add-File 'packaging/optiscaler-menu-zh-CN/verify_mfg_menu.cpp'
 Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch'
 Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.17.patch'
+Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.18.patch'
+Add-File 'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.19.patch'
 foreach ($name in @('README.md', 'LICENSE.upstream', 'OFL-Noto.txt', 'MenuZh.h', 'build_menu.py', 'overlay.tsv', 'upstream-zh-CN.txt', 'verify_menu.cpp', 'optiscaler-0.9.97.patch', 'optiscaler-0.9.98.patch', 'optiscaler-0.10.0.patch', 'optiscaler-0.10.10.patch', 'optiscaler-0.10.11.patch')) {
     Add-File "packaging/optiscaler-menu-zh-CN/$name"
 }

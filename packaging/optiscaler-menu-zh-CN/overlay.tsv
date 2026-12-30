@@ -6,6 +6,31 @@ The separate-edit path always generates before upscale.	使用独立超分时，
 Denoise first decides the placement while it is on.	开启「先降噪」时，由该设置决定模型的运行顺序。
 Run NR before the game's upscaler, including RR.	在游戏进行超分辨率或光线重建前运行神经渲染。
 Apply NR to the finished picture	对最终画面应用神经渲染
+Waiting for a finished picture.	正在等待最终画面。
+Preparing NR for the finished picture.	正在为最终画面准备神经渲染。
+Applying NR to the finished picture.	正在对最终画面应用神经渲染。
+NR changes are hidden.	已隐藏神经渲染效果。
+Applying pre-SR changes with HDR brightness matching (local fallback enabled).	正在应用超分前的神经渲染效果并匹配 HDR 亮度（已启用局部回退）。
+Applying the pre-SR changes to the finished picture.	正在将超分前的神经渲染效果应用到最终画面。
+Apply NR to the finished picture is disabled while external frame generation or DLSS-G is active: editing the presented image would race the generated frames.	外部帧生成或 DLSS-G 正在运行。为避免与生成帧冲突，已停用对最终画面的神经渲染。
+It is still on, so no NR edit reaches the screen. Turn it off to apply NR normally.	此选项仍勾选，当前画面看不到神经渲染效果。请取消勾选以恢复正常处理。
+Waiting for producer command-list reset and completion; use pre-SR if this persists.	正在等待绘制完成。如果长时间未就绪，请改用超分前处理。
+Waiting for the game's depth and movement data.	正在等待游戏的深度和运动数据。
+This screen colour format is not supported.	不支持当前屏幕的颜色格式。
+Could not hold the finished frame.	无法定格最终画面。
+Could not prepare the finished picture.	无法准备最终画面。
+Could not finish the picture. Restart the game to retry.	最终画面处理失败，请重启游戏后重试。
+The graphics queue stopped. Restart the game to retry.	图形队列已停止，请重启游戏后重试。
+Waiting for a finished Vulkan picture.	正在等待 Vulkan 最终画面。
+Enable NR before creating the Vulkan swapchain; restart the game if NR was enabled during play.	请在创建 Vulkan 交换链之前开启神经渲染。如果在游戏中途开启，请重启游戏。
+Native Vulkan finished-picture NR runs at presentation; disable Generate model before upscale and Generate before SR, apply after SR.	原生 Vulkan 在显示最终画面时应用神经渲染。请关闭「超分前生成模型」和「超分前生成，超分后应用」。
+Waiting for Vulkan depth and movement data.	正在等待 Vulkan 深度和运动数据。
+Waiting for a tracked primary Vulkan command buffer.	正在等待 Vulkan 主命令缓冲区。
+The Vulkan swapchain does not support finished-picture transfers.	Vulkan 交换链不支持传输最终画面。
+This Vulkan screen colour space is not supported.	不支持当前 Vulkan 屏幕色彩空间。
+Vulkan finished-picture submission failed.	Vulkan 最终画面提交失败。
+Applying NR to the finished Vulkan picture.	正在对 Vulkan 最终画面应用神经渲染。
+Preparing NR for the finished Vulkan picture.	正在为 Vulkan 最终画面准备神经渲染。
 Apply NR after game effects and HUD. Early generation carries the edit through a separate upscaler.	在游戏特效和界面绘制完成后应用效果。提前生成时，改动部分会单独放大。
 Generate before upscale, apply after upscale	超分前生成，超分后应用
 Keep the game's SR/RR input clean and upscale only the NR edit with a separate non-RR backend.\nApply after upscale, or at presentation when finished-picture mode is enabled.	保留超分辨率和光线重建的原始输入，用独立的超分器只放大神经渲染产生的改动。\n改动在超分后应用；开启最终画面模式时，在显示前应用。
@@ -223,6 +248,11 @@ RTX 20 / 30 (Turing / Ampere)	RTX 20 / 30（Turing / Ampere）
 On Linux/Proton, native dlssg_sm86 driver hooks are replaced by OptiScaler's\ninternal FG pipeline (DLSSG -> FSR FG / XeFG) for crash-free, flicker-free presentation.\nUse the settings below to adjust fallback behavior or pipeline target.	Linux / Proton 可使用 OptiScaler 内部帧生成，将 DLSS-G 输入交给 FSR FG 或 XeFG。在下方设置何时使用备用路径和输出方式。
 The game's own XeSS-FG library can run on GeForce cards (for example after a DLSS Swapper upgrade) and would take the swapchain, leaving DLSS-G without frames.\nOptiScaler answers its context request with 'unsupported device', as the Intel-only builds do on GeForce.	游戏自带的跨品牌 XeSS-FG 可能先接管交换链，使 DLSS-G 无法获得画面。此项让 DLSS-G 保持控制。
 External mode only. Stops the game's own XeSS Frame Generation from taking the swapchain from DLSS-G (it happens with a cross-vendor libxess_fg.dll, e.g. after a DLSS Swapper upgrade). Turn off only if you want the game's XeSS FG instead of DLSS-G.\nSave Settings and restart to apply.	仅适用于外部模式。要改用游戏自己的 XeSS 帧生成，可关闭此项。保存后重启生效。
+External: forces External FG mode; the game or unlocker controls MFG (historic default).\nInternal: keeps OptiScaler's own FG route active and serves DLSS-G through the sideloaded dlssg_sm86 runtime on SM86/SM75. The FG input and output are set up automatically; your own FG settings come back when you leave this mode. Experimental and startup-only.\nSave Settings and restart to apply.	外部模式（默认）由游戏或解锁器控制多帧生成。\n内部模式由 OptiScaler 调用 SM86 / SM75 的 dlssg_sm86 运行库，自动配置帧生成输入和输出。退出该模式后会恢复原设置。\n内部模式仍在试验中，保存后重启游戏生效。
+Internal mode sets up frame generation by itself. Save Settings and restart.	内部模式会自动配置帧生成。请保存设置并重启游戏。
+Set up by Internal mode. Input: %s%s. Output: DLSS-G.	内部模式已自动配置。输入为%s%s，输出为 DLSS-G。
+Upscaler input chosen. Save Settings and restart to apply this change.	已选择超分辨率输入，保存设置并重启游戏后生效。
+Use upscaler input (restart)	改用超分辨率输入（需重启）
 External: forces External FG mode; the game or unlocker controls MFG (historic default).\nInternal: keeps OptiScaler's own FG route active and serves DLSS-G through the sideloaded dlssg_sm86 runtime on SM86/SM75. Requires FGOutput=dlssg; the FG Nvngx replacement stays None. Experimental and startup-only.\nSave Settings and restart to apply.	外部模式由游戏或补丁控制多帧生成，为原有默认值。内部模式由 OptiScaler 调用 SM75 / SM86 对应运行库，需要 FGOutput=dlssg，帧生成的 Nvngx 替换保持 None。内部模式为实验功能，保存后重启生效。
 Locked to Dynamic (Up to 6X) while Dynamic Multi-Frame Generation is enabled.\nThe NVIDIA runtime dynamically scales generated frames to meet the FPS Target.	启用动态多帧生成时，此项锁定为动态模式，最高 6X。运行库会根据目标帧率调整插入帧数。
 Maximum multiplier capability advertised to the game engine (1=2X, 2=3X, 3=4X, 4=5X, 5=6X).\nThe game's graphics settings menu chooses the actual active multiplier.\n\nImportant: Setting this to 1 (up to 2X only) tells the game engine that Multi-Frame Generation (3X/4X) is not supported. Games with in-engine multiplier selectors (e.g. Where Winds Meet, Black Myth: Wukong, Final Fantasy) will hide their 2x/3x selection dropdowns and lock to standard 2X.\nKeep this at Factory default (4X) or higher so in-game menus remain accessible.\n\nSave Settings and restart to apply.	游戏可见的最高倍率：1 至 5 对应 2X 至 6X。选择 1 时，有些游戏会隐藏倍率菜单并固定为 2X。要保留游戏内的倍率选择，可使用默认 4X 或更高。保存后重启生效。
@@ -334,3 +364,181 @@ XeMFG is off this session: the RTX 20/30 DLSS MFG unlocker is active. Turn it of
 Offered to the game: up to %uX	游戏可选倍率最高为 %uX
 The highest multiplier the game can choose, set with the slider below.\nA higher request from the game is capped to it.	用下方滑块设置游戏可选的最高倍率。\n游戏请求更高倍率时，将按此上限运行。
 Most interpolated frames generated per real rendered frame.\nSource=Game: the highest multiplier offered to the game. The game still picks the\nmultiplier; reopen its frame generation menu to see the new list.\nSource=OptiScaler: the multiplier used. With Dynamic MFG on, the most frames it may pick.\nOff = no frame generation (Source=OptiScaler only; lasts until the game exits)\n1 = 2X FG (1 interpolated frame)\n2 = 3X FG (2 interpolated frames)\n3 = 4X FG (3 interpolated frames, default)\n4 = 5X FG (4 interpolated frames)\n5 = 6X FG (5 interpolated frames)	每渲染一帧，最多生成多少张中间帧。\n来源为游戏时，此处设置上限，实际倍率由游戏选择。\n重新打开游戏的帧生成菜单即可查看新选项。\n来源为 OptiScaler 时，此处设置实际倍率，开启动态多帧生成后则作为上限。\n关闭仅对 OptiScaler 生效，持续到本次退出游戏。\n1 = 2X（插 1 帧）\n2 = 3X（插 2 帧）\n3 = 4X（插 3 帧，默认）\n4 = 5X（插 4 帧）\n5 = 6X（插 5 帧）
+Waiting for a compatible upscaler input.\nIf the game options offer it, select\n%s, then load a save to activate it.\nSome games need an upscaler mod.	正在等待兼容的超分输入。\n若游戏支持，请在画面设置中选择\n%s，然后进入游戏。\n部分游戏需要额外的超分模组。
+Check game compatibility and setup	查看游戏兼容性与设置方法
+Open release page	打开发行页面
+Update available: %s (current %s)	有新版本 %s（当前 %s）
+The RTX 20/30 unlocker's RR acceleration runs preset F; this override has no effect while it is on.	RTX 20/30 的光线重建加速固定使用预设 F，启用后此处的设置不生效。
+The RTX 20/30 unlocker's SR acceleration sets preset M / L on the modes it speeds up; this override has no effect there.	RTX 20/30 超分加速会在生效的档位使用预设 M 或 L，这些档位不受此处设置影响。
+Save Settings and restart to change frame-generation ownership.	保存设置并重启游戏后，帧生成控制方式才会切换。
+Unlocks DLSS Multi Frame Generation (3X-6X) on RTX 20, 30 and 40 series GPUs.\nThe unlocker that matches the GPU is chosen below: the built-in RTX 40 unlock or the\nsdli1995 RTX 20/30 unlocker. RTX 50 runs MFG natively.\nDo not combine with another MFG unlocker. Save Settings and restart.	在 RTX 20、30 和 40 系上使用 DLSS 多帧生成（3X 至 6X）。\n下方按显卡选择内置 RTX 40 方案或 sdli1995 的 RTX 20/30 方案。RTX 50 系原生支持。\n请勿与其他多帧生成模组同时使用。保存设置后重启游戏。
+RTX 40 (Ada, not in this build)	RTX 40（此版本未包含 Ada 支持）
+The GPU found at startup is not the one the driver reports now. If the wrong unlocker is shown, choose yours by hand.	驱动当前报告的显卡与启动时不同。若自动选择有误，请手动选择对应方案。
+Save Settings and restart to apply this change.	保存设置并重启游戏后应用更改。
+Built-in in-memory unlock of the game's nvngx_dlssg.dll. Requires a supported DLSSG runtime.\nRuns only while OptiScaler owns DLSS-G (not in External FG mode). Experimental.	内置实验功能，需配套支持的 nvngx_dlssg.dll。\n仅当 OptiScaler 接管 DLSS-G 时生效，外部帧生成模式下不可用。
+The RTX 40 unlock does not run in External FG mode: turn off External frame generation above, Save Settings and restart.	外部帧生成模式下无法使用 RTX 40 多帧生成。请先关闭上方的外部帧生成，保存设置并重启游戏。
+Unlocked maximum (up to 6X)	最高倍率（最高 6X）
+1 (up to 2X only)	1（最高 2X）
+Ceiling set to 2X: the game will hide its 3X+ frame generation options.	上限为 2X，游戏将隐藏 3X 及更高倍率的选项。
+Save Settings and restart to apply the new ceiling.	保存设置并重启游戏后应用新的倍率上限。
+Auto (game / NVIDIA app)	自动（游戏或 NVIDIA App）
+Preset A	预设 A
+Preset B	预设 B
+Preset C (performance mode)	预设 C（性能模式）
+DLSSG %s has no Preset C (310.9.16 or newer needed): the game's preset stays.	DLSSG %s 不支持预设 C，需要 310.9.16 或更新版本。已保留游戏预设。
+Save Settings and restart to apply the new preset.	保存设置并重启游戏后应用新预设。
+FG preset %s applied.	已应用帧生成预设 %s。
+FG preset %s: waiting for DLSS-G to read it (%u reads so far).	正在等待 DLSS-G 读取帧生成预设 %s，当前已读取 %u 次。
+Waiting for DLSSG to load.	正在等待 DLSSG 加载。
+DLSSG %s: RTX 40 MFG unlock applied with Blackwell kernels (%u containers).	DLSSG %s 已启用 RTX 40 多帧生成，使用 Blackwell 内核（%u 个容器）。
+DLSSG %s: RTX 40 MFG unlock applied (stock Ada kernels).	DLSSG %s 已启用 RTX 40 多帧生成，使用原版 Ada 内核。
+DLSSG %s: unlock unavailable for this runtime.	DLSSG %s 的运行库版本暂不支持多帧生成。
+sdli1995 Ampere/Turing unlock. Sideloads the dlssg_for_sm86 proxy.\nAuto-enables External FG mode: the game controls MFG from its own menu.\nSupports RTX 20 (SM75) and RTX 30 (SM86) series. Save Settings and restart.\nWith AmpereMfgMode=Internal, OptiScaler's own FG route stays active and the mod serves its DLSS-G output (experimental; startup-only).	sdli1995 的 RTX 20/30 方案，使用 dlssg_for_sm86。\n默认使用外部帧生成模式，在游戏菜单中设置倍率。\n支持 RTX 20（SM75）和 30（SM86）系。保存设置后重启游戏。\n内部模式由 OptiScaler 控制输入，模组负责 DLSS-G 输出，属实验功能，仅启动时读取。
+Linux FG Fallback ON (%s)	Linux 帧生成备用模式已开启（%s）
+Game XeSS Frame Generation kept off the swapchain (DLSS-G owns it)	DLSS-G 已接管画面呈现，未使用游戏内的 XeSS 帧生成。
+External (game controls MFG)	外部（游戏控制倍率）
+Internal (OptiScaler FG route, experimental)	内部（由 OptiScaler 控制，实验功能）
+Factory default (up to 4X)	出厂默认（最高 4X）
+Dynamic (Up to 6X)	动态（最高 6X）
+Notice: Ceiling set to 2X. In-game 2x/3x multiplier menus will be hidden by the game engine.	倍率上限为 2X，游戏可能隐藏倍率选择菜单。
+0 - Stock (Original numerics, no acceleration)	0 - 原版（不加速）
+1 - Bit-identical (Recommended default, 19-32% faster)	1 - 结果逐位一致（推荐，快 19–32%）
+2 - Fast lossy (310.9 only, >50 dB PSNR)	2 - 快速有损（仅 310.9，PSNR 大于 50 dB）
+3 - Fastest lossy (Maximum performance)	3 - 最快有损（优先性能）
+Preset A (Force UI recomposition off)	预设 A（强制关闭界面重合成）
+Preset B (Force UI recomposition on)	预设 B（强制开启界面重合成）
+Preset C (FG Lite: fast / 30-50% less GPU time)	预设 C（FG Lite，GPU 耗时降低 30–50%）
+Quality (bit-exact, default)	质量（逐位一致，默认）
+Performance (INT8 sparse, faster)	性能（INT8 稀疏，速度更快）
+Kernels for generated frames (sdli1995 0.4.3+):\nQuality: the default, same image as NVIDIA's runtime.\nPerformance: INT8 2:4 sparse kernels, faster and less video memory, slightly different image.\nOnly used with Optimized Kernels 1-3; at 0 the mod runs NVIDIA's stock kernels.\nSave Settings and restart to apply.	插帧内核（sdli1995 0.4.3 及以后）\n质量为默认选项，画面与 NVIDIA 原版一致。\n性能使用 INT8 2:4 稀疏内核，速度更快，显存占用更少，画面略有差异。\n仅优化内核为 1 至 3 时生效。选 0 时使用原版内核。\n保存设置后重启游戏。
+SR / RR acceleration, FG kernel mode, debug HUD: %s	超分与光线重建加速、帧生成内核模式、调试信息显示需要 %s
+Off (default)	关闭（默认）
+Auto-INT8 (Perf. / Ultra Perf. modes, near-lossless)	自动 INT8（性能与超高性能，接近无损）
+Auto-PERF (Perf. / Ultra Perf. modes, fastest)	自动 PERF（性能与超高性能，最快）
+M-INT8 (preset M on every mode)	M-INT8（所有档位使用预设 M）
+L-INT8 (preset L on every mode)	L-INT8（所有档位使用预设 L）
+M-PERF (preset M on every mode, fastest)	M-PERF（所有档位使用预设 M，最快）
+L-PERF (preset L on every mode, fastest)	L-PERF（所有档位使用预设 L，最快）
+M-FP16 (preset M, NVIDIA kernels)	M-FP16（预设 M，NVIDIA 内核）
+L-FP16 (preset L, NVIDIA kernels)	L-FP16（预设 L，NVIDIA 内核）
+DLSS Super Resolution on RTX 20 / RTX 30 with the mod's own 310.9.16 DLSS and INT8 kernels (sdli1995 0.4.3+, SR/RR add-on).\nAuto-*: speeds up the Performance and Ultra Performance modes (presets M / L); DLAA, Quality and Balanced stay on the game's own model.\nM-* / L-*: preset M or L on every quality mode (slower than preset K on Quality).\nPERF is the fastest; INT8 is closest to NVIDIA's image; FP16 is NVIDIA's own kernels (for comparison).\nWhile it runs, the mod's preset wins over OptiScaler's DLSS preset override.\nNot used while the game runs Ray Reconstruction. Save Settings and restart to apply.	RTX 20/30 超分加速使用扩展自带的 DLSS 310.9.16 和 INT8 内核，需 sdli1995 0.4.3 及以上和 SR/RR 扩展。\n自动模式只加速性能、超高性能两档（M、L），其余沿用游戏模型。\n指定 M 或 L 会覆盖所有档位，在质量档可能比 K 慢。\nPERF 最快，INT8 最接近原画，FP16 可与 NVIDIA 原版对比。\n启用后优先使用扩展的预设。游戏使用光线重建时此项不生效。\n保存设置后重启游戏。
+Mixed (closest to NVIDIA's image)	混合（最接近 NVIDIA 原画）
+Performance (fastest)	性能（最快）
+DLSS Ray Reconstruction on RTX 20 / RTX 30 with the mod's own 310.9.0 DLSS-D (preset F) and INT8 kernels (sdli1995 0.4.3+, SR/RR add-on, driver 580+).\nMixed: closest to NVIDIA's image. Performance: fastest.\nWhile it runs, the mod's preset F wins over OptiScaler's DLSS-D preset override.\nSave Settings and restart to apply.	RTX 20/30 光线重建加速使用扩展自带的 DLSS-D 310.9.0（预设 F）和 INT8 内核。\n需要 sdli1995 0.4.3 及以上、SR/RR 扩展和 580 或更新驱动。\n混合模式最接近原画，性能模式最快。扩展的预设 F 优先。\n保存设置后重启游戏。
+That route stays off until the files are there.	补齐文件前，此功能保持关闭。
+SR / RR acceleration is untested on Linux.	Linux 上尚未验证超分与光线重建加速。
+Mod Debug HUD	模组调试信息
+The mod's own corner HUD: SR / RR mode and GPU time, FG time and markers for real and generated frames. Save Settings and restart to apply.	在画面角落显示超分、光线重建模式和 GPU 耗时、帧生成耗时以及原帧和插入帧标记。\n保存设置后重启游戏。
+Flips the mod's SR / RR between its INT8 kernels and NVIDIA's FP16 ones while playing, to compare them. Keys OptiScaler already uses are not offered.\nSave Settings and restart to apply.	在游戏中切换扩展的 INT8 和 NVIDIA 的 FP16 内核，对比超分和光线重建效果。\n已被 OptiScaler 占用的按键无法选择。保存设置后重启游戏。
+%s is also an OptiScaler hotkey: pick another key.	%s 已被 OptiScaler 占用，请换一个快捷键。
+Auto (chosen by the mod)	自动（由模组选择）
+SM86 (RTX 30 series)	SM86（RTX 30 系）
+SM86 (RTX 30 series) only. 0 = exact output (default); 1 = optional approximate\nhardware bilinear sampling for ~2-4% additional GPU latency reduction.\nsdli1995 0.4.1 and newer no longer read this setting; it has no effect there.\nSave Settings and restart to apply.	仅限 SM86（RTX 30 系）。0 为精确结果，1 为近似硬件双线性采样。\nsdli1995 0.4.1 及以上版本不再读取此项。保存设置后重启游戏。
+Auto (Spoof RTX 50 on Turing/Ampere)	自动（RTX 20/30 向游戏报告 RTX 50 架构）
+Enabled (Force SpoofArchToGame=1)	开启（使用替代架构）
+Disabled (Keep real GPU arch, SpoofArchToGame=0)	关闭（使用真实显卡架构）
+1 - Default (Info / Errors)	1 - 默认（信息与错误）
+2 - Debug	2 - 调试
+3 - Trace / Verbose (Kernel & Evaluate Telemetry)	3 - 详细跟踪（内核与逐帧计算）
+Auto (Fallback on 2X only)	自动（仅 2X 时使用备用模式）
+Force Enabled (Recommended on Proton)	强制开启（Proton 推荐）
+Force Disabled (Real SM86 mod)	强制关闭（使用原生 SM86 模组）
+FSR FG (AMD FSR Frame Generation)	FSR FG（AMD 帧生成）
+XeFG (Intel XeSS Frame Generation, default)	XeFG（Intel XeSS 帧生成，默认）
+This game's HDR output (16-bit float) is not supported by XeFG: set Fallback Pipeline to FSR FG, Save Settings and restart.	XeFG 不支持此游戏的 16 位浮点 HDR 输出。请改用 FSR FG 备用模式，保存设置并重启游戏。
+Disabled because external frame generation is selected.\nDisable External first, Save Settings and restart.	已选择外部帧生成，此项不可用。\n请先关闭外部帧生成，保存设置并重启游戏。
+Disabled because the RTX 20 / 30 MFG unlocker is active.\nTurn off the DLSS MFG unlocker first, Save Settings and restart.	RTX 20/30 多帧生成已启用，此项不可用。\n请先关闭 DLSS 多帧生成解锁，保存设置并重启游戏。
+Game (Native)	游戏（原生）
+OptiScaler (Injected)	OptiScaler（由模组提供）
+Error: %s	错误：%s
+active (native provider)	已启用（原生组件）
+active (5/5)	已启用（5/5）
+not applied	未应用
+DLL: %s | Patches: %s | Pacing: %s	DLL：%s | 补丁：%s | 帧节奏：%s
+Error: Game is running in Vulkan mode. Intel XeSS Frame Generation (XeFG) only supports DirectX 12.\nIf the game supports DirectX 12, switch the Graphics API to DirectX 12 in the game settings and restart.	当前为 Vulkan 模式，Intel XeSS 帧生成（XeFG）需要 DirectX 12。\n如果游戏支持，请在画面设置中切换到 DirectX 12 并重启游戏。
+Note: Save Settings and restart the game to initialize the XeFG SwapChain.	保存设置并重启游戏后，XeFG 才能初始化画面输出。
+Warning: Backbuffer uses 16-bit float (RGBA16F). Intel XeSS-FG optical flow pipeline does not support R16G16B16A16_FLOAT. Switch display mode to 10-bit HDR (R10G10B10A2) or 8-bit SDR.	当前输出为 16 位浮点（RGBA16F），XeSS-FG 光流不支持此格式。\n请切换到 10 位 HDR（R10G10B10A2）或 8 位 SDR。
+Present Status: OK (%u frames presented, FG %s)	画面输出正常（已显示 %u 帧，帧生成 %s）
+Present Status: Code %d (%u frames presented, FG %s)	画面输出状态码 %d（已显示 %u 帧，帧生成 %s）
+In-Game Multiplier: Off (turned off below)	游戏内倍率已关闭（可在下方调整）
+Frame generation is off for this session. Move the multiplier slider to 1 or higher to turn it back on.	此次游戏中已关闭帧生成。将倍率滑块移至 1 或更高即可重新开启。
+In-Game Multiplier: %dX (Inactive - DirectX 12 Required)	游戏内倍率 %dX（未生效，需要 DirectX 12）
+In-Game Multiplier: %dX (Pending SwapChain)	游戏内倍率 %dX（等待画面输出）
+In-Game Multiplier: %dX (Active)	游戏内倍率 %dX（已生效）
+3 (4X FG) [Default]	3（4X 帧生成，默认）
+Picks the number of generated frames by itself to reach the target FPS,\nusing the fewest frames that get there (up to the multiplier above).\nFewer generated frames mean less latency and fewer artifacts.\n\nTarget 0 = the display refresh rate. An OptiScaler FPS limit lowers the target\nto the limit. Under a limit, fewer frames are tried now and then and kept only\nif the target is still reached.	自动选择达到目标帧率所需的最低倍率，不超过上方设置的上限。\n插入的帧越少，延迟和伪影通常越低。\n\n目标为 0 时跟随显示器刷新率。若 OptiScaler 的帧率上限更低，则以该值为准。\n有上限时会定期尝试降低倍率，仍能达到目标才会保留。
+0 = the refresh rate of the display the game is on.\nCtrl+click to type a value.	设为 0 时跟随当前显示器的刷新率。\n按住 Ctrl 点击即可输入数值。
+Dynamic: %dX now, target %.0f fps%s	动态倍率 %dX，目标 %.0f FPS%s
+Dynamic: waiting for XeFG	动态倍率正在等待 XeFG
+Force UI Recomposition	强制重新合成界面
+Keeps the HUD / UI out of frame interpolation, like DLSS-G preset B.\nHUDFix captures the picture before the UI is drawn (hudless), and XeFG\ndraws the real UI from the game frame over every generated frame.\nReduces UI flicker, most at low base framerates.\n\nWorks only where HUDFix finds a hudless image in this game.\nHUDFix might cause crashes in some games.	让界面不参与插帧，效果类似 DLSS-G 预设 B。\nHUDFix 先捕获无界面的画面，XeFG 再将游戏的真实界面叠到每张插入帧上。\n可减少界面闪烁，在原始帧率较低时尤为明显。\n\n需 HUDFix 在游戏中识别出无界面画面。部分游戏开启后可能崩溃。
+Not available: HUDFix is disabled for this game.	该游戏已禁用 HUDFix，暂不可用。
+Not available: HUDFix does not run on DirectX 11 games.	DirectX 11 游戏无法使用 HUDFix。
+Hudless: captured (UI recomposed)	已捕获无界面画面，已重新合成界面
+Hudless: not found yet (UI not recomposed)	尚未找到无界面画面，未重新合成界面
+HUDFix has not found a hudless image in this game yet.\nTry a higher Limit below.	HUDFix 暂未找到无界面画面。\n可尝试调高下方上限。
+Hudless: starting	正在准备捕获无界面画面
+Which matching picture HUDFix takes as hudless (1 = first).\nRaise it if the UI still flickers; high values might cause crashes!	选择 HUDFix 用作无界面画面的候选项，1 表示第一张。\n如果界面仍在闪烁，可小幅增加。过高可能导致游戏崩溃。
+Shows the captured hudless candidates.	显示已捕获的无界面候选画面。
+[Smooth Motion Active (RTX 30)]	[平滑动态已生效（RTX 30）]
+[Pending Restart: Active on next game launch]	[下次启动游戏时生效]
+[Smooth Motion Not Detected]	[未检测到平滑动态]
+[Pending Restart]	[等待重启]
+[Smooth Motion Active]	[平滑动态已生效]
+Active (Swapchain bound)	已生效（已接管画面输出）
+Pending Restart (loaded after the swapchain)	等待重启（加载晚于画面输出初始化）
+Not detected on the swapchain	未在画面输出中检测到
+Conflict: DLSS-G / MFG active	DLSS-G 或多帧生成已启用，存在冲突
+OptiScaler/nvsmooth30.dll not found	找不到 OptiScaler/nvsmooth30.dll
+External FG is active. Set the multiplier in the game or unlocker, not OptiScaler.	外部帧生成已启用，请在游戏或帧生成模组中设置倍率。
+Linux FG Fallback is active (%s). Multiplier is controlled via Max Generated Frames above or in-game settings.	Linux 帧生成备用模式已启用（%s）。请调整上方的最大插帧数或在游戏内设置。
+Intel XeMFG is active. Multiplier is controlled via the Intel Xe Multi-Frame Generation (XeMFG) section above or in-game settings.	Intel XeMFG 已启用。请在上方的 XeMFG 区域或游戏内设置倍率。
+amd_fidelityfx_dx12.dll is missing	缺少 amd_fidelityfx_dx12.dll
+libxess_fg.dll is missing	缺少 libxess_fg.dll
+DLSSG output\nCan be used in conjuction with Nukem's for example	DLSSG 输出\n可搭配其他兼容组件使用。
+Real DLSSG (RTX 40 series, or RTX 20/30 with SM75/SM86 unlocker)	原生 DLSSG（RTX 40 系，或配合 SM75/SM86 方案的 RTX 20/30 系）
+FSR 3 MFG mod	FSR 3 多帧生成模组
+FSR 3/4 FG using the FFX upgrade\n\nPartially based on Nukems, uses SL swapchain\nPossibly better performance and frame pacing compared to FSR-FG output	使用新版 FFX 的 FSR 3/4 帧生成\n\n部分基于 Nukem 的方案，使用 Streamline 交换链。\n与 FSR-FG 输出相比，性能与帧节奏可能更好。
+Use if FSR4-FG is supported, otherwise stick to Enabler\n\nFFX used for the middle fake frame, Enabler for the rest\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler\n\nDue to pacing, only odd number of fake frames are able to use FFX	支持 FSR4-FG 时使用，否则建议保留 Enabler。\n\nFFX 生成中间的插入帧，其余由 Enabler 处理。\n2X 使用 FFX，3X 和 5X 使用 Enabler。\n4X 和 6X 同时使用 FFX 和 Enabler。\n受帧节奏限制，仅在插帧数为奇数时使用 FFX。
+Missing dlssg_to_fsr3_amd_is_better.dll	缺少 dlssg_to_fsr3_amd_is_better.dll
+Missing dlss-enabler-headless.dll	缺少 dlss-enabler-headless.dll
+Missing amd_fidelityfx_framegeneration_dx12.dll	缺少 amd_fidelityfx_framegeneration_dx12.dll
+Missing amd_fidelityfx_framegeneration_dx12.dll\nor missing dlss-enabler-headless.dll	缺少 amd_fidelityfx_framegeneration_dx12.dll\n或 dlss-enabler-headless.dll
+DLSSG override pending: waiting for the game's next options update. If it stays pending, toggle frame generation in the game's settings.	正在等待游戏更新 DLSSG 设置。若持续等待，请在游戏内关闭再开启帧生成。
+[In-Game: %dX]	[游戏内 %dX]
+Frame generation settings	帧生成设置
+FSR common	FSR 通用设置
+Low latency	低延迟
+Image settings	图像设置
+API and texture settings	图形接口与纹理设置
+Requires an NVIDIA RTX 20, 30 or 40 series GPU.	需要 NVIDIA RTX 20、30 或 40 系显卡。
+RTX 50 series runs DLSS Multi Frame Generation natively: no unlocker is needed.	RTX 50 系原生支持 DLSS 多帧生成，无需解锁。
+This NVIDIA GPU has no DLSS MFG unlocker (RTX 20, 30 or 40 needed).	此显卡不适用。DLSS 多帧生成解锁支持 RTX 20、30 和 40 系。
+Disabled because Intel XeMFG is active.\nTurn off the XeMFG unlocker first, Save Settings and restart.	当前正在使用英特尔 XeMFG。\n请先关闭 XeMFG，保存设置后重启游戏。
+Auto (RTX 40 unlock on this GPU)	自动（当前显卡为 RTX 40 系）
+Auto (RTX 20 / 30 unlocker on this GPU)	自动（当前显卡为 RTX 20 / 30 系）
+Auto (GPU not identified: choose one)	自动（未识别显卡，请手动选择）
+This build does not include the RTX 40 unlock.	此版本不含 RTX 40 系解锁功能。
+The GPU was not identified at startup: choose the unlocker for your card.	启动时未能识别显卡，请手动选择对应的系列。
+ada does not match this GPU: no unlocker will start. Choose Auto.	RTX 40 系与当前显卡不符，无法启用。请选择“自动”。
+turing-ampere does not match this GPU: no unlocker will start. Choose Auto.	RTX 20 / 30 系与当前显卡不符，无法启用。请选择“自动”。
+Multiplier: set in the game's menu or live from OptiScaler (Dynamic MFG available).	支持动态多帧生成。可在游戏菜单或 OptiScaler 中实时调整倍率。
+Multiplier: set in the game's graphics menu. Ceiling changes need Save Settings + restart.	请在游戏画面设置中调整倍率。修改上限后，请保存设置并重启游戏。
+Hardware Bilinear (0.3.x / 0.4.0 only)	硬件双线性过滤（仅 0.3.x / 0.4.0）
+The RTX 20/30 unlocker (dlssg_sm86) was not found.	未找到 RTX 20 / 30 系的解锁组件 dlssg_sm86。
+Needs sdli1995 dlssg_for_sm86 0.4.3 or newer.	需要 sdli1995 的 dlssg_for_sm86 0.4.3 或更高版本。
+Performance: the first DLSS FG start of each game session can freeze the game or show black for 20-35 s, then it recovers. This is the mod's own behaviour (it also happens without OptiScaler), fixed in sdli1995 0.4.3-bugfix2. Quality does not do it; Optimized Kernels 0 does not either, but turns off all of the mod's acceleration.	性能模式下，每次启动游戏后首次使用 DLSS 帧生成时可能卡住或黑屏 20 至 35 秒，随后恢复。这个问题已在 sdli1995 0.4.3-bugfix2 修复。可先改用质量模式。关闭内核优化也可避免这一问题，但会禁用全部加速。
+FG Kernel Mode has no effect with Optimized Kernels 0 (stock kernels). Your choice is kept.	已选择原生内核（优化等级 0），内核模式暂不生效。已保留你的选择。
+Update the game's nvngx_dlssg.dll to 310.x (for example with DLSS Swapper) and restart, or turn this unlock off and use XeMFG (Input Source: Game) or OptiFG.	请把游戏的 nvngx_dlssg.dll 更新到 310.x 并重启游戏。也可以关闭此解锁，改用 XeMFG（输入来源选游戏）或 OptiFG。
+Auto (runs as A in this build)	自动（此版本使用 A）
+Auto (Game / Profile default)	自动（跟随游戏或驱动配置）
+sdli1995 0.4.1 and newer no longer read this setting, so it is locked for this build.\nYour saved value is kept and applies again with builds that still read it.	sdli1995 0.4.1 及更高版本已不读取此项，因此暂时锁定。\n原值已保留，切回支持的版本后会重新生效。
+Needs the SR/RR add-on: OptiScaler\\dlssg_sm86\\dlssg_sm86\\rr\\ is missing.	缺少 RR 文件。请安装与当前版本匹配的 SR/RR 加速包。
+Needs the SR/RR add-on: OptiScaler\\dlssg_sm86\\dlssg_sm86\\sr\\ is missing.	缺少 SR 文件。请安装与当前版本匹配的 SR/RR 加速包。
+2 (up to 3X)	2（最高 3X）
+3 (up to 4X)	3（最高 4X）
+4 (up to 5X)	4（最高 5X）
+5 (up to 6X)	5（最高 6X）
+Auto (PTX on this GPU)	自动（当前显卡使用 PTX）
+Auto (Cubin on this GPU)	自动（当前显卡使用 Cubin）
+SM75 (RTX 20 / GTX 16)	SM75（RTX 20 / GTX 16）

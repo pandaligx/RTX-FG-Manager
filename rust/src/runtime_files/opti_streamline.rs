@@ -170,6 +170,19 @@ pub(super) fn valid_destination(target: &core::DeploymentTarget, path: &Path) ->
         })
 }
 
+pub(super) fn validate_receipt(entries: &[Entry]) -> Result<()> {
+    let p = package()?;
+    ensure!(
+        entries.len() == 6
+            && p.files
+                .iter()
+                .filter(|a| a.name.ends_with(".dll"))
+                .all(|a| entries.iter().any(|entry| entry.matches_private_asset(a))),
+        "Streamline 原安装记录不匹配"
+    );
+    Ok(())
+}
+
 pub fn installed(target: &core::DeploymentTarget) -> Result<bool> {
     let legacy = core::record(&target.directory)?.filter(|r| {
         r.backend == crate::optiscaler_nr::BACKEND
@@ -274,7 +287,9 @@ impl Component {
                 &asset.sha256,
             )?;
         }
-        if complete {
+        // If interrupted after the last copy, the pending journal still owns
+        // the set. Resume below to verify each file and commit the record.
+        if complete && read(t, KIND)?.is_none() {
             return Ok(());
         }
         let paths = self
@@ -302,7 +317,7 @@ impl Component {
                 matches(stage.path(), &asset.sha256)?,
                 "Streamline 暂存文件校验失败"
             );
-            stage.persist(core::no_links(dest)?)?;
+            stage.persist_noclobber(core::no_links(dest)?)?;
             Ok(())
         })
     }
@@ -311,6 +326,33 @@ impl Component {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verify_each_private_streamline_entry_before_claiming_it() -> Result<()> {
+        let mut entries: Vec<_> = package()?
+            .files
+            .into_iter()
+            .filter(|a| a.name.ends_with(".dll"))
+            .map(|a| Entry {
+                path: a.name,
+                original: None,
+                previous: Some(a.sha256.clone()),
+                installed: a.sha256,
+            })
+            .collect();
+        validate_receipt(&entries)?;
+        let original = entries[0].clone();
+        entries[0].previous = Some("a".repeat(64));
+        assert!(validate_receipt(&entries).is_err());
+        entries[0] = original.clone();
+        entries[0].original = Some(original.installed.clone());
+        assert!(validate_receipt(&entries).is_err());
+        entries[0] = original;
+        entries[0].installed = entries[1].installed.clone();
+        entries[0].previous = None;
+        assert!(validate_receipt(&entries).is_err());
+        Ok(())
+    }
 
     #[test]
     fn no_missing_piece_no_download_and_the_two_components_are_independent() -> Result<()> {

@@ -106,7 +106,29 @@
     "dependencies": [],
     "help": "RTX 40/50 原生路径需要 Encore 1.4.5 起；RTX 30 需受支持驱动，RTX 20 实验功能仅 621.01 + DX12。支持驱动：621.01、620.12、617.42、617.14、616.92、616.64、591.86；更改后重启游戏。计数为估算。",
     "optional": false,
-    "source_help": "Native RTX 40/50 requires Encore 1.4.5+. Use a supported driver and the actual graphics API, then restart. The 2x counter is an estimate, not a measured displayed-frame count."
+    "source_help": "Native RTX 40/50 requires Encore 1.4.5+. Use a supported driver and the actual graphics API, then restart. The 2x counter is an estimate, not a measured displayed-frame count.",
+    "help_280": "RTX 40/50 使用原生路径。RTX 20/30 需要兼容的驱动，RTX 20 仅限 DX12。游戏内计数为估算值。"
+  },
+  {
+    "key": "smoothMotionLowLatency",
+    "path": [
+      "smoothMotion",
+      "smoothMotionLowLatency"
+    ],
+    "label": "平滑动态低延迟（实验）",
+    "group": "frames",
+    "kind": "bool",
+    "default": "0",
+    "min": null,
+    "max": null,
+    "choices": [],
+    "restart": true,
+    "dependencies": [
+      "smoothMotionEnabled=1"
+    ],
+    "help": "仅适用于 DX12 同步帧对。立即提交第一帧，若画面不稳请关闭。",
+    "optional": true,
+    "since": "2.8.0"
   },
   {
     "key": "smoothMotionApi",
@@ -2662,7 +2684,10 @@
   },
   {
     "key": "rrPerformance",
-    "path": ["dlssPresets", "rrPerformance"],
+    "path": [
+      "dlssPresets",
+      "rrPerformance"
+    ],
     "label": "光线重建性能优化",
     "group": "image",
     "kind": "bool",
@@ -2671,7 +2696,9 @@
     "max": null,
     "choices": [],
     "restart": true,
-    "dependencies": ["dlssRrPreset=f"],
+    "dependencies": [
+      "dlssRrPreset=f"
+    ],
     "help": "适用于 RTX 30 系列。选择预设 F 并使用兼容的 310.9.16.0 光线重建文件。支持 DX12 和 Vulkan，超分前神经渲染优先。",
     "optional": true,
     "since": "2.7.0"
@@ -2712,6 +2739,25 @@
     "help_270": "预设 C 使用 Lite，需要兼容的 310.9.16.0。可用精细帧保护，不支持界面重组。预设 B 需要不含界面的画面输入。",
     "optional": false,
     "source_help": "FG preset: game (no override), a, b or c. A/B use Normal; C automatically enables Lite (faster, with image-quality trade-offs) and needs 310.9.16.0. Fast frame generation remains independent for every preset. Qualified NVIDIA releases 310.6.0.0, 310.7.0.0, 310.7.128.0, 310.7.129.0, 310.8.0.0, 310.9.0.0, 310.9.1.0 and 310.9.16.0; unknown binaries are untouched and logged. B needs compatible HUD-less/UI inputs. Lite keeps NVIDIA's native image policy: frameProtection, protectionTuning and UI recomposition are unavailable. No driver-profile writes. Restart to apply."
+  },
+  {
+    "key": "dlssgQuickWarmup",
+    "path": [
+      "compatibility",
+      "dlssgQuickWarmup"
+    ],
+    "label": "缩短 DLSS-G 预热等待",
+    "group": "frames",
+    "kind": "bool",
+    "default": "1",
+    "min": null,
+    "max": null,
+    "choices": [],
+    "restart": true,
+    "dependencies": [],
+    "help": "仅对兼容的 Streamline 插件（如 2.14.16）生效。若启动时撕裂或卡顿，请关闭。",
+    "optional": true,
+    "since": "2.8.0"
   },
   {
     "key": "dlssFgLite",
@@ -3812,7 +3858,7 @@
     "choices": [
       {
         "value": "after-sr",
-        "label": "Post-SR（默认）"
+        "label": "Post-SR（超分后）"
       },
       {
         "value": "before-sr",
@@ -3831,7 +3877,8 @@
     "help": "Final image 在后处理后、帧生成前处理兼容画面；Vulkan 切换后需重启。Pre-SR 为实验路径，不支持 RR/DLAA。是否生效以游戏菜单为准。",
     "help_270": "超分前神经渲染可搭配部分 DX12 游戏的光线重建，需要游戏提供深度和投影数据。暂不支持 DLAA 和 Vulkan 光线重建。",
     "optional": true,
-    "since": "1.4.0"
+    "since": "1.4.0",
+    "help_280": "新装默认在最终画面处理，可能包含界面文字。关闭新增超分、平滑动态和注视点渲染。超分前模式需要兼容的游戏输入。"
   },
   {
     "key": "nrPass1Placement",
@@ -3853,7 +3900,7 @@
       },
       {
         "value": "after-sr",
-        "label": "Post-SR（默认）"
+        "label": "Post-SR（超分后）"
       },
       {
         "value": "before-sr",
@@ -3894,7 +3941,7 @@
       },
       {
         "value": "after-sr",
-        "label": "Post-SR（默认）"
+        "label": "Post-SR（超分后）"
       },
       {
         "value": "before-sr",
@@ -3935,7 +3982,7 @@
       },
       {
         "value": "after-sr",
-        "label": "Post-SR（默认）"
+        "label": "Post-SR（超分后）"
       },
       {
         "value": "before-sr",
@@ -3976,7 +4023,7 @@
       },
       {
         "value": "after-sr",
-        "label": "Post-SR（默认）"
+        "label": "Post-SR（超分后）"
       },
       {
         "value": "before-sr",
@@ -4257,7 +4304,8 @@
     ],
     "help": "实验性，默认关闭。需要 RTX 30/40/50 和受支持驱动。2.1.0 起支持无 DLSS 游戏的 DX11/Vulkan，以及 DX11 原生 DLSS 替换；Vulkan 原生 DLSS 替换仍使用标准 XeSS。旧版仅支持 DX12；准备成功不代表实际启用。",
     "optional": true,
-    "since": "1.5.0"
+    "since": "1.5.0",
+    "help_280": "支持部分自带 XeSS 的 DX12 游戏，需兼容的 RTX 30/40/50、驱动和 XeSS 版本。不影响 XeFG。实际启用状态请看游戏菜单。"
   },
   {
     "key": "xefgTensorCores",
@@ -4386,8 +4434,18 @@
       },
       {
         "value": "mwsr",
-        "label": "MWSR",
+        "label": "MWSR 性能",
         "since": "2.5.0"
+      },
+      {
+        "value": "mwsr-quality",
+        "label": "MWSR 质量",
+        "since": "2.8.0"
+      },
+      {
+        "value": "sgsr",
+        "label": "SGSR（仅 SDR）",
+        "since": "2.8.0"
       }
     ],
     "restart": true,
@@ -4506,6 +4564,27 @@
     "help": "实验性，默认关闭。DLSS-FG 需要专用完整组件；XeFG 使用自带 Intel 组件。请关闭 Smooth Motion，建议固定倍率；scRGB 和 D3D11-on-12 不支持。",
     "optional": true,
     "since": "2.0.0"
+  },
+  {
+    "key": "fgFlowScale",
+    "path": [
+      "dlssSuperResolution",
+      "fgFlowScale"
+    ],
+    "label": "运动估计分辨率（%）",
+    "group": "frames",
+    "kind": "integer",
+    "default": "100",
+    "min": 33,
+    "max": 100,
+    "choices": [],
+    "restart": false,
+    "dependencies": [
+      "frameGenerationWithoutGameFg=1"
+    ],
+    "help": "仅新增帧生成使用，范围 33%～100%。调低可能更快，但会降低精度。输出分辨率和共用估计不变。",
+    "optional": true,
+    "since": "2.8.0"
   },
   {
     "key": "overrideAutoFrameGeneration",

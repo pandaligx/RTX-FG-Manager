@@ -461,7 +461,7 @@ fn encore_feature_gates_and_runtime_requirements_match_the_installed_version() {
     choice.components.sr = false;
     choice.components.intel = false;
     assert!(choice.values().is_none());
-    choice.mwsr_available = true;
+    choice.version = Some("2.5.0".into());
     let values = choice.values().unwrap();
     assert_eq!(values["dlssWithoutGameDlssEngine"], "mwsr");
     assert!(encore::field_enabled("spatialSharpness", &values, None));

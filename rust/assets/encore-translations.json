@@ -1,5 +1,10 @@
 {
-  "光线重建性能优化": ["Ray Reconstruction Performance", "Ускорение реконструкции лучей", "レイ再構成の高速化", "레이 재구성 성능 최적화"],
+  "光线重建性能优化": [
+    "Ray Reconstruction Performance",
+    "Ускорение реконструкции лучей",
+    "レイ再構成の高速化",
+    "레이 재구성 성능 최적화"
+  ],
   "适用于 RTX 30 系列。选择预设 F 并使用兼容的 310.9.16.0 光线重建文件。支持 DX12 和 Vulkan，超分前神经渲染优先。": [
     "RTX 30 series only. Select preset F and use a compatible Ray Reconstruction 310.9.16.0 build. Supports DX12 and Vulkan. Pre-SR Neural Rendering takes priority.",
     "Только RTX 30. Выберите пресет F и совместимую сборку реконструкции лучей 310.9.16.0. Поддерживаются DX12 и Vulkan. Нейронный рендеринг до масштабирования имеет приоритет.",
@@ -36,8 +41,18 @@
     "超解像処理前のニューラルレンダリングは適切な深度と投影データを提供する DX12 ゲームのレイ再構成に対応します。DLAA と Vulkan のレイ再構成は非対応です。",
     "초해상도 처리 전 신경 렌더링은 호환되는 깊이 및 투영 데이터를 제공하는 DX12 게임의 레이 재구성에서 사용할 수 있습니다. DLAA와 Vulkan 레이 재구성은 지원하지 않습니다."
   ],
-  "한국어": ["한국어", "한국어", "한국어", "한국어"],
-  "MWSR": ["MWSR", "MWSR", "MWSR", "MWSR"],
+  "한국어": [
+    "한국어",
+    "한국어",
+    "한국어",
+    "한국어"
+  ],
+  "MWSR": [
+    "MWSR",
+    "MWSR",
+    "MWSR",
+    "MWSR"
+  ],
   "空间超分无需额外运行库。请使用相同比例的较低窗口分辨率，每轴放大不超过 2 倍。": [
     "Spatial upscaling needs no additional runtime. Use a lower window resolution with the same aspect ratio, up to 2× per axis.",
     "Для пространственного масштабирования дополнительные библиотеки не нужны. Уменьшите разрешение окна с теми же пропорциями, до 2× по каждой оси.",
@@ -3433,5 +3448,83 @@
     "Наследовать или выбрать для прохода. Порядок: Pre-SR, Post-SR, Final image. Нужен совместимый DLSS игры; после выбора Final image перезапустите Vulkan.",
     "全体を継承、または個別指定。Pre-SR、Post-SR、Final image の順。混在には対応ゲーム DLSS が必要。Vulkan で Final image 選択後は再起動。",
     "전체 설정 상속 또는 개별 선택. Pre-SR, Post-SR, Final image 순서. 혼합에는 호환 게임 DLSS가 필요하며 Vulkan에서 Final image 선택 후 재시작하세요."
+  ],
+  "平滑动态低延迟（实验）": [
+    "Low-latency Smooth Motion (experimental)",
+    "Smooth Motion с малой задержкой (эксп.)",
+    "スムーズモーションの低遅延化（試験機能）",
+    "저지연 Smooth Motion (실험적)"
+  ],
+  "仅适用于 DX12 同步帧对。立即提交第一帧，若画面不稳请关闭。": [
+    "DX12 synchronous pairs only. Presents the first frame immediately. Turn off if pacing worsens.",
+    "Только синхронные пары кадров DX12. Первый кадр выводится сразу. Отключите при рывках.",
+    "DX12 の同期フレームペアで先頭フレームを即時に表示します。映像が乱れる場合はオフにしてください。",
+    "DX12 동기 프레임 쌍에서 첫 프레임을 즉시 표시합니다. 화면이 불안정하면 끄세요."
+  ],
+  "缩短 DLSS-G 预热等待": [
+    "Shorter DLSS-G warm-up",
+    "Быстрый прогрев DLSS-G",
+    "DLSS-G の待機時間を短縮",
+    "DLSS-G 준비 시간 단축"
+  ],
+  "仅对兼容的 Streamline 插件（如 2.14.16）生效。若启动时撕裂或卡顿，请关闭。": [
+    "Only for compatible Streamline plug-ins such as 2.14.16. Disable if startup shows tearing or stutter.",
+    "Только для совместимых модулей Streamline, например 2.14.16. При рывках или разрывах в начале игры отключите.",
+    "Streamline 2.14.16 など対応するプラグインにのみ有効です。起動時にティアリングやカクつきが出る場合はオフにしてください。",
+    "Streamline 2.14.16 등 호환 플러그인에서만 적용됩니다. 시작할 때 화면이 찢어지거나 끊기면 끄세요."
+  ],
+  "运动估计分辨率（%）": [
+    "Motion estimation scale (%)",
+    "Масштаб оценки движения (%)",
+    "動き推定の解像度（%）",
+    "동작 추정 해상도 (%)"
+  ],
+  "仅新增帧生成使用，范围 33%～100%。调低可能更快，但会降低精度。输出分辨率和共用估计不变。": [
+    "Added frame generation only, 33–100%. Lower values may trade accuracy for speed. Output resolution and shared estimates stay unchanged.",
+    "Только для добавленной генерации кадров, 33–100%. Снижение может ускорить работу в ущерб точности. Разрешение вывода и общая оценка не меняются.",
+    "追加したフレーム生成専用で 33～100% です。下げると高速化する代わりに精度が落ちる場合があります。出力解像度と共有推定は変わりません。",
+    "추가 프레임 생성 전용으로 33~100%입니다. 낮추면 빨라질 수 있지만 정확도가 떨어집니다. 출력 해상도와 공유 추정에는 영향이 없습니다."
+  ],
+  "MWSR 性能": [
+    "MWSR Performance",
+    "MWSR Скорость",
+    "MWSR 性能",
+    "MWSR 성능"
+  ],
+  "MWSR 质量": [
+    "MWSR Quality",
+    "MWSR Качество",
+    "MWSR 品質",
+    "MWSR 품질"
+  ],
+  "SGSR（仅 SDR）": [
+    "SGSR (SDR only)",
+    "SGSR (только SDR)",
+    "SGSR（SDR のみ）",
+    "SGSR (SDR 전용)"
+  ],
+  "Post-SR（超分后）": [
+    "Post-SR",
+    "После масштабирования",
+    "超解像後",
+    "초해상도 적용 후"
+  ],
+  "新装默认在最终画面处理，可能包含界面文字。关闭新增超分、平滑动态和注视点渲染。超分前模式需要兼容的游戏输入。": [
+    "New installs default to the final image, including any HUD already drawn. Turn off added upscaling, Smooth Motion and foveation. Pre-SR requires compatible game inputs.",
+    "По умолчанию обрабатывается итоговый кадр, включая интерфейс. Отключите добавленное масштабирование, Smooth Motion и фовеацию. Для Pre-SR нужны совместимые данные игры.",
+    "新規インストールでは描画済みの UI を含む最終画像を処理します。追加の超解像、スムーズモーション、中心窩レンダリングをオフにします。Pre-SR には対応するゲーム入力が必要です。",
+    "새로 설치하면 그려진 UI까지 포함한 최종 화면을 처리합니다. 추가 업스케일링, Smooth Motion 및 중심와 렌더링을 끄세요. Pre-SR은 호환 게임 입력이 필요합니다."
+  ],
+  "支持部分自带 XeSS 的 DX12 游戏，需兼容的 RTX 30/40/50、驱动和 XeSS 版本。不影响 XeFG。实际启用状态请看游戏菜单。": [
+    "Can also accelerate native XeSS in some DX12 games. Requires compatible RTX 30/40/50 hardware, drivers and XeSS. Independent of XeFG. Check the in-game menu.",
+    "Работает и с родным XeSS в некоторых играх DX12. Нужны совместимые RTX 30/40/50, драйвер и XeSS. Не зависит от XeFG. Статус смотрите в меню игры.",
+    "一部の DX12 ゲームの標準 XeSS にも対応します。対応 RTX 30/40/50、ドライバー、XeSS が必要です。XeFG とは独立です。ゲーム内メニューで確認してください。",
+    "일부 DX12 게임의 기본 XeSS도 지원합니다. 호환 RTX 30/40/50, 드라이버와 XeSS가 필요합니다. XeFG와 별개이며 게임 메뉴에서 확인하세요."
+  ],
+  "RTX 40/50 使用原生路径。RTX 20/30 需要兼容的驱动，RTX 20 仅限 DX12。游戏内计数为估算值。": [
+    "RTX 40/50 uses the native path. RTX 20/30 requires a compatible driver. RTX 20 is DX12 only. In-game counts are estimates.",
+    "RTX 40/50 используют штатный путь. Для RTX 20/30 нужен совместимый драйвер. RTX 20 — только DX12. Счётчик в игре приблизительный.",
+    "RTX 40/50 は標準経路です。RTX 20/30 には対応ドライバーが必要です。RTX 20 は DX12 のみです。ゲーム内の値は推定です。",
+    "RTX 40/50은 기본 경로를 사용합니다. RTX 20/30은 호환 드라이버가 필요하며 RTX 20은 DX12 전용입니다. 게임 내 수치는 추정값입니다."
   ]
 }

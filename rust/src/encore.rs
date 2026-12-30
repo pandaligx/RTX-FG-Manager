@@ -87,6 +87,8 @@ pub struct Field {
     pub help: String,
     #[serde(default)]
     pub help_270: Option<String>,
+    #[serde(default)]
+    pub help_280: Option<String>,
     pub optional: bool,
     #[serde(default)]
     pub since: Option<String>,
@@ -133,7 +135,14 @@ pub fn defaults_for_version(version: Option<&str>) -> Values {
         values.insert("presentOpticalFlow".into(), "game".into());
         values.insert("nrExposureMode".into(), "auto".into());
     }
+    apply_nr_defaults(&mut values, version);
     values
+}
+fn apply_nr_defaults(values: &mut Values, version: Option<&str>) {
+    if supports_280(version) {
+        values.insert("nrPlacement".into(), "present".into());
+        values.insert("nrPrecision".into(), "fast".into());
+    }
 }
 pub fn default_config() -> &'static [u8] {
     DEFAULT_CONFIG
@@ -176,7 +185,17 @@ pub fn supports_270(version: Option<&str>) -> bool {
         .and_then(|v| semver::Version::parse(v).ok())
         .is_some_and(|v| v >= semver::Version::new(2, 7, 0))
 }
+pub fn supports_280(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| semver::Version::parse(v).ok())
+        .is_some_and(|v| v >= semver::Version::new(2, 8, 0))
+}
 pub fn field_help<'a>(field: &'a Field, version: Option<&str>) -> &'a str {
+    if let Some(text) = &field.help_280
+        && supports_280(version)
+    {
+        return text;
+    }
     if let Some(text) = &field.help_270
         && supports_270(version)
     {
@@ -368,7 +387,18 @@ pub fn validate_values(values: &Values) -> Result<()> {
     }
     Ok(())
 }
+pub fn spatial_upscaler(engine: &str) -> bool {
+    matches!(engine, "nis" | "fsr1" | "mwsr" | "mwsr-quality" | "sgsr")
+}
 pub fn field_enabled(key: &str, values: &Values, _gpu: Option<i32>) -> bool {
+    field_enabled_for_game(key, values, None, false)
+}
+pub fn field_enabled_for_game(
+    key: &str,
+    values: &Values,
+    version: Option<&str>,
+    native_xess: bool,
+) -> bool {
     let Some(f) = field(key) else {
         return false;
     };
@@ -399,13 +429,14 @@ pub fn field_enabled(key: &str, values: &Values, _gpu: Option<i32>) -> bool {
             get(k) == Some(v)
                 || k == "dlssWithoutGameDlssEngine"
                     && v == "nis"
-                    && matches!(get(k), Some("fsr1" | "mwsr"))
+                    && get(k).is_some_and(spatial_upscaler)
                 || k == "nrEnabled" && v == "1" && get("nrWithoutGameDlss") == Some("1")
                 || key == "xessTensorCores"
                     && k == "reconstructionEngine"
                     && v == "xess"
-                    && get("dlssWithoutGameDlss") == Some("1")
-                    && get("dlssWithoutGameDlssEngine") == Some("xess")
+                    && ((get("dlssWithoutGameDlss") == Some("1")
+                        && get("dlssWithoutGameDlssEngine") == Some("xess"))
+                        || (native_xess && supports_280(version)))
         } else {
             false
         }
@@ -649,8 +680,12 @@ fn encode(f: &Field, value: &str) -> Result<Value> {
     })
 }
 pub fn read(bytes: &[u8]) -> Result<Values> {
+    read_with_version_defaults(bytes, None)
+}
+fn read_with_version_defaults(bytes: &[u8], version: Option<&str>) -> Result<Values> {
     let doc = document(bytes)?;
     let mut values = defaults();
+    apply_nr_defaults(&mut values, version);
     // 2.2 inherits each absent sensor from the legacy aggregate switch.
     if let Some(legacy) = field("overlayShowGpu")
         && let Some(value) = resolve(&doc, &legacy.path)?.0.and_then(|v| v.as_bool())
@@ -905,10 +940,31 @@ fn migrate_version_fields(bytes: &[u8], version: Option<&str>) -> Result<Vec<u8>
 pub fn read_for_version(bytes: &[u8], version: Option<&str>) -> Result<Values> {
     let bytes = migrate_version_fields(bytes, version)?;
     if supports_130(version) {
-        read(&migrate_130(&bytes)?)
+        read_with_version_defaults(&migrate_130(&bytes)?, version)
     } else {
         read(&bytes)
     }
+}
+
+/// A sparse pre-2.8 configuration relied on two implicit defaults. Materialize
+/// just those on upgrade. Ordinary writes and per-pass inheritance stay intact.
+pub(crate) fn preserve_nr_defaults(
+    bytes: &[u8],
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<Vec<u8>> {
+    if !supports_280(to) || supports_280(from) {
+        return Ok(bytes.to_vec());
+    }
+    let mut out = bytes.to_vec();
+    for key in ["nrPlacement", "nrPrecision"] {
+        let f = field(key).expect("Encore NR metadata");
+        let doc = document(&out)?;
+        if resolve(&doc, &f.path)?.0.is_none() {
+            out = doc.set(&f.path, encode(f, &f.default)?)?;
+        }
+    }
+    Ok(out)
 }
 
 pub fn configure_for_version(
@@ -1028,8 +1084,12 @@ pub fn validate_template(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 pub fn validate_cloud_config(bytes: &[u8]) -> Result<()> {
+    validate_package_config(bytes, None)
+}
+
+pub(crate) fn validate_package_config(bytes: &[u8], version: Option<&str>) -> Result<()> {
     validate_template(bytes)?;
-    let values = read(bytes)?;
+    let values = read_with_version_defaults(bytes, version)?;
     for (key, value) in [
         ("tf_mode", "game"),
         ("gpuSeries", "auto"),
@@ -1045,5 +1105,82 @@ pub fn validate_cloud_config(bytes: &[u8]) -> Result<()> {
             "Unsafe Encore package default: {key}"
         );
     }
+    // Validate the actual template, not the fallback values used for sparse
+    // user settings. Older packages intentionally lack the 2.8 controls.
+    if version == Some("2.8.0") {
+        let doc = document(bytes)?;
+        for (key, expected) in [
+            ("nrPlacement", "present"),
+            ("nrPrecision", "fast"),
+            ("smoothMotionLowLatency", "0"),
+            ("fgFlowScale", "100"),
+            ("dlssgQuickWarmup", "1"),
+        ] {
+            let field = field(key).context("Unknown Encore package field")?;
+            ensure!(
+                doc.get(&field.path)?.is_some() && values[key] == expected,
+                "Unexpected Encore 2.8.0 package default: {key}"
+            );
+        }
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod version_280_tests {
+    use super::*;
+    #[test]
+    fn package_rejects_a_stale_or_modified_template_but_not_user_settings() -> Result<()> {
+        let version = Some("2.8.0");
+        validate_package_config(DEFAULT_CONFIG, Some("2.7.0"))?;
+        assert!(validate_package_config(DEFAULT_CONFIG, version).is_err());
+        let keys = [
+            ("nrPlacement", json!("present"), json!("after-sr")),
+            ("nrPrecision", json!("fast"), json!("exact")),
+            ("smoothMotionLowLatency", json!(false), json!(true)),
+            ("fgFlowScale", json!(100), json!(50)),
+            ("dlssgQuickWarmup", json!(true), json!(false)),
+        ];
+        let mut buf = DEFAULT_CONFIG.to_vec();
+        for (key, value, _) in &keys {
+            buf = document(&buf)?.set(&field(key).unwrap().path, value.clone())?;
+        }
+        validate_package_config(&buf, version)?;
+        for (key, _, custom) in keys {
+            let edited = document(&buf)?.set(&field(key).unwrap().path, custom)?;
+            assert!(validate_package_config(&edited, version).is_err(), "{key}");
+            read_for_version(&edited, version)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn encore280_sparse_upgrade_preserves_prior_defaults_only_once() -> Result<()> {
+        let old = Some("2.7.0");
+        let new = Some("2.8.0");
+        let sparse = br#"{
+          // local comment
+          "neuralRendering":{"core":{"nrPass1Placement":"inherit","nrPass2Placement":"present"}},
+          "vendor":{"fgFlowScale":7}, "menuState":{"foo":45}
+        }"#;
+        let fresh = read_for_version(sparse, new)?;
+        assert_eq!(fresh["nrPlacement"], "present");
+        assert_eq!(fresh["nrPrecision"], "fast");
+        let upgrade = preserve_nr_defaults(sparse, old, new)?;
+        let current = read_for_version(&upgrade, new)?;
+        assert_eq!(current["nrPlacement"], "after-sr");
+        assert_eq!(current["nrPrecision"], "exact");
+        assert_eq!(current["nrPass1Placement"], "inherit");
+        assert_eq!(current["nrPass2Placement"], "present");
+        assert_eq!(current["fgFlowScale"], "100");
+        assert_eq!(document(&upgrade)?.value["vendor"]["fgFlowScale"], 7);
+        assert_eq!(document(&upgrade)?.value["menuState"]["foo"], 45);
+        assert!(std::str::from_utf8(&upgrade)?.contains("// local comment"));
+        assert_eq!(preserve_nr_defaults(&upgrade, old, new)?, upgrade);
+        assert_eq!(preserve_nr_defaults(sparse, new, new)?, sparse);
+        assert_eq!(preserve_nr_defaults(sparse, old, old)?, sparse);
+        let explicit=br#"{"neuralRendering":{"core":{"nrPlacement":"before-sr"},"optimizations":{"nrPrecision":"fast"}}}"#;
+        assert_eq!(preserve_nr_defaults(explicit, old, new)?, explicit);
+        Ok(())
+    }
 }

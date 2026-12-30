@@ -27,7 +27,7 @@ fn inventory(root: &Path, dir: &Path, files: &mut BTreeMap<String, String>) -> R
 }
 
 #[test]
-#[ignore = "requires clean installed game, an isolated profile and signed Encore 2.5.0 runtime ZIPs"]
+#[ignore = "requires a clean game copy, an isolated profile and current signed Encore and runtime ZIPs"]
 fn manual_author_to_clean_recipient_and_restore() -> Result<()> {
     let root = std::path::PathBuf::from(std::env::var("RTXFG_TEST_GAME_COPY")?);
     let qa_root = std::path::PathBuf::from(std::env::var("LOCALAPPDATA")?).canonicalize()?;
@@ -51,6 +51,11 @@ fn manual_author_to_clean_recipient_and_restore() -> Result<()> {
         .as_deref()
         .context("missing Encore version")?;
     let ctx = presets::Context::new(encore::SCHEME, &payload.policy, &target.game_exe);
+    ensure!(encore::supports_280(Some(version)));
+    ensure!(
+        payload.policy.defaults["nrPlacement"] == "present"
+            && payload.policy.defaults["nrPrecision"] == "fast"
+    );
     let selection = encore_components::Components::default();
     encore_components::deploy(
         &target,
@@ -73,6 +78,11 @@ fn manual_author_to_clean_recipient_and_restore() -> Result<()> {
         &ctx,
         &presets::Values::from([
             ("dlssWithoutGameDlss".into(), "1".into()),
+            ("dlssWithoutGameDlssEngine".into(), "mwsr-quality".into()),
+            ("dlssWithoutGameDlssOutput".into(), "screen".into()),
+            ("fgFlowScale".into(), "50".into()),
+            ("dlssgQuickWarmup".into(), "0".into()),
+            ("smoothMotionLowLatency".into(), "1".into()),
             ("frameGenerationWithoutGameFg".into(), "1".into()),
             ("nrWithoutGameDlss".into(), "1".into()),
         ]),
@@ -144,6 +154,17 @@ fn manual_author_to_clean_recipient_and_restore() -> Result<()> {
     )?;
     runtimes.verify_installed(std::slice::from_ref(&target))?;
     ensure!(parameters == cards::capture(&target, &catalog, encore::SCHEME, version)?);
+    let on_disk = encore::read_for_version(&fs::read(root.join(encore::CONFIG))?, Some(version))?;
+    for (key, value) in [
+        ("dlssWithoutGameDlssEngine", "mwsr-quality"),
+        ("dlssWithoutGameDlssOutput", "screen"),
+        ("fgFlowScale", "50"),
+        ("dlssgQuickWarmup", "0"),
+        ("smoothMotionLowLatency", "1"),
+        ("frameGenerationWithoutGameFg", "1"),
+    ] {
+        assert_eq!(on_disk[key], value, "{key}");
+    }
     restore()?;
     cards::execute(
         &game,

@@ -1,6 +1,12 @@
 # OptiScaler 简体中文菜单
 
-当前简中版对应上游 [v0.10.17](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.17)（`8761858eef73577b77a3bd9c1f7e691568374921`）。中文资源编入主 DLL，八个加载入口共用同一份构建。Wine / Proton 的 `[DLSSG] LinuxCuModuleBridge` 沿用上游默认值 `auto`。
+当前简中版对应上游 [v0.10.19](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.19)（`6355cda724e04d88fba7b977e6b30d5b3c49e38a`）。中文资源编入主 DLL，八个加载入口共用同一份构建。Wine / Proton 的 `[DLSSG] LinuxCuModuleBridge` 沿用上游默认值 `auto`。
+
+RTX 20 / 30 用户可以在预设中开启「DLSS 多帧生成解锁」。外部模式默认使用游戏的插件，由游戏控制倍率。如果旧插件限制了倍率，可以在兼容的 DX12 游戏中试用[内部模式](https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.19/docs/DLSS-FRAME-GENERATION.md)。请先开启 Windows 硬件加速 GPU 调度，应用后重启游戏，从 2X 开始测试。倍率上限和实际输出倍率分开设置。
+
+内部模式在游戏启动时自动选择输入和输出，保留原预设。切回外部模式或关闭解锁后，重启游戏即可恢复原输入和输出。如果自定义输入没有产生帧，按 Insert，在菜单中选「改用超分辨率输入」，保存并重启游戏。Vulkan 游戏请使用外部模式。不要同时开启 XeMFG 或其他帧生成补丁。
+
+0.10.18 会在最终画面尺寸变化时重新判断神经渲染是否可用。切换窗口或分辨率后，请查看菜单中当前的输入、输出尺寸和等待原因。仅加载了运行库不能证明帧生成或神经渲染正在运行。
 
 使用游戏请求的 XeMFG 倍率时，游戏请求也受最大插帧数限制。自动上限为 3 张中间帧，即最高 4X。手动指定 OptiScaler 倍率的逻辑保持不变。
 
@@ -12,11 +18,13 @@ Windows 的 RTX 20、30 系可另选 SR/RR 加速。单独使用 `tools/package_
 
 ## 构建
 
-1. 在上游标签的源码根目录应用 `optiscaler-0.10.17.patch`。将本目录的 `MenuZh.h` 复制到 `OptiScaler/menu/`。
+1. 在上游标签的源码根目录应用 `optiscaler-0.10.19.patch`。将本目录的 `MenuZh.h` 复制到 `OptiScaler/menu/`。
 2. 使用 Python、fonttools 4.60.1 和 Noto Sans CJK SC Regular 运行 `python build_menu.py <NotoSansCJKsc-Regular.otf> <上游源码>/OptiScaler/menu`。生成器校验字体摘要、翻译字形和格式参数，生成字典和字体子集。
 3. 使用 Visual Studio 2022、MSVC 14.44，在还原该版本的子模块后构建 OptiScaler 的 Release x64 目标。编译中文源码时使用 `/utf-8`。交付前保留编译原件以便核对签名后的 PE 内容。
 
 ## 验证
+
+用同一份生成后的菜单资源编译并运行本目录的控件测试。检查中文字体、按钮标识、勾选、滑块与带数值的提示，再在上游源码目录运行 `nr_finished_resize_unit`、`nr_finished_compose_unit`、`nr_finished_size_unit`、`xell_game_context_limit_unit` 和 `xemfg_game_max_frames_unit`。签名后重新比对代码和文件摘要。
 
 ### MFG Unlocker 配套宿主
 

@@ -1,11 +1,17 @@
 # Windows manager compatibility patch
 
-Fast 0.1.24 keeps pending frame requests across visibility changes and
+Fast 0.1.25 keeps pending frame requests across visibility changes and
 wakes deferred draws on show or restore. The upstream VSync and teardown
 fixes apply alongside the manager's opaque HWND path.
 The old local workaround that consumed requests before checking visibility
 has been removed. The upstream worker must defer a pending draw before it
 can be consumed, including when DWM silently uncloaks the window.
+
+On Windows, COM shutdown can deliver WM_ACTIVATE after Rust has destroyed
+the thread's popup state. The native paint and input tests both reproduced
+an abort during thread exit. The popup lookup and WM_DESTROY cleanup now
+use LocalKey::try_with. A destroyed registry means there are no popups left.
+Live window activation and normal popup ownership are unchanged.
 
 For manager 4.3.29, `WindowsPlatform::without_direct_composition` explicitly
 selects the existing opaque HWND swap-chain path before any app window opens.
@@ -18,11 +24,11 @@ implementation remain intact. No global environment variable or GamePP
 setting is changed. This app policy does not support transparent backdrops or
 native composition surfaces; revisit it if such a feature is introduced.
 
-Baseline: the published `gpui-fast-windows` **0.1.24** crate from crates.io
-(`gpui-fast-windows-0.1.24.crate` SHA-256
-`43c0ec15494d9264a6e012b932775a330b58fa58b16bcd85e4c615f3b3037e6e`).
+Baseline: the published `gpui-fast-windows` **0.1.25** crate from crates.io
+(`gpui-fast-windows-0.1.25.crate` SHA-256
+`d8c143909bd85d2f78eaec5af72e6cfa4426cd04c3e94bb581c134129336a775`).
 The crate's Apache-2.0 `LICENSE`, README and original manifest are retained.
-The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.24`
+The normalized standalone manifest pins its `gpui-fast` dependency to `=0.1.25`
 and sets `publish = false`.
 
 The manager previously applied equivalent compatibility changes to Zed commit

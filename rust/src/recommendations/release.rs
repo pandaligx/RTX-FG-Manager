@@ -128,6 +128,12 @@ impl PatchPlan {
                     match convert_presets(snapshot, &original.patch_version, version, &context) {
                         Ok(p) => Some(p),
                         Err(_) => {
+                            if scheme == encore::SCHEME
+                                && encore::supports_280(Some(&original.patch_version))
+                                && !encore::supports_280(Some(version))
+                            {
+                                plan.describe_encore_downgrade(snapshot, version);
+                            }
                             plan.notices
                                 .push("玩家参数无法完整转换，已停用参数。切回分享版可恢复。");
                             None
@@ -151,6 +157,32 @@ impl PatchPlan {
         }
         plan.recipe.validate(catalog)?;
         Ok(plan)
+    }
+
+    fn describe_encore_downgrade(&mut self, snapshot: &params::Snapshot, to: &str) {
+        for (key, msg) in [
+            ("smoothMotionLowLatency", "此版本不支持平滑动态低延迟。"),
+            ("dlssgQuickWarmup", "此版本不能调整 DLSS-G 预热等待。"),
+            ("fgFlowScale", "此版本不能调整运动估计分辨率。"),
+        ] {
+            if let Some(value) = snapshot.values.get(key)
+                && encore::field(key).is_some_and(|field| {
+                    !encore::field_available(field, Some(to)) && *value != field.default
+                })
+            {
+                self.notices.push(msg);
+            }
+        }
+        let key = "dlssWithoutGameDlssEngine";
+        if let Some(engine) = snapshot.values.get(key)
+            && !encore::value_available(key, engine, Some(to))
+        {
+            match engine.as_str() {
+                "mwsr-quality" => self.notices.push("此版本不支持 MWSR 质量模式。"),
+                "sgsr" => self.notices.push("此版本不支持 SGSR。"),
+                _ => {}
+            }
+        }
     }
 
     /// A withdrawn share may still describe an exact, working installation.
@@ -299,13 +331,23 @@ fn convert_presets(
         }
         let encore_defaults =
             (context.profile == encore::PROFILE).then(|| encore::defaults_for_version(Some(to)));
+        let source_defaults = match context.profile.as_str() {
+            encore::PROFILE => Some(encore::defaults_for_version(Some(from))),
+            crate::optiscaler_nr::PROFILE => {
+                Some(presets::defaults(&context.profile, &presets::Values::new()))
+            }
+            _ => None,
+        };
         for (key, value) in &original.values {
             if !params::supported(&context.profile, key, to)
                 || !accepted.iter().any(|p| p.key == key)
                 || (encore_defaults.is_some() && !encore::value_available(key, value, Some(to)))
             {
                 ensure!(
-                    original.defaults.get(key) == Some(value),
+                    original.defaults.get(key) == Some(value)
+                        && source_defaults
+                            .as_ref()
+                            .is_none_or(|d| d.get(key) == Some(value)),
                     "此版本不支持分享参数：{key}"
                 );
                 result.values.remove(key);
@@ -420,6 +462,64 @@ mod tests {
     }
 
     #[test]
+    fn encore280_and_opti19_require_support_before_sending_new_settings() -> Result<()> {
+        use super::super::tests::{mock_service, online_test_client};
+        use serde_json::json;
+        let data = tempfile::tempdir()?;
+        let mut e = share(encore::SCHEME, "2.8.0");
+        e.presets = Some(params::Snapshot {
+            schema: 1,
+            profile: encore::PROFILE.into(),
+            values: [("fgFlowScale".into(), "50".into())].into(),
+            defaults: [("fgFlowScale".into(), "100".into())].into(),
+        });
+        let mut o = share(crate::optiscaler_nr::SCHEME, "0.10.19");
+        o.runtimes = Some(component(opti_accel::KIND, "0.10.19", "0.10.19"));
+        let mut settings = share(crate::optiscaler_nr::SCHEME, "0.10.19");
+        settings.presets = Some(params::Snapshot {
+            schema: 1,
+            profile: crate::optiscaler_nr::PROFILE.into(),
+            values: [("ampere_mfg_mode".into(), "Internal".into())].into(),
+            defaults: [("ampere_mfg_mode".into(), "External".into())].into(),
+        });
+        let old = json!({"playerCards":2,"encore270":1,"optiAccel":1,"opti01017":1});
+        let new = json!({"playerCards":2,"encore270":1,"optiAccel":1,"opti01017":1,
+            "encore280":1,"opti01019":1});
+        for (card, reason) in [
+            (&e, "Encore 2.8"),
+            (&o, "SR/RR"),
+            (&settings, "OptiScaler 0.10.19"),
+        ] {
+            let (origin, worker) = mock_service(vec![(200, old.clone()), (200, new.clone())]);
+            let client = online_test_client(data.path(), origin);
+            let err = client.check_share_service(card).expect_err("legacy server");
+            assert!(err.to_string().contains(reason), "{err}");
+            let payload = client.check_share_service(card)?;
+            assert_eq!(payload.presets, card.presets);
+            assert_eq!(payload.runtimes, card.runtimes);
+            for request in worker.join().unwrap() {
+                assert!(request.starts_with("GET /v1/capabilities "));
+                assert!(request.contains("application/vnd.rtxfg.encore280+json"));
+                assert!(request.contains("application/vnd.rtxfg.opti01019+json"));
+            }
+        }
+        let (origin, worker) = mock_service(vec![(200, old.clone()), (200, old)]);
+        let client = online_test_client(data.path(), origin);
+        e.patch_version = "2.7.0".into();
+        e.cpu_model = "RTXFG test CPU".into();
+        if let Some(s) = &mut e.presets {
+            s.values = [("tf_mode".into(), "4".into())].into();
+            s.defaults = [("tf_mode".into(), "game".into())].into();
+        }
+        o.patch_version = "0.10.17".into();
+        o.runtimes = Some(component(opti_accel::KIND, "0.10.17", "0.10.17"));
+        assert_eq!(client.check_share_service(&e)?.presets, e.presets);
+        assert_eq!(client.check_share_service(&o)?.runtimes, o.runtimes);
+        assert_eq!(worker.join().unwrap().len(), 2);
+        Ok(())
+    }
+
+    #[test]
     fn recipe_release_asi_distinguishes_external_and_bundled_hosts() -> Result<()> {
         let id = rtxmfg_upgrade::SCHEME;
         let mut r = share(id, "1.8.0");
@@ -485,13 +585,74 @@ mod tests {
         let mut card = share(encore::SCHEME, "2.7.0");
         card.entries = vec!["dinput8.dll".into()];
         let selected = pick(&card, encore::SCHEME, "2.7.0")?;
+        let latest = pick(&card, encore::SCHEME, "2.8.0")?;
         other
             .packages
             .iter_mut()
             .find(|p| p.scheme_id == encore::SCHEME && p.proxy == "dinput8.dll")
             .expect("Encore dinput8.dll")
             .bytes += 1;
-        assert!(selected.check_catalog(&other).is_err());
+        assert!(latest.check_catalog(&other).is_err());
+        selected.check_catalog(&other)?;
+        let mut historical = other.for_release(encore::SCHEME, "2.7.0").into_owned();
+        historical
+            .packages
+            .iter_mut()
+            .find(|p| p.scheme_id == encore::SCHEME && p.proxy == "dinput8.dll")
+            .expect("historical Encore dinput8.dll")
+            .bytes += 1;
+        assert!(selected.check_catalog(&historical).is_err());
+        Ok(())
+    }
+    #[test]
+    fn encore280_switching_restarts_from_original_and_rejects_false_defaults() -> Result<()> {
+        let id = encore::SCHEME;
+        let mut r = share(id, "2.8.0");
+        let mut s = params::Snapshot {
+            schema: 1,
+            profile: encore::PROFILE.into(),
+            values: [
+                ("tf_mode".into(), "4".into()),
+                ("fgFlowScale".into(), "100".into()),
+                ("dlssgQuickWarmup".into(), "1".into()),
+                ("smoothMotionLowLatency".into(), "0".into()),
+                ("dlssWithoutGameDlssEngine".into(), "dlss".into()),
+            ]
+            .into(),
+            defaults: Default::default(),
+        };
+        s.defaults = s.values.clone();
+        s.defaults.insert("tf_mode".into(), "game".into());
+        r.presets = Some(s.clone());
+        let downgraded = pick(&r, id, "2.7.0")?.recipe.presets.unwrap();
+        assert_eq!(downgraded.values.len(), 2);
+        assert_eq!(downgraded.values["tf_mode"], "4");
+        for (key, value) in [
+            ("dlssWithoutGameDlssEngine", "mwsr-quality"),
+            ("dlssWithoutGameDlssEngine", "sgsr"),
+            ("dlssgQuickWarmup", "0"),
+            ("smoothMotionLowLatency", "1"),
+            ("fgFlowScale", "33"),
+        ] {
+            let mut changed = s.clone();
+            changed.values.insert(key.into(), value.into());
+            r.presets = Some(changed.clone());
+            let old = pick(&r, id, "2.7.0")?;
+            assert!(old.recipe.presets.is_none(), "{key}");
+            assert!(old.notices.iter().any(|n| n.contains("参数")));
+            let detail = match (key, value) {
+                ("dlssgQuickWarmup", _) => "预热",
+                ("smoothMotionLowLatency", _) => "低延迟",
+                ("fgFlowScale", _) => "运动估计",
+                (_, "mwsr-quality") => "MWSR",
+                _ => "SGSR",
+            };
+            assert!(old.notices.iter().any(|n| n.contains(detail)), "{key}");
+            assert_eq!(pick(&r, id, "2.8.0")?.recipe.presets, Some(changed.clone()));
+            changed.defaults.insert(key.into(), value.into());
+            r.presets = Some(changed);
+            assert!(pick(&r, id, "2.7.0")?.recipe.presets.is_none(), "{key}");
+        }
         Ok(())
     }
     #[test]
@@ -621,6 +782,50 @@ mod tests {
     }
 
     #[test]
+    fn opti19_share_downgrade_does_not_reinterpret_internal_as_external() -> Result<()> {
+        use crate::optiscaler_nr::{PROFILE, SCHEME};
+        let mut card = share(SCHEME, "0.10.19");
+        let defaults: presets::Values = [
+            ("ampere_mfg_mode".into(), "External".into()),
+            ("opti_mfg_unlock".into(), "auto".into()),
+            ("opti_mfg_device".into(), "auto".into()),
+            ("ampere_mfg_frames".into(), "3".into()),
+            ("opti_dlssg_ratio".into(), "auto".into()),
+            ("fg_input".into(), "auto".into()),
+        ]
+        .into();
+        let mut snapshot = params::Snapshot {
+            schema: 1,
+            profile: PROFILE.into(),
+            values: defaults.clone(),
+            defaults,
+        };
+        snapshot.values.insert("fg_input".into(), "fsrfg".into());
+        card.presets = Some(snapshot.clone());
+        let fallback = pick(&card, SCHEME, "0.10.17")?.recipe.presets.unwrap();
+        assert_eq!(
+            fallback.values,
+            presets::Values::from([("fg_input".into(), "fsrfg".into())])
+        );
+        snapshot
+            .values
+            .insert("ampere_mfg_mode".into(), "Internal".into());
+        card.presets = Some(snapshot.clone());
+        let downgrade = pick(&card, SCHEME, "0.10.17")?;
+        assert!(downgrade.recipe.presets.is_none() && !downgrade.notices.is_empty());
+        assert_eq!(
+            pick(&card, SCHEME, "0.10.19")?.recipe.presets,
+            Some(snapshot.clone())
+        );
+        snapshot
+            .defaults
+            .insert("ampere_mfg_mode".into(), "Internal".into());
+        card.presets = Some(snapshot);
+        assert!(pick(&card, SCHEME, "0.10.17")?.recipe.presets.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn recipe_release_runtime_package_follows_choice_without_changing_game_versions() -> Result<()>
     {
         let id = crate::optiscaler_nr::SCHEME;
@@ -634,12 +839,12 @@ mod tests {
             package_version: None,
         });
         r.runtimes = Some(s.clone());
-        let new = pick(&r, id, "0.10.17")?.recipe.runtimes.unwrap();
-        assert_eq!(
-            new.components[0].package_version.as_deref(),
-            Some("0.10.17")
-        );
-        assert_eq!(new.components[1], s.components[1]);
+        for version in ["0.10.17", "0.10.19", "0.10.11"] {
+            let new = pick(&r, id, version)?.recipe.runtimes.unwrap();
+            assert_eq!(new.components[0].package_version.as_deref(), Some(version));
+            assert_eq!(new.components[0].versions, [version]);
+            assert_eq!(new.components[1], s.components[1]);
+        }
         assert_eq!(pick(&r, id, "0.10.16")?.recipe.runtimes, Some(s));
         let mut game = share(upstream040::SCHEME, "0.4.2");
         game.runtimes = Some(component(

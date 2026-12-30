@@ -120,7 +120,7 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "兼容备用版。XeMFG 需要兼容 XeSS 的显卡，并通过 OptiScaler 插件使用。",
             source: "https://github.com/dashdogy/MFG-Unlocker/blob/v1.6.1/README.md",
         },
-        (encore::SCHEME, "2.7.0") => Guide {
+        (encore::SCHEME, "2.7.0" | "2.8.0") => Guide {
             columns: &["功能", "RTX 20", "RTX 30", "RTX 40", "RTX 50"],
             rows: &[
                 ("多帧生成", &["实验性", "2–6X", "2–6X", "保持原生"]),
@@ -133,7 +133,11 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
                 ),
             ],
             note: "仅适用于 GeForce RTX。RTX 20 的平滑动态需匹配驱动，RTX 50 的神经渲染仅限 Vulkan。带 * 的功能仍在试验中。",
-            source: "https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/COMPATIBILITY.md",
+            source: if version == "2.8.0" {
+                "https://github.com/SilyNoMeta/rtx-encore/blob/v2.8.0/docs/COMPATIBILITY.md"
+            } else {
+                "https://github.com/SilyNoMeta/rtx-encore/blob/v2.7.0/docs/COMPATIBILITY.md"
+            },
         },
         (rtx_fg_manager::mfg_unlock::x86::SCHEME, "2.1.1") => Guide {
             columns: &["显卡系列", "DX9", "DX11", "DLAA"],
@@ -167,40 +171,44 @@ fn guide(id: &str, version: &str) -> Option<Guide> {
             note: "支持 Windows 和 Linux / SteamOS（Proton）。在游戏内开启帧生成，若有多项请选择 NVIDIA。HDR 需使用 scRGB 输出。",
             source: "https://github.com/apex-compute/ANR/releases/tag/FG-V.B20",
         },
-        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11" | "0.10.16" | "0.10.17") => Guide {
-            columns: &["显卡系列", "神经渲染", "多帧生成", "平滑动态", "超分辨率"],
-            rows: &[
-                (
-                    "RTX 20",
-                    &["支持", "最高 6X", "不支持", "DLSS / XeSS / FSR"],
-                ),
-                (
-                    "RTX 30",
-                    &["支持", "最高 6X", "NVSmooth30", "DLSS / XeSS / FSR"],
-                ),
-                (
-                    "RTX 40 / 50",
-                    &["支持", "最高 6X", "保持原生", "DLSS / XeSS / FSR"],
-                ),
-                ("GTX 10 / 16", &["不支持", "实验性", "不支持", "XeSS / FSR"]),
-                (
-                    "Radeon RX 5000 / 6000 / 7000 / 9000",
-                    &["不支持", "XeMFG", "不支持", "XeSS / FSR"],
-                ),
-                (
-                    "Intel Arc A / B",
-                    &["不支持", "XeMFG", "不支持", "XeSS / FSR"],
-                ),
-            ],
-            note: "XeMFG 最高 6X。GTX 的 XeMFG 尚未实测，可选 OptiFG 2X。超分辨率和光线重建加速扩展仅适用于 RTX 20 / 30。",
-            source: if version == "0.10.17" {
-                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.17/README.md#hardware-matrix"
-            } else if version == "0.10.16" {
-                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.16/README.md#hardware-matrix"
-            } else {
-                "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix"
-            },
-        },
+        (optiscaler_nr::SCHEME, "0.10.10" | "0.10.11" | "0.10.16" | "0.10.17" | "0.10.19") => {
+            Guide {
+                columns: &["显卡系列", "神经渲染", "多帧生成", "平滑动态", "超分辨率"],
+                rows: &[
+                    (
+                        "RTX 20",
+                        &["支持", "最高 6X", "不支持", "DLSS / XeSS / FSR"],
+                    ),
+                    (
+                        "RTX 30",
+                        &["支持", "最高 6X", "NVSmooth30", "DLSS / XeSS / FSR"],
+                    ),
+                    (
+                        "RTX 40 / 50",
+                        &["支持", "最高 6X", "保持原生", "DLSS / XeSS / FSR"],
+                    ),
+                    ("GTX 10 / 16", &["不支持", "实验性", "不支持", "XeSS / FSR"]),
+                    (
+                        "Radeon RX 5000 / 6000 / 7000 / 9000",
+                        &["不支持", "XeMFG", "不支持", "XeSS / FSR"],
+                    ),
+                    (
+                        "Intel Arc A / B",
+                        &["不支持", "XeMFG", "不支持", "XeSS / FSR"],
+                    ),
+                ],
+                note: "XeMFG 最高 6X。GTX 的 XeMFG 尚未实测，可选 OptiFG 2X。超分辨率和光线重建加速扩展仅适用于 RTX 20 / 30。",
+                source: if version == "0.10.19" {
+                    "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.19/README.md#hardware-matrix"
+                } else if version == "0.10.17" {
+                    "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.17/README.md#hardware-matrix"
+                } else if version == "0.10.16" {
+                    "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.16/README.md#hardware-matrix"
+                } else {
+                    "https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/blob/v0.10.11/README.md#hardware-matrix"
+                },
+            }
+        }
         _ => return None,
     })
 }

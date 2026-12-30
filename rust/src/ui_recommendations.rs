@@ -2231,6 +2231,11 @@ impl Render for Recommendations {
             .child(
                 div()
                     .h_flex()
+                    // An unlinked game has no recommendation list to return to.
+                    .when(
+                        self.mode == Mode::Identity && self.identity.is_none(),
+                        |d| d.hidden(),
+                    )
                     .flex_wrap()
                     .flex_shrink_0()
                     .pt_2()
@@ -2241,7 +2246,7 @@ impl Render for Recommendations {
                     .child(
                         self.button(
                             "recipe-back",
-                            if is_list {
+                            if is_list || self.identity.is_none() {
                                 "更换游戏关联"
                             } else {
                                 "返回推荐"

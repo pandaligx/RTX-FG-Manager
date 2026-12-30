@@ -96,7 +96,13 @@ class EncoreCloudTests(unittest.TestCase):
         self.assertTrue(all(field["optional"] and field["restart"] and field["kind"] == "bool"
                             and field["default"] == "1" and field["dependencies"] == ["dlssRrPreset=f"]
                             for field in fields_270))
-        self.assertEqual(len(fields), 155 + len(new_paths) + len(paths_230) + len(paths_240) + len(paths_270))
+        paths_280 = {"fgFlowScale": ("dlssSuperResolution", "fgFlowScale"),
+                     "smoothMotionLowLatency": ("smoothMotion", "smoothMotionLowLatency"),
+                     "dlssgQuickWarmup": ("compatibility", "dlssgQuickWarmup")}
+        fields_280 = [field for field in fields if field.get("since") == "2.8.0"]
+        self.assertEqual({field["key"]: tuple(field["path"]) for field in fields_280}, paths_280)
+        self.assertTrue(all(field["optional"] for field in fields_280))
+        self.assertEqual(len(fields), 155 + len(new_paths) + len(paths_230) + len(paths_240) + len(paths_270) + len(paths_280))
         self.assertEqual(
             {field["key"] for field in fields if field.get("since") == "1.5.0"},
             {"xessTensorCores", "xefgTensorCores"},
@@ -113,7 +119,7 @@ class EncoreCloudTests(unittest.TestCase):
         self.assertEqual(native_paths - paths, {("configVersion",), ("frameGeneration", "multiplier"),
                                                ("frameGeneration", "flipMeteringLearned")})
         retired = {tuple(f["path"]) for f in fields if f["key"] == "nrEngine" or f["key"].startswith("nrOpen")}
-        self.assertEqual(paths - native_paths, retired | set(new_paths.values()) | set(paths_230.values()) | set(paths_240.values()) | set(paths_270.values()) | {
+        self.assertEqual(paths - native_paths, retired | set(new_paths.values()) | set(paths_230.values()) | set(paths_240.values()) | set(paths_270.values()) | set(paths_280.values()) | {
             ("menuState", "menuKey"), ("menuState", "menuLanguage"),
             ("smoothMotion", "smoothMotionForce"), ("smoothMotion", "smoothMotionTuringVariant"),
             ("nativeMenuFeatures", "vsyncOff"), ("providerPatchPolicy",),

@@ -682,6 +682,26 @@ fn scan_generated(
     }
     Ok(())
 }
+fn encore_xefg_trace_name(name: &str) -> bool {
+    name.strip_prefix("rtx-encore_xefg-timing-")
+        .and_then(|s| s.strip_suffix(".csv"))
+        .is_some_and(|pid| {
+            !pid.starts_with('0')
+                && pid.bytes().all(|n| n.is_ascii_digit())
+                && pid.parse::<u32>().is_ok()
+        })
+}
+
+fn encore_xefg_trace(path: &Path) -> Result<bool> {
+    const HEADER: &[u8] = b"# RTX Encore XeFG timing trace, schema 2.";
+    let mut buf = [0; HEADER.len()];
+    match fs::File::open(path)?.read_exact(&mut buf) {
+        Ok(()) => Ok(buf == HEADER),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn encore_log_name(name: &str) -> bool {
     const NAMES: [&str; 8] = [
         "rtx-encore-status.json",
@@ -700,7 +720,7 @@ fn encore_log_name(name: &str) -> bool {
         )
         .expect("fixed Encore session-log pattern")
     });
-    NAMES.contains(&name) || rotated.is_match(name)
+    NAMES.contains(&name) || rotated.is_match(name) || encore_xefg_trace_name(name)
 }
 
 /// The Encore runtime owns fixed outputs in a fixed adjacent directory. Do not
@@ -741,7 +761,10 @@ fn scan_encore_logs(
         }
         let path = core::no_links(&path)?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if encore_log_name(&name) && path.is_file() {
+        if encore_log_name(&name)
+            && path.is_file()
+            && (!encore_xefg_trace_name(&name) || encore_xefg_trace(&path)?)
+        {
             targets.insert(path.clone(), core::digest(&path)?);
         } else {
             kept.insert(path);

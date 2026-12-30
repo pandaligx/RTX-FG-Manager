@@ -53,6 +53,8 @@ ALLOWED = {
     'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.11.patch',
     'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.16.patch',
     'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.17.patch',
+    'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.18.patch',
+    'packaging/optiscaler-menu-zh-CN/optiscaler-0.10.19.patch',
     'rust/assets/manager.manifest',
     'rust/assets/support/alipay.jpg', 'rust/assets/support/wechat.jpg',
     'recommendations/package.json', 'recommendations/pnpm-lock.yaml', 'recommendations/.gitignore',

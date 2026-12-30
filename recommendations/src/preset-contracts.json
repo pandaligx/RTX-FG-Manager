@@ -56,6 +56,19 @@
           "inherit": "跟随游戏"
         }
       },
+      "smoothMotionLowLatency": {
+        "values": [
+          "0",
+          "1"
+        ],
+        "since": "2.8.0",
+        "label": "平滑动态低延迟（实验）",
+        "labels": {
+          "0": "关闭",
+          "1": "开启",
+          "inherit": "跟随游戏"
+        }
+      },
       "smoothMotionApi": {
         "values": [
           "d3d12",
@@ -855,6 +868,19 @@
           "c": "C"
         }
       },
+      "dlssgQuickWarmup": {
+        "values": [
+          "0",
+          "1"
+        ],
+        "since": "2.8.0",
+        "label": "缩短 DLSS-G 预热等待",
+        "labels": {
+          "0": "关闭",
+          "1": "开启",
+          "inherit": "跟随游戏"
+        }
+      },
       "fastSuperResolution": {
         "values": [
           "0",
@@ -1252,7 +1278,7 @@
         "since": "1.4.0",
         "label": "NR 处理位置",
         "labels": {
-          "after-sr": "Post-SR（默认）",
+          "after-sr": "Post-SR（超分后）",
           "before-sr": "Pre-SR（实验）",
           "present": "Final image（最终画面）"
         }
@@ -1271,7 +1297,7 @@
         "label": "NR 第 1 遍处理位置",
         "labels": {
           "inherit": "继承全局",
-          "after-sr": "Post-SR（默认）",
+          "after-sr": "Post-SR（超分后）",
           "before-sr": "Pre-SR（实验）",
           "present": "Final image（最终画面）"
         }
@@ -1290,7 +1316,7 @@
         "label": "NR 第 2 遍处理位置",
         "labels": {
           "inherit": "继承全局",
-          "after-sr": "Post-SR（默认）",
+          "after-sr": "Post-SR（超分后）",
           "before-sr": "Pre-SR（实验）",
           "present": "Final image（最终画面）"
         }
@@ -1309,7 +1335,7 @@
         "label": "NR 第 3 遍处理位置",
         "labels": {
           "inherit": "继承全局",
-          "after-sr": "Post-SR（默认）",
+          "after-sr": "Post-SR（超分后）",
           "before-sr": "Pre-SR（实验）",
           "present": "Final image（最终画面）"
         }
@@ -1328,7 +1354,7 @@
         "label": "NR 第 4 遍处理位置",
         "labels": {
           "inherit": "继承全局",
-          "after-sr": "Post-SR（默认）",
+          "after-sr": "Post-SR（超分后）",
           "before-sr": "Pre-SR（实验）",
           "present": "Final image（最终画面）"
         }
@@ -1456,12 +1482,16 @@
           "xess",
           "nis",
           "fsr1",
-          "mwsr"
+          "mwsr",
+          "mwsr-quality",
+          "sgsr"
         ],
         "valueSince": {
           "nis": "2.2.0",
           "fsr1": "2.3.0",
-          "mwsr": "2.5.0"
+          "mwsr": "2.5.0",
+          "mwsr-quality": "2.8.0",
+          "sgsr": "2.8.0"
         },
         "since": "2.0.0",
         "label": "新增超分引擎",
@@ -1470,7 +1500,9 @@
           "xess": "XeSS",
           "nis": "NIS",
           "fsr1": "FSR 1",
-          "mwsr": "MWSR"
+          "mwsr": "MWSR 性能",
+          "mwsr-quality": "MWSR 质量",
+          "sgsr": "SGSR（仅 SDR）"
         }
       },
       "dlssWithoutGameDlssOutput": {
@@ -1531,6 +1563,16 @@
           "1": "开启",
           "inherit": "跟随游戏"
         }
+      },
+      "fgFlowScale": {
+        "number": true,
+        "min": 33.0,
+        "max": 100.0,
+        "integer": true,
+        "inherit": false,
+        "since": "2.8.0",
+        "label": "运动估计分辨率（%）",
+        "labels": {}
       },
       "overrideAutoFrameGeneration": {
         "values": [
@@ -5816,6 +5858,88 @@
           "0.5": "50%",
           "0.75": "75%",
           "1.0": "100%"
+        }
+      },
+      "opti_mfg_unlock": {
+        "values": [
+          "auto",
+          "true",
+          "false"
+        ],
+        "since": "0.10.19",
+        "label": "DLSS 多帧生成解锁",
+        "labels": {
+          "auto": "自动",
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "opti_mfg_device": {
+        "values": [
+          "auto",
+          "turing-ampere",
+          "ada"
+        ],
+        "since": "0.10.19",
+        "label": "解锁器适用显卡",
+        "labels": {
+          "auto": "自动",
+          "turing-ampere": "RTX 20 / 30",
+          "ada": "RTX 40"
+        }
+      },
+      "ampere_mfg_mode": {
+        "values": [
+          "External",
+          "Internal"
+        ],
+        "since": "0.10.19",
+        "label": "RTX 20 / 30 帧生成模式",
+        "labels": {
+          "External": "外部（游戏控制）",
+          "Internal": "内部（自动配置）"
+        }
+      },
+      "ampere_mfg_frames": {
+        "values": [
+          "auto",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "0.10.19",
+        "label": "RTX 20 / 30 倍率上限",
+        "labels": {
+          "auto": "自动",
+          "0": "跟随运行库",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
+        }
+      },
+      "opti_dlssg_ratio": {
+        "values": [
+          "auto",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "since": "0.10.19",
+        "label": "内部模式输出倍率",
+        "labels": {
+          "auto": "自动",
+          "1": "2X",
+          "2": "3X",
+          "3": "4X",
+          "4": "5X",
+          "5": "6X"
         }
       },
       "fg_enabled": {

@@ -248,20 +248,14 @@ impl EncoreEditor {
                 vec![("off", "关闭"), ("dlss-fg", "DLSS-FG"), ("xefg", "XeFG")],
             ),
         ] {
-            if matches!(feature, AddedFeature::Sr) && encore::supports_220(self.version.as_deref())
-            {
-                if encore::value_available(
-                    "dlssWithoutGameDlssEngine",
-                    "mwsr",
-                    self.version.as_deref(),
-                ) {
-                    choices.push(("mwsr", "MWSR"));
+            if matches!(feature, AddedFeature::Sr) {
+                for sr in rtx_fg_manager::encore_install::Reconstruction::ALL {
+                    if encore::spatial_upscaler(sr.engine())
+                        && sr.available(self.version.as_deref())
+                    {
+                        choices.push((sr.engine(), sr.label()));
+                    }
                 }
-                choices.push(("nis", "NIS"));
-            }
-            if matches!(feature, AddedFeature::Sr) && encore::supports_230(self.version.as_deref())
-            {
-                choices.push(("fsr1", "FSR 1"));
             }
             let selected = feature.selected(values);
             let choice_label = choices
@@ -297,7 +291,7 @@ impl EncoreEditor {
                 ""
             } else if installed.is_none_or(|s| s.installed == 0) {
                 "请先安装 Encore"
-            } else if matches!(selected.as_str(), "nis" | "fsr1" | "mwsr") {
+            } else if encore::spatial_upscaler(&selected) {
                 "无需额外运行库"
             } else if matches!(selected.as_str(), "xess" | "xefg") {
                 "随 Encore 提供"
@@ -446,12 +440,17 @@ impl EncoreEditor {
         field: &'static encore::Field,
         values: &Values,
         locked: bool,
-        gpu: i32,
+        native_xess: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let value = values.get(&field.key).unwrap_or(&field.default);
-        let enabled = encore::field_enabled(&field.key, values, Some(gpu));
+        let enabled = encore::field_enabled_for_game(
+            &field.key,
+            values,
+            self.version.as_deref(),
+            native_xess,
+        );
         let disabled = locked || !enabled;
         let key = field.key.clone();
         let mut heading = div()
@@ -700,24 +699,16 @@ impl Render for EncoreEditor {
         let language = c.tr.language.clone();
         let values = c.preset_values(&self.exe);
         let installed = c.deployments.get(&self.exe);
-        self.version = if installed.is_some_and(|s| s.installed > 0) {
-            installed.and_then(|s| {
-                s.neural
-                    .iter()
-                    .filter_map(|n| n.encore_version.as_ref())
-                    .filter_map(|v| semver::Version::parse(v).ok().map(|n| (n, v)))
-                    .min_by(|a, b| a.0.cmp(&b.0))
-                    .map(|(_, v)| v.clone())
-            })
-        } else {
-            let p = c.catalog.selected(encore::SCHEME);
-            Some(p.upstream_version.as_ref().unwrap_or(&p.version).clone())
-        };
+        self.version = c.encore_preset_version(&self.exe).map(str::to_owned);
         let locked = c.busy
             || c.read_only
             || c.running_games.contains(&self.exe)
-            || c.preset_reads.contains(&self.exe);
-        let gpu = c.cloud_series().min(2) as i32;
+            || c.preset_read_pending(&self.exe);
+        let native_xess = c
+            .evidence
+            .get(&self.exe)
+            .and_then(Option::as_ref)
+            .is_some_and(|e| e.native_xess && !e.limited);
         let upgrade = c
             .deployments
             .get(&self.exe)
@@ -794,7 +785,7 @@ impl Render for EncoreEditor {
             panel = panel.child(self.t("没有匹配的参数"));
         }
         for field in fields {
-            panel = panel.child(self.field(field, &values, locked, gpu, window, cx));
+            panel = panel.child(self.field(field, &values, locked, native_xess, window, cx));
         }
         if !self.errors.is_empty() {
             panel = panel.child(

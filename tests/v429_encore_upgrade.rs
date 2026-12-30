@@ -53,6 +53,67 @@ fn old_install(target: &core::DeploymentTarget) -> Result<()> {
     Ok(())
 }
 
+fn ordered_ownership_rounds(rounds: usize) -> Result<()> {
+    let (_one, a) = fixture(false)?;
+    let (_two, b) = fixture(true)?;
+    let guard = a.directory.join("unrelated.ini");
+    fs::write(&guard, b"unchanged")?;
+    for _ in 0..rounds {
+        // Two different games must be installable at the same time.
+        let ready = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| -> Result<()> {
+            let other = scope.spawn(|| {
+                ready.wait();
+                install_120(&b)
+            });
+            ready.wait();
+            install_120(&a)?;
+            other.join().unwrap()?;
+            Ok(())
+        })?;
+        let config = fs::read(a.directory.join(encore::CONFIG))?;
+        let locked = rtx_fg_manager::win::game_lock(&a.directory)?;
+        // Both public operations run on a different thread from the holder.
+        // Windows named mutexes can otherwise be re-entered on the same thread.
+        std::thread::scope(|scope| -> Result<()> {
+            let repeat = scope.spawn(|| install_120(&a));
+            let uninstall = scope.spawn(|| cleanup::clean_at(&a));
+            cleanup::clean_at(&b)?;
+            for result in [repeat.join().unwrap(), uninstall.join().unwrap()] {
+                assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains("另一个管理器正在操作该游戏")
+                );
+            }
+            Ok(())
+        })?;
+        assert_eq!(fs::read(a.directory.join(encore::CONFIG))?, config);
+        assert!(!b.directory.join("version.dll").exists());
+        drop(locked);
+        cleanup::clean_at(&a)?;
+        for target in [&a, &b] {
+            assert!(core::record(&target.directory)?.is_none());
+            assert!(!target.directory.join("version.dll").exists());
+            assert!(!target.directory.join(encore::CONFIG).exists());
+        }
+        assert_eq!(fs::read(&guard)?, b"unchanged");
+    }
+    Ok(())
+}
+
+#[test]
+fn separate_games_make_progress_while_same_directory_is_exclusive() -> Result<()> {
+    ordered_ownership_rounds(1)
+}
+
+#[test]
+#[ignore = "extended filesystem race with two isolated games"]
+fn repeated_concurrent_install_and_restore() -> Result<()> {
+    ordered_ownership_rounds(100)
+}
+
 #[test]
 fn encore_full_uninstall_removes_empty_workspace_and_allows_reinstall() -> Result<()> {
     for custom in [false, true] {
@@ -527,6 +588,23 @@ fn cleanup_retains_modified_notice_and_unrecognized_files_inside_logs() -> Resul
     fs::write(logs.join("rtx-encore.log"), b"owned session")?;
     fs::write(logs.join("rtx-encore-status.json"), b"{}")?;
     fs::write(logs.join("rtx-encore_perf.csv"), b"owned metrics")?;
+    let trace = "rtx-encore_xefg-timing-3536.csv";
+    let trace_header = b"# RTX Encore XeFG timing trace, schema 2. QPC ticks\n";
+    fs::write(logs.join(trace), trace_header)?;
+    let retained_traces: [(&str, &[u8]); 6] = [
+        ("rtx-encore_xefg-timing-7.csv", b"mine"),
+        (
+            "rtx-encore_xefg-timing-8.csv",
+            b"user data with a long header, not an Encore trace",
+        ),
+        ("rtx-encore_xefg-timing-0.csv", trace_header),
+        ("rtx-encore_xefg-timing-4294967296.csv", trace_header),
+        ("rtx-encore_xefg-timing-hello.csv", trace_header),
+        ("rtx-encore_xefg-timing-3536.csv.bak", trace_header),
+    ];
+    for (name, contents) in retained_traces {
+        fs::write(logs.join(name), contents)?;
+    }
     let rotated = "rtx-encore.log.previous-20261009-015707-625-12888.log";
     fs::write(logs.join(rotated), b"owned rotated session")?;
     let dump = "rtx-encore-13512-134365138303574349.dump1.dmp";
@@ -567,6 +645,10 @@ fn cleanup_retains_modified_notice_and_unrecognized_files_inside_logs() -> Resul
     assert!(!logs.join("rtx-encore.log").exists());
     assert!(!logs.join("rtx-encore-status.json").exists());
     assert!(!logs.join("rtx-encore_perf.csv").exists());
+    assert!(!logs.join(trace).exists());
+    for (name, contents) in retained_traces {
+        assert_eq!(fs::read(logs.join(name))?, contents);
+    }
     assert!(!logs.join(rotated).exists());
     assert!(!logs.join(dump).exists());
     for name in extra {

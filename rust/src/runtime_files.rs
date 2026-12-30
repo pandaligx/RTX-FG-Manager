@@ -13,6 +13,7 @@ use std::{
 };
 
 const OWN: &str = ".rtx-fg-runtimes";
+const JOURNAL_LIMIT: u64 = 128 * 1024;
 pub mod opti_accel;
 pub mod opti_streamline;
 pub mod renodx;
@@ -1360,6 +1361,30 @@ struct Entry {
     previous: Option<String>,
     original: Option<String>,
 }
+impl Entry {
+    fn matches_private_asset(&self, asset: &Asset) -> bool {
+        self.original.is_none()
+            && self.previous.as_ref().is_none_or(|h| h == &self.installed)
+            && self.installed == asset.sha256
+            && Path::new(&self.path)
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case(&asset.name))
+    }
+}
+// An interrupted private installation still records its entire plan before
+// writing. During removal the host may already be gone. Check against the
+// shipped manifests, never just the hashes supplied by ownership.json.
+fn validate_opti_plan(
+    target: &core::DeploymentTarget,
+    kind: &str,
+    entries: &[Entry],
+) -> Result<()> {
+    match kind {
+        opti_accel::KIND => opti_accel::validate_receipt(target, entries),
+        opti_streamline::KIND => opti_streamline::validate_receipt(entries),
+        _ => Ok(()),
+    }
+}
 // Windows addresses may come from launcher manifests with '/' separators or
 // different casing. Normalize identity without canonicalize(), which would
 // follow links and require a still-existing game EXE during recovery.
@@ -1461,7 +1486,7 @@ fn read(target: &core::DeploymentTarget, kind: &str) -> Result<Option<Record>> {
     if !p.exists() {
         return Ok(None);
     }
-    ensure!(p.metadata()?.len() <= 128 * 1024, "运行库记录过大");
+    ensure!(p.metadata()?.len() <= JOURNAL_LIMIT, "运行库记录过大");
     let r: Record = serde_json::from_slice(&fs::read(p)?)?;
     ensure!(
         r.schema == 1
@@ -1486,6 +1511,7 @@ fn read(target: &core::DeploymentTarget, kind: &str) -> Result<Option<Record>> {
             );
         }
     }
+    validate_opti_plan(target, kind, &r.entries)?;
     Ok(Some(r))
 }
 fn matches(path: &Path, hash: &str) -> Result<bool> {
@@ -1642,17 +1668,37 @@ fn dll_set_present(kind: &str, paths: &[PathBuf]) -> bool {
     }
 }
 fn replace(source: &Path, destination: &Path) -> Result<()> {
+    copy_runtime(source, destination, CopyMode::Install)
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CopyMode {
+    Install,
+    Backup,
+    Restore,
+}
+// Keep the original write time on the verified backup itself. The journal
+// stays readable by older clients, including when ownership moves between
+// two game executables. Never infer a timestamp from untrusted journal text.
+fn copy_runtime(source: &Path, destination: &Path, mode: CopyMode) -> Result<()> {
     let destination = core::no_links(destination)?;
     fs::create_dir_all(destination.parent().context("运行库目录无效")?)?;
     core::no_links(&destination)?;
     let mut temp = tempfile::NamedTempFile::new_in(destination.parent().unwrap())?;
-    std::io::copy(&mut fs::File::open(source)?, &mut temp)?;
+    let mut input = fs::File::open(core::no_links(source)?)?;
+    std::io::copy(&mut input, &mut temp)?;
+    if mode != CopyMode::Install {
+        temp.as_file().set_modified(input.metadata()?.modified()?)?;
+    }
     temp.as_file().sync_all()?;
     ensure!(
         core::digest(temp.path())? == core::digest(source)?,
         "运行库暂存校验失败"
     );
-    temp.persist(destination)?;
+    if mode == CopyMode::Backup {
+        temp.persist_noclobber(destination)?;
+    } else {
+        temp.persist(destination)?;
+    }
     Ok(())
 }
 fn source_for<'a>(
@@ -1791,6 +1837,7 @@ fn plan_entries(
     for e in &entries {
         destination(target, kind, e)?;
     }
+    validate_opti_plan(target, kind, &entries)?;
     Ok(entries)
 }
 fn install_locked(
@@ -1801,6 +1848,53 @@ fn install_locked(
 ) -> Result<()> {
     install_locked_with(target, kind, destinations, sources, replace)
 }
+
+fn write_receipt(folder: &Path, record: &Record) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(record)?;
+    ensure!(bytes.len() as u64 <= JOURNAL_LIMIT, "运行库记录过大");
+    let mut temp = tempfile::NamedTempFile::new_in(core::no_links(folder)?)?;
+    temp.write_all(&bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(core::no_links(&folder.join("ownership.json"))?)?;
+    Ok(())
+}
+
+// Publish the first set of backups and its journal together. A failed backup
+// must not leave a live folder without a receipt, which would block a retry.
+fn stage_intent(folder: &Path, record: &Record, first: bool) -> Result<()> {
+    let stage = if first {
+        let parent = folder.parent().context("运行库目录无效")?;
+        fs::create_dir_all(core::no_links(parent)?)?;
+        Some(
+            tempfile::Builder::new()
+                .prefix(".prepare-")
+                .tempdir_in(core::no_links(parent)?)?,
+        )
+    } else {
+        None
+    };
+    let pending = stage.as_ref().map_or(folder, |dir| dir.path());
+    for e in &record.entries {
+        if let Some(h) = &e.original {
+            let backup = core::no_links(&pending.join(format!("{h}.bak")))?;
+            if !backup.try_exists()? {
+                copy_runtime(Path::new(&e.path), &backup, CopyMode::Backup)?;
+            }
+            ensure!(matches(&backup, h)?, "运行库备份校验失败");
+        }
+    }
+    write_receipt(pending, record)?;
+    if let Some(stage) = stage {
+        ensure!(
+            !core::no_links(folder)?.try_exists()?,
+            "发现未完成的运行库备份，请保留并检查"
+        );
+        fs::rename(stage.path(), folder)?;
+        let _ = stage.keep();
+    }
+    Ok(())
+}
+
 fn install_locked_with(
     target: &core::DeploymentTarget,
     kind: &str,
@@ -1812,16 +1906,6 @@ fn install_locked_with(
     let prior = read(target, kind)?;
     let previous_complete = prior.as_ref().is_some_and(|r| r.complete);
     let folder = root(target, kind)?;
-    fs::create_dir_all(&folder)?;
-    for e in &entries {
-        if let Some(h) = &e.original {
-            let backup = core::no_links(&folder.join(format!("{h}.bak")))?;
-            if !backup.exists() {
-                fs::copy(&e.path, &backup)?;
-            }
-            ensure!(matches(&backup, h)?, "运行库备份校验失败");
-        }
-    }
     let mut record = Record {
         schema: 1,
         complete: false,
@@ -1830,12 +1914,9 @@ fn install_locked_with(
         kind: kind.into(),
         entries,
     };
-    let mut temp = tempfile::NamedTempFile::new_in(&folder)?;
-    temp.write_all(&serde_json::to_vec_pretty(&record)?)?;
-    temp.as_file().sync_all()?;
     // Persist intent before replacement. An interrupted batch can always restore
     // originals; never delete its journal after only some files were written.
-    temp.persist(folder.join("ownership.json"))?;
+    stage_intent(&folder, &record, prior.is_none())?;
     let result = (|| -> Result<()> {
         if kind == yanyun::KIND && prior.is_none() {
             yanyun::snapshot_log(target, &folder)?;
@@ -1864,6 +1945,12 @@ fn install_locked_with(
                 "运行库在操作期间发生变化：{}",
                 p.display()
             );
+            if matches!(kind, opti_streamline::KIND | opti_accel::KIND)
+                && e.previous.as_ref() == Some(&e.installed)
+            {
+                // Resume an interrupted install without overwriting its verified files.
+                continue;
+            }
             write_file(source_for(kind, p, sources)?, p)?;
         }
         Ok(())
@@ -1881,11 +1968,7 @@ fn install_locked_with(
         return Err(error.context("运行库安装失败，已恢复原件"));
     }
     record.complete = true;
-    let mut temp = tempfile::NamedTempFile::new_in(&folder)?;
-    temp.write_all(&serde_json::to_vec_pretty(&record)?)?;
-    temp.as_file().sync_all()?;
-    temp.persist(folder.join("ownership.json"))?;
-    Ok(())
+    write_receipt(&folder, &record)
 }
 pub fn install_many(
     targets: &[core::DeploymentTarget],
@@ -2068,7 +2151,7 @@ fn remove_locked_impl(
         }
         ensure!(accepted(&p, e)?, "运行库在恢复期间已变化");
         if let Some(h) = &e.original {
-            replace(&folder.join(format!("{h}.bak")), &p)?;
+            copy_runtime(&folder.join(format!("{h}.bak")), &p, CopyMode::Restore)?;
         } else if p.exists() {
             fs::remove_file(p)?;
         }
@@ -2263,7 +2346,7 @@ impl SharedRemoval {
                 if let (Some(hash), Some(source)) = (&shared.original, &shared.backup) {
                     let backup = core::no_links(&folder.join(format!("{hash}.bak")))?;
                     if !backup.exists() {
-                        replace(source, &backup)?;
+                        copy_runtime(source, &backup, CopyMode::Backup)?;
                     }
                     ensure!(matches(&backup, hash)?, "共享运行库备份校验失败");
                 }
@@ -2831,6 +2914,104 @@ mod tests {
         core::DeploymentTarget::for_game(&exe).validate(true)
     }
     #[test]
+    #[ignore = "needs a local, verified Encore FG cache, no network"]
+    fn private_streamline_resume_after_last_copy_preserves_unowned_sets() -> Result<()> {
+        let kind = opti_streamline::KIND;
+        let p = bundled_package("encorefg")?;
+        let cache = assets::cache_root()?
+            .join("optional-runtimes")
+            .join(p.sha256);
+        let mut contents = BTreeMap::new();
+        for a in p.files.iter().filter(|a| a.name.ends_with(".dll")) {
+            contents.insert(
+                format!("{}/{}", opti_streamline::DIRECTORY, a.name),
+                fs::read(cache.join(&a.name))?,
+            );
+        }
+        let (_tmp, component) = opti_streamline::Component::take_verified(&mut contents)?;
+        let tmp = tempfile::tempdir()?;
+        let t = target(&tmp.path().join("Game"))?;
+        let private = t.directory.join(opti_streamline::DIRECTORY);
+        let journal = root(&t, kind)?.join("ownership.json");
+        component.install_locked(&t)?;
+        assert!(opti_streamline::installed(&t)?);
+        let mut intent = read(&t, kind)?.unwrap();
+        intent.complete = false;
+        let file = PathBuf::from(&intent.entries[0].path);
+        let stamp = file.metadata()?.modified()?;
+        core::atomic_json(&journal, &intent)?;
+        assert!(!opti_streamline::installed(&t)?);
+        component.install_locked(&t)?;
+        assert!(
+            opti_streamline::installed(&t)?,
+            "completed all writes but lost the journal"
+        );
+        assert_eq!(file.metadata()?.modified()?, stamp);
+        core::atomic_json(&journal, &intent)?;
+        fs::remove_file(&file)?;
+        component.install_locked(&t)?;
+        assert!(opti_streamline::installed(&t)?);
+        remove_locked(&t, kind)?;
+        assert!(!journal.exists() && !private.exists());
+
+        // An identical set placed by someone else is never ours to uninstall.
+        fs::create_dir_all(&private)?;
+        for a in p.files.iter().filter(|a| a.name.ends_with(".dll")) {
+            fs::copy(cache.join(&a.name), private.join(&a.name))?;
+        }
+        component.install_locked(&t)?;
+        remove_locked(&t, kind)?;
+        assert!(!journal.exists());
+        for a in p.files.iter().filter(|a| a.name.ends_with(".dll")) {
+            assert!(matches(&private.join(&a.name), &a.sha256)?);
+        }
+        Ok(())
+    }
+    #[test]
+    fn private_opti_receipt_cannot_claim_unrelated_bytes_even_when_incomplete() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let t = target(tmp.path())?;
+        for (kind, subdir, file) in [
+            (
+                opti_accel::KIND,
+                "OptiScaler/dlssg_sm86/dlssg_sm86/rr",
+                "rr_kernels.dll",
+            ),
+            (
+                opti_streamline::KIND,
+                "OptiScaler/streamline",
+                "sl.common.dll",
+            ),
+        ] {
+            let dir = t.directory.join(subdir);
+            fs::create_dir_all(&dir)?;
+            let path = dir.join(file);
+            fs::write(&path, b"existing third-party file")?;
+            let rec = Record {
+                schema: 1,
+                complete: false,
+                game: record_path(&t.game_exe)?,
+                directory: record_path(&t.directory)?,
+                kind: kind.into(),
+                entries: vec![Entry {
+                    path: record_path(&path)?,
+                    installed: core::digest(&path)?,
+                    original: None,
+                    previous: None,
+                }],
+            };
+            let folder = root(&t, kind)?;
+            fs::create_dir_all(&folder)?;
+            let receipt = folder.join("ownership.json");
+            core::atomic_json(&receipt, &rec)?;
+            assert!(read(&t, kind).is_err(), "{kind}");
+            assert!(remove_locked(&t, kind).is_err());
+            assert!(receipt.is_file());
+            assert_eq!(fs::read(&path)?, b"existing third-party file");
+        }
+        Ok(())
+    }
+    #[test]
     fn legacy_runtime_entries_stay_visible_and_added_fg_retains_ownership_gate() {
         let hidden = Status::default();
         let installed = Status {
@@ -3241,6 +3422,7 @@ mod tests {
         let t = target(&tmp.path().join("Game"))?;
         let p = t.directory.join("nvngx_dlss.dll");
         fs::write(&p, b"original\0\xff")?;
+        let stamp = original_timestamp(&p)?;
         let s = sources(&tmp.path().join("source"), "sr")?;
         install_locked(&t, "sr", std::slice::from_ref(&p), &s)?;
         fs::write(&s["nvngx_dlss.dll"], b"next runtime")?;
@@ -3248,8 +3430,17 @@ mod tests {
         assert!(read(&t, "sr")?.unwrap().complete);
         remove_locked(&t, "sr")?;
         assert_eq!(fs::read(&p)?, b"original\0\xff");
+        assert_eq!(p.metadata()?.modified()?, stamp);
         assert!(!root(&t, "sr")?.exists());
         Ok(())
+    }
+    fn original_timestamp(path: &Path) -> Result<std::time::SystemTime> {
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_612_345_678);
+        fs::File::options()
+            .write(true)
+            .open(path)?
+            .set_modified(stamp)?;
+        Ok(path.metadata()?.modified()?)
     }
     #[test]
     fn shared_runtime_legacy_uninstall_preserves_original_in_either_order() -> Result<()> {
@@ -3264,6 +3455,7 @@ mod tests {
                 let p = game.join("Engine/Plugins/NVIDIA").join(filename(kind)?);
                 fs::create_dir_all(p.parent().unwrap())?;
                 fs::write(&p, b"original game runtime\0\xff")?;
+                let stamp = original_timestamp(&p)?;
                 let s = sources(&tmp.path().join("source"), kind)?;
                 // The pre-fix client completes runtimes one EXE at a time.
                 install_locked(&a, kind, std::slice::from_ref(&p), &s)?;
@@ -3278,6 +3470,7 @@ mod tests {
                 );
                 assert!(crate::cleanup::clean_outcome_at(last)?.complete);
                 assert_eq!(fs::read(&p)?, b"original game runtime\0\xff");
+                assert_eq!(p.metadata()?.modified()?, stamp);
                 assert!(!a.directory.join(OWN).exists());
                 assert!(!b.directory.join(OWN).exists());
             }
@@ -3475,6 +3668,59 @@ mod tests {
         let other = core::DeploymentTarget::custom(&t.directory.join("Other.exe"), &t.directory);
         assert!(read(&other, "rr").is_err());
         assert!(root(&t, "rr")?.join("ownership.json").is_file());
+        Ok(())
+    }
+    #[test]
+    fn failed_first_backup_allows_retry_without_claiming_external_files() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let t = target(&tmp.path().join("Game"))?;
+        let dir = t.directory.join("RTXMFG-XeSS");
+        fs::create_dir_all(&dir)?;
+        let paths = [dir.join("libxess_fg.dll"), dir.join("libxell.dll")];
+        let originals = [b"original fg".as_slice(), b"original xell"];
+        for (file, bytes) in paths.iter().zip(originals) {
+            fs::write(file, bytes)?;
+        }
+        let s = sources(&tmp.path().join("source"), "xemfg")?;
+        let folder = root(&t, "xemfg")?;
+        let mut record = Record {
+            schema: 1,
+            complete: false,
+            game: record_path(&t.game_exe)?,
+            directory: record_path(&t.directory)?,
+            kind: "xemfg".into(),
+            entries: plan_entries(&t, "xemfg", &paths, &s)?,
+        };
+        // Game update after preflight; the first backup has already succeeded.
+        fs::remove_file(&paths[1])?;
+        assert!(stage_intent(&folder, &record, true).is_err());
+        assert_eq!(fs::read(&paths[0])?, originals[0]);
+        assert!(!folder.try_exists()?);
+        fs::write(&paths[1], originals[1])?;
+
+        // A journal too large for recovery must never be published.
+        record.game.push_str(&"a".repeat(JOURNAL_LIMIT as usize));
+        assert!(stage_intent(&folder, &record, true).is_err());
+        record.game = record_path(&t.game_exe)?;
+        assert!(!folder.try_exists()?);
+        assert!(fs::read_dir(t.directory.join(OWN))?.next().is_none());
+        fs::create_dir(&folder)?;
+        let unknown = folder.join("user-note.txt");
+        fs::write(&unknown, b"keep")?;
+        assert!(stage_intent(&folder, &record, true).is_err());
+        assert!(install_locked(&t, "xemfg", &paths, &s).is_err());
+        assert_eq!(fs::read(&unknown)?, b"keep");
+        assert_eq!(fs::read_dir(&folder)?.count(), 1);
+        fs::remove_file(unknown)?;
+        fs::remove_dir(&folder)?;
+
+        install_locked(&t, "xemfg", &paths, &s)?;
+        assert!(read(&t, "xemfg")?.unwrap().complete);
+        remove_locked(&t, "xemfg")?;
+        for (file, bytes) in paths.iter().zip(originals) {
+            assert_eq!(fs::read(file)?, bytes);
+        }
+        assert!(!folder.try_exists()?);
         Ok(())
     }
     #[test]

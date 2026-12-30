@@ -1537,6 +1537,7 @@ impl Client {
                     "application/vnd.rtxfg.game-icons-v1+json, ",
                     "application/vnd.rtxfg.pipo045+json, application/vnd.rtxfg.opti01016+json, ",
                     "application/vnd.rtxfg.opti01017+json, application/vnd.rtxfg.mfg180+json, ",
+                    "application/vnd.rtxfg.opti01019+json, application/vnd.rtxfg.encore280+json, ",
                     "application/vnd.rtxfg.mfg-asi-v1+json, ",
                     "application/vnd.rtxfg.mfg182-v1+json, ",
                     "application/vnd.rtxfg.long-feed+json"
@@ -1814,6 +1815,15 @@ impl Client {
         let mut supports_icon = false;
         let kit = recipe.runtimes.as_ref().is_some_and(|r| r.has_yanyun());
         let accel = recipe.runtimes.as_ref().is_some_and(|r| r.has_opti_accel());
+        let opti_auto_fg = recipe.scheme == crate::optiscaler_nr::SCHEME
+            && recipe.presets.as_ref().is_some_and(|snapshot| {
+                crate::optiscaler_nr::AUTO_FG_KEYS
+                    .iter()
+                    .any(|key| snapshot.values.contains_key(*key))
+            });
+        let encore280 = recipe.scheme == crate::encore::SCHEME
+            && crate::encore::supports_280(Some(&recipe.patch_version))
+            && recipe.presets.is_some();
         let authored_fields = !recipe.subtitle.is_empty()
             || !matches!(
                 recipe.gpu_alias.as_str(),
@@ -1832,6 +1842,8 @@ impl Client {
         );
         if kit
             || accel
+            || opti_auto_fg
+            || encore280
             || new_mfg
             || mfg182
             || recipe.mfg_asi.is_some()
@@ -1842,6 +1854,14 @@ impl Client {
         {
             let capabilities = self.player_card_capabilities()?;
             supports_icon = capabilities["gameIcons"].as_u64() == Some(1);
+            ensure!(
+                !opti_auto_fg || capabilities["opti01019"].as_u64() == Some(1),
+                "推荐服务暂不支持 OptiScaler 0.10.19 新参数，请稍后再试"
+            );
+            ensure!(
+                !encore280 || capabilities["encore280"].as_u64() == Some(1),
+                "推荐服务暂不支持 Encore 2.8 新参数，请稍后再试"
+            );
             ensure!(
                 !mfg182 || capabilities["mfg182"].as_u64() == Some(1),
                 "推荐服务暂不支持 MFG Unlocker 1.8.2，请稍后再试"
@@ -1864,8 +1884,11 @@ impl Client {
             ensure!(
                 !accel
                     || (capabilities["optiAccel"].as_u64() == Some(1)
-                        && (recipe.patch_version != "0.10.17"
-                            || capabilities["opti01017"].as_u64() == Some(1))),
+                        && match recipe.patch_version.as_str() {
+                            "0.10.19" => capabilities["opti01019"].as_u64() == Some(1),
+                            "0.10.17" => capabilities["opti01017"].as_u64() == Some(1),
+                            _ => true,
+                        }),
                 "推荐服务暂不支持分享 SR/RR 扩展，请稍后再试"
             );
             ensure!(

@@ -1482,7 +1482,7 @@ pub fn unpack(p: &Package, bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
                 crate::anr::read(&b)?;
             }
             if f.name == crate::encore::CONFIG {
-                crate::encore::validate_cloud_config(&b)?;
+                crate::encore::validate_package_config(&b, Some(p.release()))?;
             }
             if f.name == crate::encore::NOTICES {
                 ensure!(
@@ -1944,13 +1944,23 @@ pub fn prepare_for_host(
     } else {
         remember_images(&out, proxies == [crate::mfg_plugin::ENTRY])?;
     }
+    // The public compact catalog also serves pre-2.8 managers. Its shared
+    // defaults alone cannot describe a particular Encore archive.
+    let policy = if backend == crate::encore::BACKEND {
+        crate::presets::policy_for_version(
+            policy,
+            upstream_version.as_deref().or(version.as_deref()),
+        )
+    } else {
+        policy.clone()
+    };
     Ok(Prepared {
         backend,
         version: version.context("No version")?,
         upstream_version,
         files: out,
         scheme_id: scheme.into(),
-        policy: policy.clone(),
+        policy,
     })
 }
 fn remember_images(files: &BTreeMap<String, Vec<u8>>, mfg_plugin: bool) -> Result<()> {
@@ -2174,8 +2184,20 @@ mod tests {
             crate::upstream040::PROFILE_041
         );
         assert_eq!(selected.selected(opti).version, "0.10.16");
+        let prior = parse()?.expand_for_manager_version(&index, "4.3.66")?;
+        assert_eq!(prior.selected(opti).version, "0.10.17");
+        assert_eq!(prior.selected(crate::encore::SCHEME).version, "2.7.0");
         for active in [&current, &offline_catalog()] {
-            assert_eq!(active.selected(opti).version, "0.10.17");
+            assert_eq!(active.selected(opti).version, "0.10.19");
+            assert_eq!(active.selected(crate::encore::SCHEME).version, "2.8.0");
+            for id in [opti, crate::encore::SCHEME] {
+                assert!(
+                    active
+                        .releases(id)
+                        .iter()
+                        .any(|p| p.version == prior.selected(id).version)
+                );
+            }
             assert_eq!(
                 active.selected(pipo).upstream_version.as_deref(),
                 Some("0.4.5-pipo")
@@ -2212,7 +2234,7 @@ mod tests {
         assert_eq!(before_270.selected(crate::encore::SCHEME).version, "2.5.3");
         let next = parse()?.expand_for_manager_version(&index, "4.3.53")?;
         assert_eq!(next.selected(crate::encore::SCHEME).version, "2.7.0");
-        assert_eq!(current.selected(crate::encore::SCHEME).version, "2.7.0");
+        assert_eq!(current.selected(crate::encore::SCHEME).version, "2.8.0");
         let pre_miles = parse()?.expand_for_manager_version(&index, "4.3.39")?;
         let hf1 = parse()?.expand_for_manager_version(&index, "4.3.40")?;
         assert_eq!(hf1.selected(crate::rtxmfg_upgrade::SCHEME).version, "1.7.1");
@@ -2344,7 +2366,7 @@ mod tests {
             let migrated = cached_at(cache.path());
             assert_eq!(migrated.revision, revision, "cache rejected");
             assert_eq!(migrated.releases(DELTA_041_SCHEME).len(), 4);
-            assert_eq!(migrated.selected(opti).version, "0.10.17");
+            assert_eq!(migrated.selected(opti).version, "0.10.19");
         }
         pre_4360.revision = "future-reviewed-catalog".into();
         core::atomic_json(&cache_file, &pre_4360)?;

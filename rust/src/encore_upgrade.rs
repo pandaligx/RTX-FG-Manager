@@ -326,6 +326,15 @@ pub fn upgrade_locked(
     } else {
         encore::migrate(original, &empty)?
     };
+    let migrated = encore::preserve_nr_defaults(
+        &migrated,
+        old.upstream_version
+            .as_deref()
+            .or(old.payload_version.as_deref()),
+        new.upstream_version
+            .as_deref()
+            .or(new.payload_version.as_deref()),
+    )?;
     let migrated = encore::configure_for_version(
         &migrated,
         explicit_overrides.unwrap_or(&empty),

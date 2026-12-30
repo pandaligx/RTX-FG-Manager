@@ -932,6 +932,9 @@ pub struct Evidence {
     /// Alternative frame/upscaling inputs for MFG. Not evidence of NVIDIA FG.
     pub mfg_fsr_frame_input: bool,
     pub mfg_other_upscaler: bool,
+    /// A versioned game-side XeSS SR runtime. DX12 and actual Tensor
+    /// compatibility still need to be checked by Encore in the running game.
+    pub native_xess: bool,
     pub component_paths: Vec<PathBuf>,
     /// Display-only: a game folder contains both the Streamline NR plugin and its runtime.
     pub native_neural_runtimes: Vec<PathBuf>,
@@ -1086,8 +1089,18 @@ fn inspect_with_limits(
                     "amd_fidelityfx_framegeneration_dx12.dll"
                     | "amd_fidelityfx_framegeneration_vk.dll"
                     | "ffx_fsr3frameinterpolation_x64.dll" => result.mfg_fsr_frame_input = true,
-                    "libxess.dll"
-                    | "libxess_dx11.dll"
+                    "libxess.dll" => {
+                        result.mfg_other_upscaler = true;
+                        result.native_xess |= (1024..=256 * 1024 * 1024).contains(&meta.len())
+                            && crate::win::file_version(&row.path()).is_ok_and(|(v, n)| {
+                                n.eq_ignore_ascii_case("libxess.dll")
+                                    && v.split('.')
+                                        .next()
+                                        .and_then(|s| s.parse::<u32>().ok())
+                                        .is_some_and(|major| major > 0)
+                            });
+                    }
+                    "libxess_dx11.dll"
                     | "ffx_fsr3upscaler_x64.dll"
                     | "amd_fidelityfx_upscaler_dx12.dll"
                     | "amd_fidelityfx_upscaler_vk.dll" => result.mfg_other_upscaler = true,

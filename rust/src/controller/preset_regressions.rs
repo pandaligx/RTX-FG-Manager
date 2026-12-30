@@ -3,6 +3,125 @@ use super::*;
 use rtx_fg_manager::{presets, recommendation_presets as shared, recommendations};
 
 #[test]
+fn late_preset_read_cannot_cancel_new_probe_after_target_change() {
+    let (_dir, mut c) = controller();
+    let exe = "A.exe".to_string();
+    c.games = vec![Game {
+        exe: exe.clone(),
+        ..Default::default()
+    }];
+    let old = c.begin_preset_read(&exe).unwrap();
+    // A rescan can replace the deployment directory without changing the EXE.
+    c.status_epoch += 1;
+    c.preset_reads.remove(&exe);
+    let latest = c.begin_preset_read(&exe).unwrap();
+    c.channel.send(Event::PresetReadFailed(
+        exe.clone(),
+        "old".into(),
+        true,
+        old,
+    ));
+    c.events();
+    assert!(
+        c.preset_read_pending(&exe),
+        "an obsolete reply cleared the new pending probe"
+    );
+    assert!(c.warning.is_none());
+    assert!(!c.running_games.contains(&exe));
+    assert!(c.finish_preset_read(&exe, latest));
+    assert!(!c.finish_preset_read(&exe, latest));
+    c.close();
+    c.tick_close();
+}
+
+#[test]
+fn interleaved_preset_reads_and_cancelled_update_have_single_owners() {
+    use rtx_fg_manager::encore;
+    let (_dir, mut c) = controller();
+    c.games = ["A.exe", "B.exe"]
+        .map(|exe| Game {
+            exe: exe.into(),
+            ..Default::default()
+        })
+        .into();
+    let key = |exe: &str| (exe.to_owned(), encore::SCHEME.to_owned());
+    let read = |exe: &str, ticket: PresetReadId, value: &str| Event::PresetRead {
+        exe: exe.into(),
+        values: Some((
+            encore::SCHEME.into(),
+            presets::Values::from([("fgFlowScale".into(), value.into())]),
+        )),
+        profile: Some(encore::PROFILE.into()),
+        running: false,
+        ticket,
+        consistent: true,
+    };
+    let deliver = |c: &mut Controller, event| {
+        // The worker completes before the UI drains its queue. No timers or
+        // assumptions about thread scheduling are needed to create either order.
+        let channel = c.channel.clone();
+        std::thread::spawn(move || channel.send(event))
+            .join()
+            .unwrap();
+        c.events();
+    };
+    for _ in 0..100 {
+        c.focus = Some("A.exe".into());
+        let a = c.begin_preset_read("A.exe").unwrap();
+        assert!(c.begin_preset_read("A.exe").is_none());
+        c.focus = Some("B.exe".into());
+        let b = c.begin_preset_read("B.exe").unwrap();
+        deliver(&mut c, read("B.exe", b, "75"));
+        deliver(&mut c, read("A.exe", a, "33"));
+        assert_eq!(c.focus.as_deref(), Some("B.exe"));
+        assert_eq!(c.disk_presets[&key("B.exe")]["fgFlowScale"], "75");
+        assert_eq!(c.disk_presets[&key("A.exe")]["fgFlowScale"], "33");
+
+        c.focus = Some("A.exe".into());
+        let obsolete = c.begin_preset_read("A.exe").unwrap();
+        c.status_epoch += 1;
+        let new = c.begin_preset_read("A.exe").unwrap();
+        deliver(&mut c, read("A.exe", obsolete, "100"));
+        assert!(c.preset_read_pending("A.exe"));
+        deliver(&mut c, read("A.exe", new, "50"));
+        // A second read in the same epoch needs its own identity as well.
+        let next = c.begin_preset_read("A.exe").unwrap();
+        deliver(
+            &mut c,
+            Event::PresetReadFailed("A.exe".into(), "stale".into(), true, new),
+        );
+        assert!(c.preset_read_pending("A.exe"));
+        assert_eq!(c.disk_presets[&key("A.exe")]["fgFlowScale"], "50");
+        deliver(&mut c, read("A.exe", next, "80"));
+        deliver(&mut c, read("A.exe", obsolete, "100"));
+        deliver(&mut c, read("A.exe", next, "33"));
+        assert_eq!(c.disk_presets[&key("A.exe")]["fgFlowScale"], "80");
+        assert!(c.running_games.is_empty() && c.warning.is_none() && c.preset_reads.is_empty());
+
+        c.checking = true;
+        c.update_busy = true;
+        let first = c.update_cancel.clone();
+        c.cancel_update();
+        c.update_cancel = Arc::new(AtomicBool::new(false));
+        let retry = c.update_cancel.clone();
+        c.checking = true;
+        c.update_busy = true;
+        deliver(
+            &mut c,
+            Event::Checked(Err(anyhow::anyhow!("obsolete source")), false, first),
+        );
+        assert!(c.update_busy && c.checking && c.warning.is_none());
+        deliver(&mut c, Event::Checked(Ok(None), true, retry));
+        assert!(!c.update_busy && !c.checking && c.warning.is_none());
+    }
+    let ticket = c.begin_preset_read("A.exe").unwrap();
+    c.close();
+    deliver(&mut c, read("A.exe", ticket, "100"));
+    assert_eq!(c.disk_presets[&key("A.exe")]["fgFlowScale"], "80");
+    c.tick_close();
+}
+
+#[test]
 fn miles_renodx_preselection_is_local_to_one_eligible_target() {
     use runtime_files::{NativeComponent as N, renodx::Route};
     let option = DlssgInstallOption {
@@ -146,6 +265,271 @@ fn undeployed_for(scheme: &str) -> Box<rtx_fg_manager::deployment::Snapshot> {
 }
 
 #[test]
+fn empty_library_rows_load_defaults_without_persisting_unused_schemes() {
+    use rtx_fg_manager::encore;
+    let (_data, mut c) = controller();
+    c.games = (0..24)
+        .map(|n| Game {
+            exe: format!("local-{n}.exe"),
+            ..Default::default()
+        })
+        .collect();
+    c.migrate_presets();
+    for g in &c.games {
+        c.channel.send(Event::Deployments(
+            c.status_epoch,
+            g.exe.clone(),
+            undeployed_for(encore::SCHEME),
+        ));
+    }
+    c.events();
+    assert_eq!(c.deployments.len(), 24);
+    assert!(
+        c.games
+            .iter()
+            .all(|g| !g.extra.contains_key("preset_options_v2"))
+    );
+    let exe = c.games[0].exe.clone();
+    c.focus = Some(exe.clone());
+    let defaults = c.preset_values_for(&exe, encore::SCHEME);
+    assert_eq!(defaults["fgFlowScale"], "100");
+    c.set_selection(encore::SCHEME.into(), 1, vec!["version.dll".into()]);
+    c.set_game_option(&exe, "fgFlowScale", "50");
+    assert_eq!(c.preset_values(&exe)["fgFlowScale"], "50");
+    c.reset_uninstalled_presets(&exe);
+    assert_eq!(c.preset_values(&exe)["fgFlowScale"], "50");
+    c.discard_presets(None);
+    assert_eq!(c.preset_values(&exe)["fgFlowScale"], "100");
+    assert!(
+        c.games[1..]
+            .iter()
+            .all(|g| !g.extra.contains_key("preset_options_v2"))
+    );
+    c.close();
+    c.tick_close();
+}
+
+#[test]
+fn upgrade_batches_automatic_rows_and_keeps_edits_unknown_and_installed_profiles() -> Result<()> {
+    use rtx_fg_manager::encore::SCHEME;
+    let (_dir, mut c) = controller();
+    // Controller::new starts an empty scan. Its delayed RefreshDone must not
+    // complete the simulated upgrade scan before the last row is delivered.
+    finish(&mut c)?;
+    c.games = ["A.exe", "B.exe", "Installed.exe"]
+        .into_iter()
+        .map(|exe| Game {
+            exe: exe.into(),
+            extra: [
+                (
+                    "preset_options_v2".into(),
+                    json!({(SCHEME):{"nrPlacement":"after-sr"}, "future-version":{"unknown":"1"}}),
+                ),
+                (
+                    "preset_dirty".into(),
+                    json!({(SCHEME):false,"future-version":false}),
+                ),
+                (
+                    "preset_dirty_keys".into(),
+                    json!({(SCHEME):[],"future-version":[]}),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        })
+        .collect();
+    c.refresh_busy = true;
+    c.save();
+    let original = c.state["games"].clone();
+    for g in c.games.clone() {
+        let s = if g.exe == "Installed.exe" {
+            snapshot("已部署", 1)
+        } else {
+            undeployed_for(SCHEME)
+        };
+        c.channel.send(Event::Deployments(c.status_epoch, g.exe, s));
+        c.events();
+        assert_eq!(c.state["games"], original, "do not serialize per game");
+    }
+    c.channel.send(Event::RefreshDone);
+    c.events();
+    for i in 0..3 {
+        let saved = &c.state["games"][i]["preset_options_v2"];
+        assert_eq!(saved["future-version"]["unknown"], "1");
+        if i == 2 {
+            assert_eq!(saved[SCHEME]["nrPlacement"], "after-sr");
+        } else {
+            assert!(saved.get(SCHEME).is_none());
+            assert_eq!(
+                c.preset_values_for(&c.games[i].exe, SCHEME)["nrPlacement"],
+                "present"
+            );
+        }
+    }
+    c.refresh_busy = true;
+    c.channel.send(Event::Deployments(
+        c.status_epoch,
+        "Installed.exe".into(),
+        undeployed_for(SCHEME),
+    ));
+    c.events();
+    c.close();
+    assert!(
+        c.state["games"][2]["preset_options_v2"]
+            .get(SCHEME)
+            .is_none()
+    );
+    c.tick_close();
+    Ok(())
+}
+
+#[test]
+fn encore_defaults_follow_selected_or_installed_version_not_stale_snapshots() {
+    use rtx_fg_manager::encore::SCHEME;
+    let (_data, mut c) = controller();
+    let exe = "EncoreDefaults.exe";
+    c.catalog = cloud::bundled();
+    c.games = vec![Game {
+        exe: exe.into(),
+        ..Default::default()
+    }];
+    c.focus = Some(exe.into());
+    c.set_selection(SCHEME.into(), 1, vec!["version.dll".into()]);
+    c.channel.send(Event::Deployments(
+        c.status_epoch,
+        exe.into(),
+        undeployed_for(SCHEME),
+    ));
+    c.events();
+    let check = |c: &Controller, version: &str, placement: &str, precision: &str| {
+        assert_eq!(c.encore_preset_version(exe), Some(version));
+        let values = c.preset_values(exe);
+        assert_eq!(values["nrPlacement"], placement);
+        assert_eq!(values["nrPrecision"], precision);
+        assert_eq!(values["nrEnabled"], "0");
+    };
+    for (version, placement, precision) in [
+        ("2.8.0", "present", "fast"),
+        ("2.7.0", "after-sr", "exact"),
+        ("2.8.0", "present", "fast"),
+    ] {
+        c.choose_release(SCHEME.into(), version.into());
+        check(&c, version, placement, precision);
+        c.reset_uninstalled_presets(exe);
+        check(&c, version, placement, precision);
+    }
+    let mut installed = snapshot("已部署", 1);
+    installed.schemes.insert(SCHEME.into());
+    installed
+        .parameter_versions
+        .insert(SCHEME.into(), BTreeSet::from(["2.7.0".into()]));
+    c.deployments.insert(exe.into(), *installed);
+    let disk = rtx_fg_manager::encore::defaults_for_version(Some("2.7.0"));
+    c.disk_presets.insert((exe.into(), SCHEME.into()), disk);
+    c.set_game_option(exe, "reset", "1");
+    check(&c, "2.7.0", "after-sr", "exact");
+    assert_eq!(c.current_package().release(), "2.8.0");
+    c.close();
+    c.tick_close();
+}
+
+#[test]
+#[ignore = "requires isolated signed Encore 2.7.0 and 2.8.0 archives"]
+fn encore_signed_manual_picker_upgrades_and_fresh_reinstall() -> Result<()> {
+    use rtx_fg_manager::{
+        encore,
+        encore_components::Components,
+        encore_install::{Frames, Reconstruction},
+    };
+    let profile = PathBuf::from(std::env::var("LOCALAPPDATA")?);
+    anyhow::ensure!(profile.file_name().is_some_and(|p| p == "profile"));
+    let (_data, mut c) = controller();
+    let tmp = tempfile::tempdir_in(profile.parent().context("no isolated folder")?)?;
+    let path = tmp.path().join("Game.exe");
+    std::fs::copy(std::env::current_exe()?, &path)?;
+    let exe = path.display().to_string();
+    c.games = vec![Game {
+        exe: exe.clone(),
+        ..Default::default()
+    }];
+    c.catalog = cloud::bundled();
+    c.focus = Some(exe.clone());
+    c.set_selection(encore::SCHEME.into(), 1, vec!["version.dll".into()]);
+    let config = tmp.path().join(encore::CONFIG);
+    let install =
+        |c: &mut Controller, version: &str, previous: bool, engine: Reconstruction| -> Result<_> {
+            c.choose_release(encore::SCHEME.into(), version.into());
+            c.request_patch(false);
+            finish(c)?;
+            let mut choices = c
+                .patch_install_plan
+                .as_ref()
+                .context("no Encore picker")?
+                .choices
+                .clone();
+            assert_eq!(choices.len(), 1);
+            let pick = &mut choices[0];
+            assert_eq!(pick.version.as_deref(), Some(version));
+            assert_eq!(pick.installed, previous);
+            pick.frames = Some(Frames::None);
+            pick.reconstruction = Some(engine);
+            pick.screen = true;
+            pick.components = Components {
+                patch: true,
+                intel: false,
+                sr: false,
+                rr: false,
+                nr: false,
+                fg: false,
+                added_fg: false,
+                streamline: false,
+            };
+            c.confirm = None;
+            c.confirm_patch_options(choices, NativeSelections::default())?;
+            finish(c)?;
+            let t = c.games[0].deployment_target(&path);
+            assert_eq!(
+                core::record(&t.directory)?
+                    .context("no receipt")?
+                    .upstream_version
+                    .as_deref(),
+                Some(version)
+            );
+            encore::read_for_version(&std::fs::read(&config)?, Some(version))
+        };
+    let old = install(&mut c, "2.7.0", false, Reconstruction::Mwsr)?;
+    assert_eq!(old["nrPlacement"], "after-sr");
+    assert_eq!(old["nrPrecision"], "exact");
+    let upgraded = install(&mut c, "2.8.0", true, Reconstruction::None)?;
+    assert_eq!(upgraded["nrPrecision"], "exact");
+    assert_eq!(upgraded["nrPlacement"], "after-sr");
+    assert_eq!(upgraded["dlssWithoutGameDlssEngine"], "mwsr");
+    c.request_patch(true);
+    finish(&mut c)?;
+    assert!(!config.exists());
+    let fresh = install(&mut c, "2.8.0", false, Reconstruction::MwsrQuality)?;
+    for (key, value) in [
+        ("nrPlacement", "present"),
+        ("nrPrecision", "fast"),
+        ("nrEnabled", "0"),
+        ("fgFlowScale", "100"),
+        ("dlssgQuickWarmup", "1"),
+        ("smoothMotionLowLatency", "0"),
+        ("dlssWithoutGameDlssEngine", "mwsr-quality"),
+    ] {
+        assert_eq!(fresh[key], value, "{key}");
+    }
+    c.request_patch(true);
+    finish(&mut c)?;
+    assert_eq!(std::fs::read_dir(tmp.path())?.count(), 1);
+    assert!(path.is_file());
+    c.close();
+    c.tick_close();
+    Ok(())
+}
+
+#[test]
 fn every_scheme_preserves_new_manual_edits_but_discard_and_restart_return_to_defaults() {
     let (_dir, mut c) = controller();
     let schemes = c
@@ -277,6 +661,117 @@ fn finish(c: &mut Controller) -> Result<()> {
         std::thread::sleep(Duration::from_millis(10));
     }
     anyhow::ensure!(c.warning.is_none(), "{:?}", c.warning);
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+#[ignore = "requires isolated signed OptiScaler .17 and .19 archives and their paired addons"]
+fn optiscaler_signed_legacy_reinstall_matches_host_and_gpu() -> Result<()> {
+    use rtx_fg_manager::{optiscaler_nr as opti, recommendation_runtimes as runtimes};
+    use runtime_files::{opti_accel, opti_streamline};
+    let profile = PathBuf::from(std::env::var("LOCALAPPDATA")?);
+    anyhow::ensure!(profile.file_name().is_some_and(|p| p == "profile"));
+    let (_data, mut c) = controller();
+    let tmp = tempfile::tempdir_in(profile.parent().context("no isolated folder")?)?;
+    let path = tmp.path().join("Game.exe");
+    std::fs::copy(std::env::current_exe()?, &path)?;
+    let exe = path.display().to_string();
+    let t = core::DeploymentTarget::for_game(&path);
+    let saved = t.directory.join("sl.interposer.dll");
+    std::fs::write(&saved, b"native")?;
+    c.games = vec![Game {
+        exe: exe.clone(),
+        ..Default::default()
+    }];
+    c.catalog = cloud::bundled();
+    c.focus = Some(exe.clone());
+    c.devices.clear();
+    c.set_selection(opti::SCHEME.into(), 1, vec!["version.dll".into()]);
+    let addon = || NativeSelections {
+        opti_accel: BTreeSet::from([exe.clone()]),
+        ..Default::default()
+    };
+    c.gpu = "NVIDIA GeForce RTX 4060 Ti".into();
+    c.request_patch(false);
+    finish(&mut c)?;
+    assert!(!c.patch_install_plan.as_ref().unwrap().opti_options[0].2);
+    c.confirm = None;
+    assert!(c.confirm_patch_options(vec![], addon()).is_err());
+    assert!(!c.busy && !t.directory.join("version.dll").exists());
+    c.patch_install_plan = None;
+    c.gpu = "NVIDIA GeForce RTX 3060".into();
+    let mut previous = None;
+    for (version, other) in [("0.10.17", "0.10.19"), ("0.10.19", "0.10.17")] {
+        c.choose_release(opti::SCHEME.into(), version.into());
+        c.request_patch(false);
+        finish(&mut c)?;
+        assert!(c.patch_install_plan.as_ref().unwrap().opti_options[0].2);
+        c.confirm = None;
+        c.confirm_patch_options(vec![], addon())?;
+        finish(&mut c)?;
+        assert_eq!(
+            core::record(&t.directory)?
+                .unwrap()
+                .upstream_version
+                .as_deref(),
+            Some(version)
+        );
+        let digest = core::digest(&t.directory.join("version.dll"))?;
+        assert_ne!(previous.as_ref(), Some(&digest));
+        previous = Some(digest);
+        assert!(opti_streamline::installed(&t)? && opti_accel::installed(&t)?);
+        assert!(opti_accel::preflight(&t, other).is_err());
+        assert_eq!(
+            c.opti_field_available(&exe, "ampere_mfg_mode"),
+            version == opti::AUTO_FG_VERSION
+        );
+        if version == opti::AUTO_FG_VERSION {
+            let settings = [
+                ("opti_mfg_unlock", "true"),
+                ("opti_mfg_device", "turing-ampere"),
+                ("ampere_mfg_mode", "Internal"),
+                ("ampere_mfg_frames", "5"),
+                ("opti_dlssg_ratio", "3"),
+            ];
+            for (key, value) in settings {
+                c.set_game_option(&exe, key, value);
+            }
+            c.apply_focused_parameters();
+            finish(&mut c)?;
+            let snapshot = rtx_fg_manager::recommendation_presets::capture(
+                &t,
+                &c.catalog,
+                opti::SCHEME,
+                version,
+            )?;
+            for (key, value) in settings {
+                assert_eq!(snapshot.values[key], value);
+            }
+            assert!(opti::internal_fg(&snapshot.values, true));
+            assert_eq!(snapshot.defaults["ampere_mfg_mode"], "External");
+            let log = t.directory.join("OptiScaler.log");
+            std::fs::write(&log, "[startup] OptiScaler v0.10.19")?;
+        }
+        let manifest = runtimes::capture(&t)?;
+        let ext = manifest
+            .components
+            .iter()
+            .find(|e| e.kind == opti_accel::KIND)
+            .context("missing addon")?;
+        assert_eq!(ext.versions, [version]);
+        assert_eq!(ext.package_version.as_deref(), Some(version));
+        c.request_patch(true);
+        finish(&mut c)?;
+        assert_eq!(std::fs::read(&saved)?, b"native");
+        assert!(!t.directory.join("OptiScaler.log").exists());
+        assert!(core::record(&t.directory)?.is_none());
+        assert!(
+            !t.directory.join("version.dll").exists() && !t.directory.join("OptiScaler").exists()
+        );
+    }
+    c.close();
+    c.tick_close();
     Ok(())
 }
 

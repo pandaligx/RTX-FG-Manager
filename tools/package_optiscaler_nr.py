@@ -12,8 +12,8 @@ import zipfile
 from client_release import PUBLISHER
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.10.17'
-ARCHIVE_SHA = 'da5a3da938c70ba4b2e28bab231535ebdc0e48da65b0a1b1c3c6e171e2dabffd'
+VERSION = '0.10.19'
+ARCHIVE_SHA = 'e045e9d5b759f6dce8157106f0f855e2c7ae6d548c26d554430beb3dc8fd75b5'
 SCHEME = 'optiscaler-nr-presr-mfg'
 SIGNED = {'OptiScaler.dll', 'OptiScaler/nvsmooth30.dll', 'OptiScaler/dlssg_sm86/dlssg_sm86.dll',
           'OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll',
@@ -59,11 +59,12 @@ def main():
                         help='Original, unsigned localized build kept by the publisher')
     parser.add_argument('--signed-entry', type=Path, help='Signed copy of the localized build')
     parser.add_argument('--preview-catalog', type=Path, help='Unsigned local QA only; write a separate catalog')
+    parser.add_argument('--signed-catalog', type=Path, help='Stage the signed package in a separate catalog')
     args = parser.parse_args()
     catalog_path = ROOT/'rust/cloud-catalog.json'
     if args.preview_catalog and args.preview_catalog.resolve() == catalog_path.resolve():
         parser.error('Use a separate preview catalog')
-    if bool(args.signed_entry) == bool(args.preview_catalog):
+    if bool(args.signed_entry) == bool(args.preview_catalog) or (args.signed_catalog and not args.signed_entry):
         parser.error('Choose a signed entry or an isolated preview catalog')
     if sha(args.upstream.read_bytes()) != ARCHIVE_SHA:
         raise ValueError('Unexpected upstream ZIP')
@@ -130,7 +131,7 @@ def main():
     catalog['packages'].append(pkg)
     catalog['scheme_policies'][SCHEME] = dict(parameter_profile='optiscaler_nr_ini', ini_policy='optiscaler_nr',
                                                max_selected_proxies=1, gpu_paths=['SM75','SM86','SM89'], defaults={})
-    (args.preview_catalog or catalog_path).write_bytes((json.dumps(catalog,ensure_ascii=False,indent=2,sort_keys=True)+'\n').encode())
+    (args.preview_catalog or args.signed_catalog or catalog_path).write_bytes((json.dumps(catalog,ensure_ascii=False,indent=2,sort_keys=True)+'\n').encode())
     print(archive, digest, len(files))
 
 if __name__ == '__main__':

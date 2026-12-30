@@ -140,19 +140,14 @@ pub fn policy_for_version(
         policy.capabilities.remove(crate::delta::SIX_X_CAPABILITY);
     }
     if policy.parameter_profile == crate::encore::PROFILE && version.is_some() {
-        policy.defaults.insert(
-            "flipMeteringBypass".into(),
-            if crate::encore::supports_200(version) {
-                "auto"
-            } else {
-                "0"
-            }
-            .into(),
-        );
-    }
-    if policy.parameter_profile == crate::encore::PROFILE && version.is_some() {
         let defaults = crate::encore::defaults_for_version(version);
-        for key in ["presentOpticalFlow", "nrExposureMode"] {
+        for key in [
+            "flipMeteringBypass",
+            "presentOpticalFlow",
+            "nrExposureMode",
+            "nrPlacement",
+            "nrPrecision",
+        ] {
             policy.defaults.insert(key.into(), defaults[key].clone());
         }
     }
@@ -562,6 +557,9 @@ pub fn configure(bytes: &[u8], profile: &str, values: &Values) -> Result<Vec<u8>
             out = crate::diagnostics::edit_ini(&out, p.section, p.ini_key, value)?;
         }
     }
+    if let Some((text, _)) = &opti_template {
+        return crate::optiscaler_nr::apply_unlock_transition(text, out, &values);
+    }
     Ok(out)
 }
 pub fn merge(current: &[u8], desired: &[u8], backend: &str) -> Result<Vec<u8>> {
@@ -808,6 +806,9 @@ fn read_ini_values(bytes: &[u8], profile: &str, implicit_pass_defaults: bool) ->
         }) {
             values.insert(p.key.into(), choice.to_owned());
         }
+    }
+    if profile == crate::optiscaler_nr::PROFILE {
+        crate::optiscaler_nr::read_unlock(&text, &mut values)?;
     }
     normalize(profile, &mut values);
     Ok(values)

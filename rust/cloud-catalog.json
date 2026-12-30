@@ -298,6 +298,416 @@
     "dlssg-transfusion-1.4.5.3": [
       [
         {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-winhttp-dll-16b2392e9290",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 57110040,
+              "name": "winhttp.dll",
+              "sha256": "16b2392e9290cadb05277e7d2703b69c13e8d894ca8f4077d374ff04e87c80c6"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-winhttp-dll-16b2392e9290",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "winhttp.dll",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        },
+        {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-version-dll-085575bd686b",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 56867280,
+              "name": "version.dll",
+              "sha256": "085575bd686b9e282b949fdad8fc87f54ee3ba8fcd398dba8b883fb747ded8dc"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-version-dll-085575bd686b",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "version.dll",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        },
+        {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-winmm-dll-f40b67e1d28f",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 56871408,
+              "name": "winmm.dll",
+              "sha256": "f40b67e1d28fbfc0cdf8fe60e38fa47cfd5e85fec107a77d0a6414ff2382caa2"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-winmm-dll-f40b67e1d28f",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "winmm.dll",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        },
+        {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-dxgi-dll-4f16d7fc57d2",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 56867792,
+              "name": "dxgi.dll",
+              "sha256": "4f16d7fc57d2be11d531acc7f30cd551a533ae148b591e657ca090e4edddd230"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-dxgi-dll-4f16d7fc57d2",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "dxgi.dll",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        },
+        {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-dinput8-dll-d2b65620dc37",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 56866768,
+              "name": "dinput8.dll",
+              "sha256": "d2b65620dc376644069be3498fc7d3545d0f1db2059ce1984b02c01a2db31446"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-dinput8-dll-d2b65620dc37",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "dinput8.dll",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        },
+        {
+          "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+          "archive_prefix": "rtx-encore-2.7.0-rtx-encore-asi-18a46bf3d949",
+          "backends": [
+            "encore"
+          ],
+          "bytes": 291586234,
+          "component": false,
+          "files": [
+            {
+              "bytes": 56860072,
+              "name": "rtx-encore.asi",
+              "sha256": "18a46bf3d9497f4173552b32cc726f5cb539441b9971f5fd222c5231afceac3f"
+            },
+            {
+              "bytes": 34644,
+              "name": "rtx-encore.jsonc",
+              "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+            },
+            {
+              "bytes": 29109,
+              "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
+              "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
+              "bytes": 77795704,
+              "name": "rtx-encore-runtimes/intel/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxess_fg.dll",
+              "bytes": 22957432,
+              "name": "rtx-encore-runtimes/intel/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/libxell.dll",
+              "bytes": 415368,
+              "name": "rtx-encore-runtimes/intel/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "archive_path": "shared/rtx-encore-runtimes/intel/LICENSE.txt",
+              "bytes": 4194,
+              "name": "rtx-encore-runtimes/intel/LICENSE.txt",
+              "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+            }
+          ],
+          "id": "rtx-encore-2.7.0-rtx-encore-asi-18a46bf3d949",
+          "label": "RTX Encore · 2.7.0",
+          "labels": {
+            "en": "RTX Encore · 2.7.0",
+            "ja": "RTX Encore · 2.7.0",
+            "ko": "RTX Encore · 2.7.0",
+            "ru": "RTX Encore · 2.7.0",
+            "zh": "RTX Encore · 2.7.0"
+          },
+          "proxy": "rtx-encore.asi",
+          "scheme_id": "dlssg-transfusion-1.4.5.3",
+          "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
+          "upstream_version": "2.7.0",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+          },
+          "version": "2.7.0"
+        }
+      ],
+      [
+        {
           "archive": "rtx-encore-2.5.3-complete-b59a1fe8a6f3.zip",
           "archive_prefix": "rtx-encore-2.5.3-winhttp-dll-331b6d8ba470",
           "backends": [
@@ -4451,6 +4861,202 @@
       ]
     ],
     "optiscaler-nr-presr-mfg": [
+      [
+        {
+          "archive": "optiscaler-nr-0.10.17-base-de3ab6b64930.zip",
+          "archive_prefix": "",
+          "backends": [
+            "optiscaler_nr"
+          ],
+          "bytes": 181337689,
+          "component": false,
+          "files": [
+            {
+              "bytes": 31152344,
+              "name": "dxgi.dll",
+              "sha256": "cbf5536a70965ee48018dcb1f87322327627fe494c2caf337250521b443d13be"
+            },
+            {
+              "bytes": 89080,
+              "name": "OptiScaler.ini",
+              "sha256": "b64f1fdbf1f18e5d73fa79ec795db6be479d3b48fabfd5acfc4b6cc1d81e9af4"
+            },
+            {
+              "bytes": 40085776,
+              "name": "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll",
+              "sha256": "02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18"
+            },
+            {
+              "bytes": 26376,
+              "name": "OptiScaler/amd_fidelityfx_loader_dx12.dll",
+              "sha256": "e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa"
+            },
+            {
+              "bytes": 28761864,
+              "name": "OptiScaler/amd_fidelityfx_upscaler_dx12.dll",
+              "sha256": "d0dcccc74a43c44ba435b7a369b456e0970d8a4464e4bd683119b374f2c9fb46"
+            },
+            {
+              "bytes": 9332432,
+              "name": "OptiScaler/amd_fidelityfx_vk.dll",
+              "sha256": "a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78"
+            },
+            {
+              "bytes": 3351064,
+              "name": "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+              "sha256": "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24"
+            },
+            {
+              "bytes": 897824,
+              "name": "OptiScaler/dlssg_sm86/dlssg_sm86.dll",
+              "sha256": "9b3a5d34a677e53edce37fd44e24235167d8470dce76bcbf788d8368e3c40dd2"
+            },
+            {
+              "bytes": 2497,
+              "name": "OptiScaler/dlssg_sm86/dlssg_sm86.ini",
+              "sha256": "db5b195d65e3ebd76401ee17789729b6e038818e68d198e32e083aca1d112830"
+            },
+            {
+              "bytes": 2827464,
+              "name": "OptiScaler/dlssg_sm86/dlssg_sm86/backend/sm86_backend.dll",
+              "sha256": "88ba53427185c790c40812df8efe524abd2ea7f551fe86b490edf7ce0d8b4c5f"
+            },
+            {
+              "bytes": 20179728,
+              "name": "OptiScaler/dlssg_sm86/dlssg_sm86/kernels/fg_kernels.dll",
+              "sha256": "e68e24d27369c2314f8e04b4d4fa86381078bc7f6e2b622f6d78c573f31d66c7"
+            },
+            {
+              "bytes": 7506544,
+              "name": "OptiScaler/dlssg_sm86/dlssg_sm86/runtime/nvngx_dlssg.dll",
+              "sha256": "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72"
+            },
+            {
+              "bytes": 415368,
+              "name": "OptiScaler/libxell.dll",
+              "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+            },
+            {
+              "bytes": 156016,
+              "name": "OptiScaler/libxess_dx11.dll",
+              "sha256": "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e"
+            },
+            {
+              "bytes": 22957432,
+              "name": "OptiScaler/libxess_fg.dll",
+              "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+            },
+            {
+              "bytes": 77795704,
+              "name": "OptiScaler/libxess.dll",
+              "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+            },
+            {
+              "bytes": 5013480,
+              "name": "OptiScaler/nvfp4/hybrid/candidate/split-half/fused_expand.cubin",
+              "sha256": "d516fe1ac387d59f83b097214ca9b89fcebc86f26367f9ddc7e8cb692e776659"
+            },
+            {
+              "bytes": 71896,
+              "name": "OptiScaler/nvfp4/hybrid/candidate/split-half/params_builder.dll",
+              "sha256": "b6dbd94a39691f69214e68f95fb0a648ac3624ef18022b77564bc933f404c4c9"
+            },
+            {
+              "bytes": 591,
+              "name": "OptiScaler/nvfp4/hybrid/contract_m2160/manifest.txt",
+              "sha256": "f37a469b587bd0ed254fcb04d99f6b7ad791a27204ecb03a2a4988254be8e203"
+            },
+            {
+              "bytes": 3456,
+              "name": "OptiScaler/nvfp4/hybrid/contract_m2160/params.bin",
+              "sha256": "4f11ba182d9929b2d221ae7f7c7575dd9d6ac61f6d50bf3dd8b7e42a44d8126e"
+            },
+            {
+              "bytes": 591,
+              "name": "OptiScaler/nvfp4/hybrid/contract_m3840/manifest.txt",
+              "sha256": "f11afd6affb0b438313367d885e5bd33fae01a77a7c370dd3f31822530be7717"
+            },
+            {
+              "bytes": 3456,
+              "name": "OptiScaler/nvfp4/hybrid/contract_m3840/params.bin",
+              "sha256": "e19897f8174aaf4fac22db6c7e9ac52b0bd4af6b17a283be07280da697667698"
+            },
+            {
+              "bytes": 590,
+              "name": "OptiScaler/nvfp4/hybrid/contract/manifest.txt",
+              "sha256": "f7e18e5a454abaaa61faf56040a8c44a25661f98ada48e7f4358ba022c9067b4"
+            },
+            {
+              "bytes": 3456,
+              "name": "OptiScaler/nvfp4/hybrid/contract/params.bin",
+              "sha256": "928907d65a5c714799b78f002a610837c264a2a00b0aae3aba838d25a05b2551"
+            },
+            {
+              "bytes": 116,
+              "name": "OptiScaler/nvfp4/hybrid/contracts.txt",
+              "sha256": "57c4627aeb05e8efe16f5f1116c06cd12afbe527a772be9d3c02f3df7ff154ac"
+            },
+            {
+              "bytes": 4960880,
+              "name": "OptiScaler/nvfp4/hybrid/expansion/fused_expand.cubin",
+              "sha256": "fe7f5700ac5e6d5a2fe6571d0f369c9432fabcb29120fdfa33f1ec1c05727ee1"
+            },
+            {
+              "bytes": 71384,
+              "name": "OptiScaler/nvfp4/hybrid/expansion/params_builder.dll",
+              "sha256": "3c8e6ee7241cce797a7d26acaa6b4ac8cd4a70771d53c35eb0f37f031f461bb1"
+            },
+            {
+              "bytes": 82712,
+              "name": "OptiScaler/nvfp4/hybrid/original_io.cubin",
+              "sha256": "9def9af8e5ebf6a17cd8dc2f8ca36d6bd5bdc1eb8c927f9d9a890e38fde0890e"
+            },
+            {
+              "bytes": 2706504,
+              "name": "OptiScaler/nvfp4/hybrid/sm120_16255890_da0cd6180a8a.cubin",
+              "sha256": "da0cd6180a8a4d739c3bd94ade55cbafc4246039a4f7c3dc8cc1a93ddd79df31"
+            },
+            {
+              "bytes": 37765120,
+              "name": "OptiScaler/nvfp4/hybrid/weights.bin",
+              "sha256": "735f0a04a156dcf625097ae34222827bb9cbab8c4c69d09418a7e577034a0371"
+            },
+            {
+              "bytes": 636,
+              "name": "OptiScaler/nvfp4/hybrid/weights.txt",
+              "sha256": "dc15da940164cd71eb619ae24d85f9c3ddf3e84ca332445fa9ee6fed00b444ab"
+            },
+            {
+              "bytes": 111608,
+              "name": "OptiScaler/nvsmooth30.dll",
+              "sha256": "0fbfb9a431e8ab1c61564248102fcbfe5acb0f8c1aa408ebd1493ee5ae26489d"
+            },
+            {
+              "bytes": 237547,
+              "name": "OptiScaler/licenses/THIRD-PARTY-NOTICES.txt",
+              "sha256": "6c7fd2932d773f7bd663f15b039855a37813b1dda7f94c11fb1293aad85e5fb8"
+            }
+          ],
+          "id": "optiscaler-nr-0.10.17-de3ab6b64930",
+          "label": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+          "labels": {
+            "en": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ja": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ko": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "ru": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+            "zh": "OptiScaler-NR-PreSR-MFG · 0.10.17"
+          },
+          "proxy": "dxgi.dll",
+          "scheme_id": "optiscaler-nr-presr-mfg",
+          "sha256": "de3ab6b649307d577d10fcc5ae147231b6dfa69b8f8f210dda041d9f8d2e3808",
+          "upstream_version": "0.10.17",
+          "urls": {
+            "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.17-base-de3ab6b64930.zip",
+            "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.17-base-de3ab6b64930.zip"
+          },
+          "version": "0.10.17"
+        }
+      ],
       [
         {
           "archive": "optiscaler-nr-0.10.16-base-fb6e21051017.zip",
@@ -12247,28 +12853,28 @@
       "version": "0.4.2"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-winhttp-dll-16b2392e9290",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-winhttp-dll-69d1e030ec18",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 57110040,
+          "bytes": 57241280,
           "name": "winhttp.dll",
-          "sha256": "16b2392e9290cadb05277e7d2703b69c13e8d894ca8f4077d374ff04e87c80c6"
+          "sha256": "69d1e030ec18f8b6d9a9e67357fc2291c168ff7f6f9730808ca79944c9e725ef"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12295,48 +12901,48 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-winhttp-dll-16b2392e9290",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-winhttp-dll-69d1e030ec18",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "winhttp.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-version-dll-085575bd686b",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-version-dll-ceb957ef5f53",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 56867280,
+          "bytes": 56998992,
           "name": "version.dll",
-          "sha256": "085575bd686b9e282b949fdad8fc87f54ee3ba8fcd398dba8b883fb747ded8dc"
+          "sha256": "ceb957ef5f5352a27c3f7301bdb1beab0d2817cbf51ffc8aa8672a80a85af425"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12363,48 +12969,48 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-version-dll-085575bd686b",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-version-dll-ceb957ef5f53",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "version.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-winmm-dll-f40b67e1d28f",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-winmm-dll-74e591ed33f4",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 56871408,
+          "bytes": 57003120,
           "name": "winmm.dll",
-          "sha256": "f40b67e1d28fbfc0cdf8fe60e38fa47cfd5e85fec107a77d0a6414ff2382caa2"
+          "sha256": "74e591ed33f4e3ac06cf2143b3c0eb6258e09acf12b50ecb0a4464842925cdf2"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12431,48 +13037,48 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-winmm-dll-f40b67e1d28f",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-winmm-dll-74e591ed33f4",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "winmm.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-dxgi-dll-4f16d7fc57d2",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-dxgi-dll-670981fb96a9",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 56867792,
+          "bytes": 56998992,
           "name": "dxgi.dll",
-          "sha256": "4f16d7fc57d2be11d531acc7f30cd551a533ae148b591e657ca090e4edddd230"
+          "sha256": "670981fb96a99e067f0c0a263a1485265c9a02dbe83919231c01f42b83c92f4c"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12499,48 +13105,48 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-dxgi-dll-4f16d7fc57d2",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-dxgi-dll-670981fb96a9",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-dinput8-dll-d2b65620dc37",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-dinput8-dll-ac42f0e8fa59",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 56866768,
+          "bytes": 56998480,
           "name": "dinput8.dll",
-          "sha256": "d2b65620dc376644069be3498fc7d3545d0f1db2059ce1984b02c01a2db31446"
+          "sha256": "ac42f0e8fa59245b83fb51fee47b6cb287585fc9e8db7c77055293a5ad188c6a"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12567,48 +13173,48 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-dinput8-dll-d2b65620dc37",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-dinput8-dll-ac42f0e8fa59",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "dinput8.dll",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-      "archive_prefix": "rtx-encore-2.7.0-rtx-encore-asi-18a46bf3d949",
+      "archive": "rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+      "archive_prefix": "rtx-encore-2.8.0-rtx-encore-asi-c11d5cf58613",
       "backends": [
         "encore"
       ],
-      "bytes": 291586234,
+      "bytes": 291943729,
       "component": false,
       "files": [
         {
-          "bytes": 56860072,
+          "bytes": 56991240,
           "name": "rtx-encore.asi",
-          "sha256": "18a46bf3d9497f4173552b32cc726f5cb539441b9971f5fd222c5231afceac3f"
+          "sha256": "c11d5cf58613b918a76b871bcaab26a823619e1ed0eff3cff0fba06190cbf647"
         },
         {
-          "bytes": 34644,
+          "bytes": 35488,
           "name": "rtx-encore.jsonc",
-          "sha256": "c5d1bf208be3bb13e0d158f800cb51a9f6210fb2302464b8ce4fa3e582830b8b"
+          "sha256": "f4f0d96bf9e978a31a84f1a9e7efbb76d56154292cef6380476b9a5082a9221d"
         },
         {
-          "bytes": 29109,
+          "bytes": 30912,
           "name": "rtx-encore-THIRD-PARTY-NOTICES.md",
-          "sha256": "57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1"
+          "sha256": "f73a278f62f7d7cf7a4719b6a4938898e5d1c3a4c993050d75b18003ffb76b90"
         },
         {
           "archive_path": "shared/rtx-encore-runtimes/intel/libxess.dll",
@@ -12635,43 +13241,43 @@
           "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
         }
       ],
-      "id": "rtx-encore-2.7.0-rtx-encore-asi-18a46bf3d949",
-      "label": "RTX Encore · 2.7.0",
+      "id": "rtx-encore-2.8.0-rtx-encore-asi-c11d5cf58613",
+      "label": "RTX Encore · 2.8.0",
       "labels": {
-        "en": "RTX Encore · 2.7.0",
-        "ja": "RTX Encore · 2.7.0",
-        "ko": "RTX Encore · 2.7.0",
-        "ru": "RTX Encore · 2.7.0",
-        "zh": "RTX Encore · 2.7.0"
+        "en": "RTX Encore · 2.8.0",
+        "ja": "RTX Encore · 2.8.0",
+        "ko": "RTX Encore · 2.8.0",
+        "ru": "RTX Encore · 2.8.0",
+        "zh": "RTX Encore · 2.8.0"
       },
       "proxy": "rtx-encore.asi",
       "scheme_id": "dlssg-transfusion-1.4.5.3",
-      "sha256": "44f2623d1cf241a836d28b1333743c589e37e063e2c5a1b1c8c6decb64d9da27",
-      "upstream_version": "2.7.0",
+      "sha256": "fe85a97aa3d8dee3dc20d8325759f1d067eb62226a24c2cc8305d2c4a7e9342c",
+      "upstream_version": "2.8.0",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.7.0-complete-44f2623d1cf2.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/rtx-encore-2.8.0-complete-fe85a97aa3d8.zip"
       },
-      "version": "2.7.0"
+      "version": "2.8.0"
     },
     {
-      "archive": "optiscaler-nr-0.10.17-base-de3ab6b64930.zip",
+      "archive": "optiscaler-nr-0.10.19-base-44c2985aa0e1.zip",
       "archive_prefix": "",
       "backends": [
         "optiscaler_nr"
       ],
-      "bytes": 181337689,
+      "bytes": 181344117,
       "component": false,
       "files": [
         {
-          "bytes": 31152344,
+          "bytes": 31190040,
           "name": "dxgi.dll",
-          "sha256": "cbf5536a70965ee48018dcb1f87322327627fe494c2caf337250521b443d13be"
+          "sha256": "8203b29916ef86f5bd03153538132a2deb4271d6b9e68e03db7b64b2b1f91915"
         },
         {
-          "bytes": 89080,
+          "bytes": 89431,
           "name": "OptiScaler.ini",
-          "sha256": "b64f1fdbf1f18e5d73fa79ec795db6be479d3b48fabfd5acfc4b6cc1d81e9af4"
+          "sha256": "c63af59246820f8f4b5337a40f64ba64574f160a6e5844a8c0dd5874001ef0a8"
         },
         {
           "bytes": 40085776,
@@ -12821,7 +13427,7 @@
         {
           "bytes": 111608,
           "name": "OptiScaler/nvsmooth30.dll",
-          "sha256": "0fbfb9a431e8ab1c61564248102fcbfe5acb0f8c1aa408ebd1493ee5ae26489d"
+          "sha256": "a0244fe48f58a0d6ac07e39eeaaaeff696887379d121688d37feb36457285fa5"
         },
         {
           "bytes": 237547,
@@ -12829,24 +13435,24 @@
           "sha256": "6c7fd2932d773f7bd663f15b039855a37813b1dda7f94c11fb1293aad85e5fb8"
         }
       ],
-      "id": "optiscaler-nr-0.10.17-de3ab6b64930",
-      "label": "OptiScaler-NR-PreSR-MFG · 0.10.17",
+      "id": "optiscaler-nr-0.10.19-44c2985aa0e1",
+      "label": "OptiScaler-NR-PreSR-MFG · 0.10.19",
       "labels": {
-        "en": "OptiScaler-NR-PreSR-MFG · 0.10.17",
-        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.17",
-        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.17",
-        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.17",
-        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.17"
+        "en": "OptiScaler-NR-PreSR-MFG · 0.10.19",
+        "ja": "OptiScaler-NR-PreSR-MFG · 0.10.19",
+        "ko": "OptiScaler-NR-PreSR-MFG · 0.10.19",
+        "ru": "OptiScaler-NR-PreSR-MFG · 0.10.19",
+        "zh": "OptiScaler-NR-PreSR-MFG · 0.10.19"
       },
       "proxy": "dxgi.dll",
       "scheme_id": "optiscaler-nr-presr-mfg",
-      "sha256": "de3ab6b649307d577d10fcc5ae147231b6dfa69b8f8f210dda041d9f8d2e3808",
-      "upstream_version": "0.10.17",
+      "sha256": "44c2985aa0e184885407d5c0bc8e367981978bfce1a299ffd2439f464321a084",
+      "upstream_version": "0.10.19",
       "urls": {
-        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.17-base-de3ab6b64930.zip",
-        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.17-base-de3ab6b64930.zip"
+        "domestic": "https://gitcode.com/gcw_qWIjmve7/RTX-FG-Manager-payloads/releases/download/payloads/optiscaler-nr-0.10.19-base-44c2985aa0e1.zip",
+        "github": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.19-base-44c2985aa0e1.zip"
       },
-      "version": "0.10.17"
+      "version": "0.10.19"
     },
     {
       "archive": "mfg-unlock-renodx-2.1.1-standalone-de4e91efd2f7.zip",
@@ -12972,7 +13578,7 @@
       "version": "2.1.1"
     }
   ],
-  "revision": "bundles-2414d468ff55f31637aa",
+  "revision": "bundles-10bcd020cec90568dce5",
   "schema": 3,
   "scheme_policies": {
     "anr-fg": {

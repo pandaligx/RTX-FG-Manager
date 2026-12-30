@@ -698,6 +698,92 @@ test('NetEase official-client editions survive publishing, old readers and edits
   assert.equal(page.items[0].content.edition, '网易官服 / 国服 1.1');
 });
 
+test('Encore 2.8 validates flow scale and never converts a new spatial engine on older clients',async t=>{
+  const f=fixture(t),u=await f.login();
+  const old={'x-rtxfg-encore270':'1','x-rtxfg-encore250':'1','x-rtxfg-encore240':'1'};
+  const modern={...old,accept:'application/json, application/vnd.rtxfg.encore280+json'};
+  const request=(method,path,body,headers)=>f.call(method,path,body,u.token,'test-ip',16,headers);
+  assert.equal((await request('GET','/v1/capabilities',null,modern)).encore280,1);
+  const setup={...content(),patchVersion:'2.8.0',presets:{schema:1,profile:'rtx_encore_json_v4',
+    values:{fgFlowScale:'50',dlssgQuickWarmup:'0',smoothMotionLowLatency:'1',rrPerformance:'0',dlssWithoutGameDlssEngine:'mwsr'},
+    defaults:{fgFlowScale:'100',dlssgQuickWarmup:'1',smoothMotionLowLatency:'0',rrPerformance:'1',dlssWithoutGameDlssEngine:'dlss'}}};
+  const change=(key,value,part='values')=>{
+    const s=structuredClone(setup); s.presets[part][key]=value; return s;
+  };
+  for (const part of ['values','defaults']) {
+    for(const value of ['33','50','100']) recipe(change('fgFlowScale',value,part));
+    for(const value of ['32','101','50.5','5e1','+33',33,false,null]) assert.throws(()=>recipe(change('fgFlowScale',value,part)));
+    for(const k of ['dlssgQuickWarmup','smoothMotionLowLatency']) {
+      for(const value of ['true','false','2',true,1]) assert.throws(()=>recipe(change(k,value,part)));
+    }
+  }
+  for (const engine of ['mwsr','sgsr','mwsr-quality']) {
+    const draft=change('dlssWithoutGameDlssEngine',engine);
+    assert.throws(()=>recipe({...draft,patchVersion:'2.7.0'}));
+    const posted=await request('POST','/v1/recipes',{submission:randomUUID(),content:draft},modern);
+    const path='/v1/recipes/'+posted.id;
+    assert.deepEqual(posted.content.presets,draft.presets);
+    const visible=(await request('GET',path,null,old)).content;
+    if(engine==='mwsr') {
+      assert.deepEqual(visible.presets.values,{rrPerformance:'0',dlssWithoutGameDlssEngine:'mwsr'});
+      visible.presets.values.rrPerformance='1';
+      draft.presets.values.rrPerformance='1';
+    } else assert.equal(visible.presets,undefined);
+    await request('PUT',path,{revision:1,content:{...visible,notes:'Updated notes'}},old);
+    const after=(await request('GET',path,null,modern)).content;
+    assert.equal(after.notes,'Updated notes');
+    assert.deepEqual(after.presets,draft.presets);
+  }
+});
+
+test('OptiScaler 0.10.19 pairs its own acceleration package, preserving it on earlier edits',async t=>{
+  const f=fixture(t),user=await f.login();
+  const old={'x-rtxfg-optiscaler-nr':'1','x-rtxfg-optiscaler-sl':'1',
+    accept:'application/json, application/vnd.rtxfg.opti-accel-v1+json, application/vnd.rtxfg.opti01017+json'};
+  const modern={...old,accept:old.accept+', application/vnd.rtxfg.opti01019+json'};
+  const request=(method,path,body,headers)=>f.call(method,path,body,user.token,'test-ip',16,headers);
+  assert.equal((await request('GET','/v1/capabilities',null,modern)).opti01019,1);
+  const ext={kind:'optiscaler-srrr',source:'managed',versions:['0.10.19'],packageVersion:'0.10.19'};
+  const sl={kind:'optiscaler-sl',source:'managed',versions:['2.14.16'],packageVersion:'2.14.16'};
+  const draft={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.19',entries:['dxgi.dll'],
+    runtimes:{schema:1,components:[sl,ext]}};
+  assert.throws(()=>recipe({...draft,patchVersion:'0.10.17'}));
+  assert.throws(()=>recipe({...draft,runtimes:{schema:1,components:[{...ext,versions:['0.10.17']}]}}));
+  const posted=await request('POST','/v1/recipes',{submission:randomUUID(),content:draft},modern);
+  const path='/v1/recipes/'+posted.id;
+  const visible=(await request('GET',path,null,old)).content;
+  assert.deepEqual(visible.runtimes.components,[sl]);
+  await request('PUT',path,{revision:1,content:{...visible,title:'Updated title'}},old);
+  const after=(await request('GET',path,null,modern)).content;
+  assert.deepEqual(after.runtimes,posted.content.runtimes);
+  assert.equal(after.runtimes.components.length,2);
+});
+
+test('OptiScaler 0.10.19 keeps internal settings when an older client edits a visible field',async t=>{
+  const f=fixture(t),user=await f.login();
+  const old={'x-rtxfg-optiscaler-nr':'1',accept:'application/vnd.rtxfg.opti01017+json'};
+  const modern={...old,accept:old.accept+', application/vnd.rtxfg.opti01019+json'};
+  const call=(method,path,body,headers)=>f.call(method,path,body,user.token,'test-ip',16,headers);
+  const values={opti_mfg_unlock:'true',opti_mfg_device:'turing-ampere',ampere_mfg_mode:'Internal',
+    ampere_mfg_frames:'5',opti_dlssg_ratio:'3',fg_input:'fsrfg'};
+  const defaults={opti_mfg_unlock:'auto',opti_mfg_device:'auto',ampere_mfg_mode:'External',
+    ampere_mfg_frames:'3',opti_dlssg_ratio:'auto',fg_input:'auto'};
+  const presets={schema:1,profile:'optiscaler_nr_ini',values,defaults};
+  const draft={...content(),scheme:'optiscaler-nr-presr-mfg',patchVersion:'0.10.19',entries:['dxgi.dll'],presets};
+  assert.throws(()=>recipe({...draft,patchVersion:'0.10.17'}));
+  for(const [key,value] of [['opti_dlssg_ratio','6'],['ampere_mfg_frames','99'],['ampere_mfg_mode','Other'],
+    ['opti_mfg_device','gpu'],['opti_mfg_unlock','1']])
+    assert.throws(()=>recipe({...draft,presets:{...presets,values:{...values,[key]:value}}}));
+  const posted=await call('POST','/v1/recipes',{submission:randomUUID(),content:draft},modern);
+  const path='/v1/recipes/'+posted.id;
+  const visible=(await call('GET',path,null,old)).content;
+  assert.deepEqual(visible.presets,{...presets,values:{fg_input:'fsrfg'},defaults:{fg_input:'auto'}});
+  visible.presets.values.fg_input='upscaler';
+  await call('PUT',path,{revision:1,content:visible},old);
+  const after=(await call('GET',path,null,modern)).content;
+  assert.deepEqual(after.presets,{...presets,values:{...values,fg_input:'upscaler'}});
+});
+
 test('Encore 2.7 retains RR performance on old clients without losing visible edits',async t=>{
   const f=fixture(t),u=await f.login();
   const modern={'x-rtxfg-encore270':'1'};

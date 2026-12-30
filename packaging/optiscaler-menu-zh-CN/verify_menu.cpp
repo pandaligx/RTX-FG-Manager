@@ -3,12 +3,55 @@
 #include <imgui/imgui_internal.h>
 #include <menu/MenuZh.h>
 #include <menu/MenuZhFont.h>
+#if __has_include(<hooks/GameDlssgFrameLimit.h>)
+#include <hooks/GameDlssgFrameLimit.h>
+#endif
+#if __has_include(<framegen/dlssg/AmpereInternalPolicy.h>)
+#include <menu/MfgSectionPolicy.h>
+#include <framegen/dlssg/AmpereMfgStatusText.h>
+#endif
+#if __has_include(<dlssnr/DlssNr_FinishedSize.h>)
+#include <dlssnr/DlssNr_FinishedSize.h>
+#endif
 #include <cstdio>
 #include <cstring>
 #include <string>
 
 int main()
 {
+#if __has_include(<framegen/dlssg/AmpereInternalPolicy.h>)
+    using Arch = MfgSectionPolicy::NvArch;
+    for (const auto arch : {Arch::Turing, Arch::Ampere, Arch::Ada, Arch::Unknown, Arch::Other, Arch::None})
+    {
+        MfgSectionPolicy::Inputs in{};
+        in.startupArch = arch;
+        const auto view = MfgSectionPolicy::Resolve(in);
+        const auto translated = MenuZh::Find(view.autoLabel);
+        if (translated.empty() || !translated.starts_with("自动")
+            || (arch == Arch::Ada && translated.find("RTX 40") == std::string_view::npos)
+            || ((arch == Arch::Turing || arch == Arch::Ampere) && translated.find("20 / 30") == std::string_view::npos)
+            || (view.locked && MenuZh::Find(view.lockReason).empty()))
+            return 21;
+        in.configuredEnabled = true;
+        in.configuredChoice = arch == Arch::Ada ? MfgSectionPolicy::Choice::TuringAmpere
+                                                : MfgSectionPolicy::Choice::Ada;
+        const auto note = MfgSectionPolicy::Resolve(in).choiceNote;
+        if (!note.empty() && MenuZh::Find(note).empty())
+            return 22;
+    }
+    AmpereMfgLoader::Status sample;
+    sample.DllLoaded = true;
+    sample.ModName = "0.4.3-bugfix2";
+    if (!AmpereMfgStatusText::HeadlineText(sample, true).ends_with("已启动 (0.4.3-bugfix2)")
+        || AmpereMfgStatusText::HeadlineText(sample).find("running") == std::string::npos
+        || !AmpereMfgStatusText::DriverFloorText(57302, true).starts_with("当前 NVIDIA 驱动 573.02")
+        || AmpereMfgStatusText::DetailsText(sample, "dxgi", true).find("加载方式：dxgi") == std::string::npos
+        || MenuZh::Find(AmpereMfgStatusText::AccelerationUnavailableReason(sample, true)).empty())
+        return 23;
+    sample.ErrorMessage = "E42";
+    if (!AmpereMfgStatusText::HeadlineText(sample, true).ends_with("错误信息：E42"))
+        return 24;
+#endif
     ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -62,6 +105,48 @@ int main()
         slider.x += 155;
         slider.y += 8;
         ImGui::Text("Denoise first: %s", "TEST");
+#if __has_include(<framegen/dlssg/AmpereInternalPolicy.h>)
+        const auto limit = GameDlssgFrameLimit::NoteText({3, 5}, GameDlssgFrameLimit::NoteLanguage::SimplifiedChinese);
+        if (limit.find("最高支持 4X") == std::string::npos || limit.find("当前解锁器支持 6X") == std::string::npos)
+            return 20;
+        ImGui::Text("Internal mode sets up frame generation by itself. Save Settings and restart.");
+        ImGui::Text("Set up by Internal mode. Input: %s%s. Output: DLSS-G.", "游戏内的 FSR 3.1 帧生成", "（来自 INI 的 FGInput）");
+        ImGui::Text("Upscaler input chosen. Save Settings and restart to apply this change.");
+        const char* fallback = "Use upscaler input (restart)##ampereInternal";
+        const auto fallbackId = ImGui::GetID(fallback);
+        ImGui::Button(fallback);
+        const char* translated = fallback;
+        const char* end = nullptr;
+        MenuZh::Visible(translated, end, true);
+        if (ImGui::GetItemID() != fallbackId || !end || std::string_view(translated, end - translated) != "改用超分辨率输入（需重启）"
+            || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "内部模式会自动配置帧生成")
+            || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "游戏内的 FSR 3.1 帧生成（来自 INI 的 FGInput），输出为 DLSS-G。")
+            || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "已选择超分辨率输入"))
+            return 19;
+#endif
+#if __has_include(<dlssnr/DlssNr_FinishedSize.h>)
+        ImGui::Text("Waiting for a compatible upscaler input.\n"
+                    "If the game options offer it, select\n"
+                    "%s, then load a save to activate it.\n"
+                    "Some games need an upscaler mod.", "XeSS");
+        if (!std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "正在等待兼容的超分输入")
+            || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "XeSS，然后进入游戏")
+            || MenuZh::Find("Check game compatibility and setup") != "查看游戏兼容性与设置方法")
+            return 11;
+        ImGui::Text("In-Game Multiplier: %dX (Active)", 4);
+        if (MenuZh::Find("Not available: HUDFix does not run on DirectX 11 games.").empty()
+            || MenuZh::Find("Mod Debug HUD").empty()
+            || MenuZh::Find("Force UI Recomposition").empty()
+            || !std::strstr(ImGui::GetCurrentContext()->LogBuffer.c_str(), "游戏内倍率 4X（已生效）"))
+            return 12;
+        const auto sizes = DlssNr::FinishedSize::SkippedMessage({1440, 1080}, {2560, 1440});
+        ImGui::TextWrapped("%s", sizes.c_str());
+        ImGui::TextWrapped("%s", "Applying NR to the finished picture.");
+        const std::string log = ImGui::GetCurrentContext()->LogBuffer.c_str();
+        if (log.find("超分输出为 1440x1080，最终画面为 2560x1440") == std::string::npos ||
+            log.find("正在对最终画面应用神经渲染") == std::string::npos)
+            return 10;
+#endif
         if (!MenuZh::Find("Pass borrowing").empty())
         {
             ImGui::TextWrapped("Inherits pass 1: %.0f%% model resolution, peripheral compression %s.", 75.0, "已关闭");

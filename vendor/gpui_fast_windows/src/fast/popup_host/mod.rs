@@ -131,12 +131,18 @@ fn hwnd_of(window: &WindowsWindow) -> Option<HWND> {
 /// The GPUI window whose state is `inner`, if it shows popups or did.
 fn hwnd_of_inner(inner: &WindowsWindowInner) -> Option<HWND> {
     let inner = inner as *const WindowsWindowInner as usize;
-    HOSTS.with_borrow(|hosts| {
-        hosts
-            .iter()
-            .find(|(_, host)| host.inner == inner)
-            .map(|(hwnd, _)| HWND(*hwnd as *mut _))
-    })
+    // COM can dispatch a final WM_ACTIVATE while Windows detaches the
+    // window thread, after Rust has destroyed HOSTS. No popup survives it.
+    HOSTS
+        .try_with(|hosts| {
+            hosts
+                .borrow()
+                .iter()
+                .find(|(_, host)| host.inner == inner)
+                .map(|(hwnd, _)| HWND(*hwnd as *mut _))
+        })
+        .ok()
+        .flatten()
 }
 
 /// The screen position of `hwnd`'s client area.
@@ -570,7 +576,8 @@ pub(crate) fn mouse_left(inner: &WindowsWindowInner) -> Option<()> {
 /// Forwarded to by `fast::teardown` as the GPUI window is destroyed, after
 /// its popups, which it owned.
 pub(crate) fn destroyed(window: HWND) {
-    let host = HOSTS.with_borrow_mut(|hosts| hosts.remove(&(window.0 as isize)));
+    // WM_DESTROY may also arrive after the thread's popup registry is gone.
+    let host = HOSTS.try_with(|hosts| hosts.borrow_mut().remove(&(window.0 as isize)));
     drop(host);
 }
 

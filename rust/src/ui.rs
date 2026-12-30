@@ -2434,6 +2434,7 @@ impl Manager {
             .into_any_element()
     }
     fn preset_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        use rtx_fg_manager::optiscaler_nr;
         let context = self.c.preset_context(self.c.focus.as_deref().unwrap_or(""));
         if context.profile == rtx_fg_manager::encore::PROFILE
             && let Some(exe) = self.c.focus.clone()
@@ -2578,6 +2579,17 @@ impl Manager {
                 host.extend(parameters);
                 parameters = host;
             }
+            let opti = context.profile == optiscaler_nr::PROFILE;
+            let focused = self.c.focus.as_deref().unwrap_or("");
+            let opti_gpu =
+                (opti && self.c.opti_field_available(focused, "ampere_mfg_mode")).then(|| {
+                    let model = match self.c.devices.as_slice() {
+                        [] => self.c.gpu.as_str(),
+                        [device] => device.original_name.as_deref().unwrap_or(&device.name),
+                        _ => "",
+                    };
+                    optiscaler_nr::UnlockGpu::from_model(model)
+                });
             for mut param in parameters {
                 if rtx_fg_manager::rtxmfg::is_182_key(param.key)
                     && (mfg_version
@@ -2613,27 +2625,14 @@ impl Manager {
                         continue;
                     }
                 }
-                if context.profile == rtx_fg_manager::optiscaler_nr::PROFILE
-                    && rtx_fg_manager::optiscaler_nr::field_since(param.key).is_some()
+                if opti
+                    && (!self.c.opti_field_available(focused, param.key)
+                        || !opti_gpu.map_or_else(
+                            || optiscaler_nr::visible(param.key, &options),
+                            |gpu| gpu.show(param.key, &options),
+                        ))
                 {
-                    if !rtx_fg_manager::optiscaler_nr::visible(param.key, &options) {
-                        continue;
-                    }
-                    let installed = self
-                        .c
-                        .focus
-                        .as_ref()
-                        .and_then(|e| self.c.deployments.get(e))
-                        .and_then(|d| d.parameter_versions.get(&context.scheme))
-                        .filter(|versions| !versions.is_empty());
-                    let supports =
-                        |v: &str| rtx_fg_manager::optiscaler_nr::supports_field(param.key, v);
-                    if !installed.map_or_else(
-                        || supports(self.c.current_package().release()),
-                        |versions| versions.iter().all(|v| supports(v)),
-                    ) {
-                        continue;
-                    }
+                    continue;
                 }
                 if context.profile == rtx_fg_manager::rtxmfg::PROFILE
                     && rtx_fg_manager::rtxmfg::is_180_key(param.key)
@@ -2669,7 +2668,7 @@ impl Manager {
                     || old_mfg
                     || !context.parameter_enabled(param.key, &options)
                     || self.c.focus.as_ref().is_some_and(|e| {
-                        self.c.running_games.contains(e) || self.c.preset_reads.contains(e)
+                        self.c.running_games.contains(e) || self.c.preset_read_pending(e)
                     })
                     || (param.key == "hardware_bilinear" && self.c.cloud_series() == 0);
                 let mut choices: Vec<_> = param
@@ -2711,6 +2710,19 @@ impl Manager {
                     .gap_1()
                     .child(div().text_xs().child(self.t(param.label)))
                     .child(self.menu(param.key, self.t(selected), choices, disabled, window, cx))
+                    .when(opti, |d| {
+                        d.when_some(
+                            opti_gpu.and_then(|gpu| gpu.hint(param.key, &options)),
+                            |d, help| {
+                                d.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child(self.t(help)),
+                                )
+                            },
+                        )
+                    })
                     .when(old_mfg, |d| {
                         d.child(
                             div()
@@ -2764,7 +2776,17 @@ impl Manager {
                     });
                 let optiscaler_quick_setting = context.profile
                     == rtx_fg_manager::optiscaler_nr::PROFILE
-                    && matches!(param.key, "nr_enabled" | "nr_passes" | "fg_enabled");
+                    && matches!(
+                        param.key,
+                        "nr_enabled"
+                            | "nr_passes"
+                            | "fg_enabled"
+                            | "opti_mfg_unlock"
+                            | "opti_mfg_device"
+                            | "ampere_mfg_mode"
+                            | "opti_dlssg_ratio"
+                            | "ampere_mfg_frames"
+                    );
                 if (matches!(
                     param.key,
                     "max_generated_frames"
@@ -3428,14 +3450,15 @@ impl Manager {
                 .c
                 .focus
                 .as_ref()
-                .is_some_and(|e| self.c.preset_reads.contains(e))
+                .is_some_and(|e| self.c.preset_read_pending(e))
             || (self.c.parameter_profile() == rtx_fg_manager::encore::PROFILE
                 && self.encore_invalid.get());
-        let locked = self.c.busy
-            || self.c.read_only
-            || self.c.focus.as_ref().is_some_and(|e| {
-                self.c.running_games.contains(e) || self.c.preset_reads.contains(e)
-            });
+        let locked =
+            self.c.busy
+                || self.c.read_only
+                || self.c.focus.as_ref().is_some_and(|e| {
+                    self.c.running_games.contains(e) || self.c.preset_read_pending(e)
+                });
         let resets = if self.c.parameter_profile() == rtx_fg_manager::encore::PROFILE {
             self.encore_editor
                 .borrow()

@@ -12,7 +12,7 @@ The package does not bundle a driver or Wine/Proton. Use the game's existing pre
 Without FUSE, run these commands in the download directory. Use the exact filename you downloaded and the game's existing Wine prefix.
 
 ```sh
-image="./RTXManager-4.3.66-x86_64.AppImage"
+image="./RTXManager-4.3.67-x86_64.AppImage"
 chmod +x "$image"
 "$image" --appimage-extract
 ./squashfs-root/AppRun --wine-prefix "/path/to/prefix"
@@ -113,11 +113,13 @@ cargo build --locked --features native-probes,fixture-tests
 
 ## Source and CI boundaries
 
-Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, language resources and both vendored GPUI backends together. GPUI Kit v1.1.0 (`69b14e8f8481e4e675b179c38dfff33e29b304f5`) uses GPUI Fast 0.1.24 for this application. Use the pinned Rust 1.100.0 toolchain. Windows retains opaque HWND presentation and first-frame, DPI and font compatibility. Linux retains its OpenGL preference for X11 software rendering.
+Keep `Cargo.lock`, `.cargo/config.toml`, Rust sources/assets, language resources and both vendored GPUI backends together. GPUI Kit v1.2.0 (`418ca9386eed10fc33e1d2bf778fb987180366b5`) uses GPUI Fast 0.1.25 for this application. Use the pinned Rust 1.100.0 toolchain. Windows retains opaque HWND presentation and first-frame, DPI and font compatibility. Linux retains its OpenGL preference for X11 software rendering.
 
 The GPUI Pre 0.3.9 sum-tree, ztracing and ztracing-macro packages are Apache-2.0. The former GPL-only tracing-chain workaround is therefore unnecessary. Preserve the actual upstream license files and local change notes.
 
-For Windows renderer/font regressions, run `cargo test --manifest-path vendor/gpui_fast_windows/Cargo.toml --features test-support fast:: -- --test-threads=1`, then repeat with the `direct_write::` filter. The backend has test-only dependencies and is tested as a standalone crate, with its own generated lockfile; the manager's root lockfile and release features remain separate. These checks need Direct3D or WARP and the upstream test dependencies; they do not execute game patches. The interactive GPU-reset test remains opt-in. Build the distributable from the project root without this test feature. The vendored pixel fixtures come from the same Fast 0.1.10 release.
+For Windows renderer and font regressions, copy `vendor/gpui_fast_windows` to a separate test tree. Place the [Fast 0.1.25 fallback test font](https://github.com/longbridge/gpui-fast/blob/v0.1.25/crates/gpui/test_fonts/GpuiTestFallback-Regular.ttf) at `gpui/test_fonts/GpuiTestFallback-Regular.ttf` alongside that crate. Its SHA-256 is `99f34fd673f0a05a25f6fae9ea9079236e952b60046a6a01adea6c82358d70a6`.
+
+Run `cargo test --release --lib --features test-support -- --test-threads=1` inside the test copy. It uses a separate lockfile and needs Direct3D or WARP. Debug builds also require Windows Graphics Tools for tests that assert a warning-free log. On an interactive desktop, run the ignored `interactive_frame_lifecycle` test in separate processes with `GPUI_NATIVE_CASE=paint_race` and `GPUI_NATIVE_CASE=input_restore`. Use `GPUI_NATIVE_DCOMP=0` for the manager's opaque windows. Check the exit code after window thread shutdown. Leave GPU reset disabled. Build the distributable from the project root without the test feature.
 
 The 21 offline theme sets in `rust/assets/themes` remain pinned to Kit commit `4921e5b69834e45592c9772c57f39a29ada7de2f`. Their 36 variants plus Kit's two defaults provide 38 color variants. The sidebar uses Kit's `Command` component for one searchable list and ephemeral hover/keyboard previews. Only confirmation persists the selected name and mode; cancellation restores saved preferences, and a generation token rejects stale deferred callbacks. Suspend system-theme polling during previews. Keep independent light/dark selections through `Theme::update`; unavailable selections fall back to the matching mode's default. Preserve theme source attribution, license and embedded JSON files with the Rust source.
 

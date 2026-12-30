@@ -92,7 +92,7 @@ export function createApi(db, options) {
     }
     if (method==='GET' && route==='/v1/discover') return discover(url,t);
     if (method==='GET' && route==='/v1/discover/icons') return icons.read(url.searchParams.get('ids'));
-    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, opti01017:1, mfg180:1, mfgAsi:1, mfg182:1, renoDx:1, renoDx21:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
+    if (method === 'GET' && route === '/v1/capabilities') return { discover:1, gameIcons:1, optiAccel:1, opti01017:1, opti01019:1, mfg180:1, mfgAsi:1, mfg182:1, renoDx:1, renoDx21:1, playerCards:2, playerProfile:1, profileLinks:1, avatarCount:AVATAR_COUNT, presets:1, runtimes:1, dlssg041:1, delta041:1, delta6:1, mfg161:1, mfg171:1, mfg172:1, creatorLinks:1, authorName:1, encore150:1, encore153:1, encore200:1, encore210:1, encore220:1, encore230:1, pipo042:1, encore240:1, encore250:1, encore270:1, encore280:1, nativeStreamline:1, yanyunNr:1, recipeInstalls:1, anr:1, notesLimit:NOTES_LIMIT };
     if (method === 'GET' && route === '/v1/preset-metadata') return presetMetadata();
     if (method === 'POST' && route === '/v1/auth/code') return auth.request(body,ip);
     if (method === 'POST' && route === '/v1/auth/verify') return auth.verify(body,ip);
@@ -136,10 +136,21 @@ export function createApi(db, options) {
     const supportsAuthorName = headers['x-rtxfg-author-name'] === '1';
     const mfg172 = headers['x-rtxfg-mfg172'] === '1';
     const supportsEncore240=headers['x-rtxfg-encore240']==='1';
-    const supportsEncore270=headers['x-rtxfg-encore270']==='1';
+    const supportsEncore280=accepted.includes('application/vnd.rtxfg.encore280+json');
+    const hiddenEncoreKeys = [
+      ...(headers['x-rtxfg-encore270']==='1' ? [] : ['rrPerformance']),
+      ...(supportsEncore280 ? [] : ['fgFlowScale','dlssgQuickWarmup','smoothMotionLowLatency']),
+    ];
     const pipo045 = accepted.includes('application/vnd.rtxfg.pipo045+json');
     const opti01016 = accepted.includes('application/vnd.rtxfg.opti01016+json');
     const opti01017 = accepted.includes('application/vnd.rtxfg.opti01017+json');
+    const opti01019 = accepted.includes('application/vnd.rtxfg.opti01019+json');
+    const hiddenPresetKeys = profile => {
+      if (profile === 'rtx_encore_json_v4') return hiddenEncoreKeys;
+      if (profile === 'optiscaler_nr_ini' && !opti01019)
+        return ['opti_mfg_unlock','opti_mfg_device','ampere_mfg_mode','ampere_mfg_frames','opti_dlssg_ratio'];
+      return [];
+    };
     const mfg180 = accepted.includes('application/vnd.rtxfg.mfg180+json');
     const maxOffset = accepted.includes('application/vnd.rtxfg.long-feed+json') ? 1_000_000 : 10_000;
     const unsupportedSm86 = presets => !['9','10','11','12','13','14','15','16'].includes(feedback)
@@ -156,6 +167,8 @@ export function createApi(db, options) {
         && ['nr_reapply_2','nr_reapply_3','ampere_fg_kernel','xe_dynamic','xe_protect_ui'].some(k=>Object.hasOwn(content.presets.values,k))
       || content.presets.profile==='rtx_encore_json_v4' && headers['x-rtxfg-encore250']!=='1'
         && ['values','defaults'].some(part=>content.presets[part]?.dlssWithoutGameDlssEngine==='mwsr')
+      || content.presets.profile==='rtx_encore_json_v4' && !supportsEncore280
+        && ['values','defaults'].some(part=>['mwsr-quality','sgsr'].includes(content.presets[part]?.dlssWithoutGameDlssEngine))
     );
     const encore240=p=>p?.profile==='rtx_encore_json_v4' && ['values','defaults'].some(part=>
       [1,2,3,4].some(n=>Object.hasOwn(p[part],`nrPass${n}Placement`))
@@ -173,7 +186,8 @@ export function createApi(db, options) {
     const gameIconsV1 = accepted.includes('application/vnd.rtxfg.game-icons-v1+json');
     const visibleSL = c => (c.kind!=='streamline' || nativeSL) && (c.kind!=='optiscaler-sl' || privateSL)
       && (c.kind!=='optiscaler-srrr' || optiAccel && (c.packageVersion==='0.10.11'
-          || c.packageVersion==='0.10.16' && opti01016 || c.packageVersion==='0.10.17' && opti01017));
+          || c.packageVersion==='0.10.16' && opti01016 || c.packageVersion==='0.10.17' && opti01017
+          || c.packageVersion==='0.10.19' && opti01019));
     const addedFg=r=>r?.components.some(c=>c.kind==='encorefg');
     const crossStore=['4','5','6','7','8','9','10','11','12','13','14','15','16'].includes(feedback);
     const context=url.searchParams.get('game');
@@ -224,8 +238,9 @@ export function createApi(db, options) {
         if (!Object.keys(result.content.presets.values).length) delete result.content.presets;
       }
       if(!supportsEncore240 && encore240(result.content.presets)) delete result.content.presets;
-      if (!supportsEncore270 && result.content.presets?.profile === 'rtx_encore_json_v4') {
-        for (const part of ['values','defaults']) delete result.content.presets[part].rrPerformance;
+      const hidden = hiddenPresetKeys(result.content.presets?.profile);
+      if (hidden.length) {
+        for (const part of ['values','defaults']) for (const key of hidden) delete result.content.presets[part][key];
         if (!Object.keys(result.content.presets.values).length) delete result.content.presets;
       }
       if(unsupportedPreset(result.content)) delete result.content.presets;
@@ -407,10 +422,12 @@ export function createApi(db, options) {
         for (const key of ['cpuModel','subtitle']) if (original[key]) content[key]=original[key];
       }
       if (hideAlias(original.gpuAlias) && content.gpuAlias === 'unknown') content.gpuAlias = original.gpuAlias;
-      if (!supportsEncore270 && original.scheme === content.scheme && original.patchVersion === content.patchVersion
-          && original.presets?.profile === 'rtx_encore_json_v4' && Object.hasOwn(original.presets.values,'rrPerformance')) {
-        content.presets ??= structuredClone(original.presets);
-        for (const part of ['values','defaults']) content.presets[part].rrPerformance = original.presets[part].rrPerformance;
+      const hidden = hiddenPresetKeys(original.presets?.profile);
+      if (hidden.length && original.scheme === content.scheme && original.patchVersion === content.patchVersion) {
+        for (const key of hidden) if (Object.hasOwn(original.presets.values,key)) {
+          content.presets ??= structuredClone(original.presets);
+          for (const part of ['values','defaults']) content.presets[part][key] = original.presets[part][key];
+        }
       }
       if (!mfg172 && original.scheme === content.scheme && original.patchVersion === content.patchVersion
           && original.presets?.profile === 'rtxmfg_universal_133') {

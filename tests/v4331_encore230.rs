@@ -111,7 +111,7 @@ fn fsr1_needs_no_neural_or_intel_dll_and_shares_spatial_controls() {
     choice.components.intel = false;
     choice.components.nr = false;
     assert!(choice.values().is_none());
-    choice.fsr1_available = true;
+    choice.version = Some("2.3.0".into());
     let values = choice.values().unwrap();
     assert_eq!(values["dlssWithoutGameDlssEngine"], "fsr1");
     for key in ["spatialSharpness", "spatialAa", "spatialAaPlacement"] {

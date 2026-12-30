@@ -24,6 +24,14 @@ pub struct ScanProgress {
     pub path: String,
 }
 
+/// A second request for the same path may be issued after a write or a
+/// catalog refresh, before the original worker finishes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PresetReadId {
+    epoch: u64,
+    request: u64,
+}
+
 pub enum Event {
     InstallOptionsPrepared(Result<PatchInstallPlan>),
     GameNamesCached(game_names::Catalog),
@@ -51,11 +59,11 @@ pub enum Event {
         values: Option<(String, rtx_fg_manager::presets::Values)>,
         profile: Option<String>,
         running: bool,
-        epoch: u64,
+        ticket: PresetReadId,
         consistent: bool,
     },
     PresetApplied(String, String, rtx_fg_manager::presets::Values),
-    PresetReadFailed(String, String, bool, u64),
+    PresetReadFailed(String, String, bool, PresetReadId),
     Devices(Vec<gpu_alias::Device>),
     Gpu(Vec<(String, i32)>),
     Hags(Result<hags::State>),
@@ -565,7 +573,8 @@ pub struct Controller {
     disk_profiles: BTreeMap<(String, String), (u64, String)>,
     preset_baselines: BTreeMap<(String, String), rtx_fg_manager::presets::Values>,
     pub running_games: BTreeSet<String>,
-    pub preset_reads: BTreeSet<String>,
+    preset_reads: BTreeMap<String, PresetReadId>,
+    next_preset_read: u64,
     pub logs: VecDeque<String>,
     pub page: u8,
     pub busy: bool,
@@ -574,6 +583,7 @@ pub struct Controller {
     pub status_epoch: u64,
     pub refresh_busy: bool,
     pub refresh_pending: bool,
+    pending_preset_save: bool,
     pub icons: BTreeMap<String, Option<Arc<gpui::RenderImage>>>,
     pub cancel: Arc<AtomicBool>,
     pub progress: String,
@@ -690,7 +700,8 @@ impl Controller {
             disk_profiles: BTreeMap::new(),
             preset_baselines: BTreeMap::new(),
             running_games: BTreeSet::new(),
-            preset_reads: BTreeSet::new(),
+            preset_reads: BTreeMap::new(),
+            next_preset_read: 0,
             logs: VecDeque::new(),
             page: 0,
             busy: false,
@@ -699,6 +710,7 @@ impl Controller {
             status_epoch: 0,
             refresh_busy: false,
             refresh_pending: false,
+            pending_preset_save: false,
             icons: BTreeMap::new(),
             cancel: Arc::new(AtomicBool::new(false)),
             progress: String::new(),
@@ -1208,11 +1220,56 @@ impl Controller {
         self.parameter_policy(self.focus.as_deref().unwrap_or(""), &self.cloud_scheme())
             .parameter_profile
     }
+    /// Editing an installed game must follow the DLL on disk even if the user
+    /// has already selected a different download in the release picker.
+    pub(crate) fn encore_preset_version(&self, exe: &str) -> Option<&str> {
+        use rtx_fg_manager::encore::SCHEME;
+        if let Some(s) = self.deployments.get(exe).filter(|s| s.installed > 0) {
+            return s
+                .neural
+                .iter()
+                .filter_map(|n| n.encore_version.as_deref())
+                .chain(
+                    s.parameter_versions
+                        .get(SCHEME)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str),
+                )
+                .filter_map(|v| semver::Version::parse(v).ok().map(|n| (n, v)))
+                .min_by(|a, b| a.0.cmp(&b.0))
+                .map(|(_, v)| v);
+        }
+        Some(self.package_for(Some(exe), SCHEME).release())
+    }
+
+    pub(crate) fn opti_field_available(&self, exe: &str, key: &str) -> bool {
+        use rtx_fg_manager::optiscaler_nr::{SCHEME, field_since, supports_field};
+        if field_since(key).is_none() {
+            return true;
+        }
+        let versions = self
+            .deployments
+            .get(exe)
+            .and_then(|d| d.parameter_versions.get(SCHEME))
+            .filter(|versions| !versions.is_empty());
+        versions.map_or_else(
+            || supports_field(key, self.package_for(Some(exe), SCHEME).release()),
+            |versions| versions.iter().all(|v| supports_field(key, v)),
+        )
+    }
+
     fn parameter_policy(&self, exe: &str, scheme: &str) -> cloud::Policy {
-        let mut policy = self
-            .catalog
-            .release_policy(scheme, self.package_for(Some(exe), scheme).release())
-            .expect("a selectable scheme has a parameter policy");
+        let mut policy = if scheme == rtx_fg_manager::encore::SCHEME {
+            rtx_fg_manager::presets::policy_for_version(
+                &self.catalog.scheme_policies[scheme],
+                self.encore_preset_version(exe),
+            )
+        } else {
+            self.catalog
+                .release_policy(scheme, self.package_for(Some(exe), scheme).release())
+                .expect("a selectable scheme has a parameter policy")
+        };
         if let Some(installed) = self.deployments.get(exe)
             && installed.schemes.contains(scheme)
             && installed
@@ -1289,6 +1346,17 @@ impl Controller {
         let policy = &self.parameter_policy(exe, scheme);
         let profile = &policy.parameter_profile;
         let mut values = self.preset_defaults(profile, &policy.defaults);
+        if scheme == rtx_fg_manager::encore::SCHEME
+            && self
+                .deployments
+                .get(exe)
+                .is_some_and(|s| s.installed == 0 && s.status == "未部署")
+        {
+            // An undeployed snapshot from another release cannot supply the
+            // current release's defaults. Keep only explicit session edits.
+            values.extend(self.explicit_preset_values(exe, scheme));
+            return values;
+        }
         if let Some(game) = self.games.iter().find(|g| g.exe == exe) {
             if let Some(saved) = game.extra.get("preset_options").and_then(|v| {
                 v.get(profile).or_else(|| {
@@ -1426,6 +1494,11 @@ impl Controller {
         names
             .into_iter()
             .filter_map(|key| {
+                if scheme == rtx_fg_manager::optiscaler_nr::SCHEME
+                    && !self.opti_field_available(exe, key)
+                {
+                    return None;
+                }
                 if rtx_fg_manager::rtxmfg::is_182_key(key)
                     && self.package_for(Some(exe), scheme).release() != "1.8.2"
                 {
@@ -1450,16 +1523,23 @@ impl Controller {
             })
             .collect()
     }
+    // Defaults are computed by preset_values_for. A newly scanned game does
+    // not need an on-disk copy of every scheme's defaults. Legacy profile
+    // maps can feed multiple schemes, so keep the full migration for them.
+    fn has_stored_preset(game: &Game, scheme: &str) -> bool {
+        game.extra.contains_key("preset_options")
+            || game.extra.contains_key("upstream_options")
+            || ["preset_options_v2", "preset_dirty", "preset_dirty_keys"]
+                .iter()
+                .any(|field| game.extra.get(*field).and_then(|v| v.get(scheme)).is_some())
+    }
     fn migrate_presets(&mut self) {
         let mut updates = Vec::new();
         let mut clamped = Vec::new();
         for game in &self.games {
-            for scheme in self
-                .catalog
-                .scheme_policies
-                .keys()
-                .filter(|scheme| self.catalog.is_installable(scheme))
-            {
+            for scheme in self.catalog.scheme_policies.keys().filter(|scheme| {
+                Self::has_stored_preset(game, scheme) && self.catalog.is_installable(scheme)
+            }) {
                 let policy = self.parameter_policy(&game.exe, scheme);
                 let policy = &policy;
                 let context = rtx_fg_manager::presets::Context::new(
@@ -1530,18 +1610,69 @@ impl Controller {
     }
     /// A cached installation snapshot is not a choice for a fresh installation.
     /// Only call after every deployment directory is confirmed uninstalled.
-    fn reset_uninstalled_presets(&mut self, exe: &str) {
+    fn reset_uninstalled_presets(&mut self, exe: &str) -> bool {
+        self.disk_profiles.retain(|(path, _), _| path != exe);
+        self.disk_presets.retain(|(path, _), _| path != exe);
+        let Some(game) = self.games.iter_mut().find(|game| game.exe == exe) else {
+            return false;
+        };
+        // Older versions saved every scheme for every game. Drop only known,
+        // unedited snapshots after all target folders have reported clean.
+        // Legacy maps need their v2 entries to mask old profile values.
+        let mut changed = false;
+        if game.extra.contains_key("preset_dirty_keys")
+            && !game.extra.contains_key("preset_options")
+            && !game.extra.contains_key("upstream_options")
+        {
+            for scheme in self.catalog.scheme_policies.keys() {
+                if game
+                    .extra
+                    .get("preset_dirty")
+                    .and_then(|m| m.get(scheme))
+                    .and_then(Value::as_bool)
+                    == Some(false)
+                    && game
+                        .extra
+                        .get("preset_dirty_keys")
+                        .and_then(|m| m.get(scheme))
+                        .and_then(Value::as_array)
+                        .is_some_and(Vec::is_empty)
+                    && !self
+                        .preset_baselines
+                        .contains_key(&(exe.to_owned(), scheme.clone()))
+                    && self.catalog.is_installable(scheme)
+                {
+                    for key in ["preset_options_v2", "preset_dirty", "preset_dirty_keys"] {
+                        if let Some(values) = game.extra.get_mut(key).and_then(Value::as_object_mut)
+                        {
+                            changed |= values.remove(scheme).is_some();
+                            if values.is_empty() {
+                                game.extra.remove(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let schemes: Vec<_> = self
             .catalog
             .scheme_policies
             .iter()
+            .filter(|(scheme, _)| Self::has_stored_preset(game, scheme))
             .map(|(id, p)| (id.clone(), p.clone()))
             .collect();
-        let mut changed = false;
         for (scheme, policy) in schemes {
             let identity = (exe.to_owned(), scheme.clone());
-            self.disk_profiles.remove(&identity);
-            self.disk_presets.remove(&identity);
+            let policy = if scheme == rtx_fg_manager::encore::SCHEME
+                && self.catalog.is_installable(&scheme)
+            {
+                rtx_fg_manager::presets::policy_for_version(
+                    &policy,
+                    Some(self.package_for(Some(exe), &scheme).release()),
+                )
+            } else {
+                policy
+            };
             let explicit = self.explicit_preset_values(exe, &scheme);
             let defaults = self.preset_defaults(&policy.parameter_profile, &policy.defaults);
             let mut values = defaults.clone();
@@ -1573,14 +1704,13 @@ impl Controller {
                 }
             }
         }
-        if changed {
-            self.save();
-        }
+        changed
     }
     /// A completed explicit uninstall also ends drafts from that installation.
     /// Ordinary status refreshes keep edits made for the next installation.
-    fn forget_uninstalled_presets(&mut self, exe: &str) {
+    fn forget_uninstalled_presets(&mut self, exe: &str) -> bool {
         self.preset_baselines.retain(|(path, _), _| path != exe);
+        let mut removed = false;
         if let Some(game) = self.games.iter_mut().find(|g| g.exe == exe) {
             for field in [
                 "preset_options_v2",
@@ -1589,10 +1719,11 @@ impl Controller {
                 "preset_dirty",
                 "preset_dirty_keys",
             ] {
-                game.extra.remove(field);
+                removed |= game.extra.remove(field).is_some();
             }
         }
         self.reset_uninstalled_presets(exe);
+        removed
     }
     pub fn preset_context(&self, exe: &str) -> rtx_fg_manager::presets::Context {
         let scheme = self.scheme_for(Some(exe));
@@ -1611,7 +1742,7 @@ impl Controller {
         if self.busy || self.read_only {
             return;
         }
-        if self.running_games.contains(exe) || self.preset_reads.contains(exe) {
+        if self.running_games.contains(exe) || self.preset_read_pending(exe) {
             self.warning = Some(self.text("请先完全退出游戏再修改参数"));
             return;
         }
@@ -1719,6 +1850,7 @@ impl Controller {
         }
     }
     pub fn save(&mut self) {
+        self.pending_preset_save = false;
         if self.read_only {
             return;
         }
@@ -2858,14 +2990,7 @@ impl Controller {
                             available,
                         );
                         choice.installed = installed;
-                        choice.nis_available = rtx_fg_manager::encore::supports_220(Some(&version));
-                        choice.fsr1_available =
-                            rtx_fg_manager::encore::supports_230(Some(&version));
-                        choice.mwsr_available = rtx_fg_manager::encore::value_available(
-                            "dlssWithoutGameDlssEngine",
-                            "mwsr",
-                            Some(&version),
-                        );
+                        choice.version = Some(version.clone());
                         if rtx_fg_manager::runtime_files::inspect(&target, "encorefg").managed {
                             choice.native_streamline = false;
                             choice.native_fg = false;
@@ -2981,9 +3106,7 @@ impl Controller {
                 selected.exe == original.exe
                     && selected.needs_frames == original.needs_frames
                     && selected.needs_reconstruction == original.needs_reconstruction
-                    && selected.fsr1_available == original.fsr1_available
-                    && selected.mwsr_available == original.mwsr_available
-                    && selected.nis_available == original.nis_available
+                    && selected.version == original.version
                     && selected.dlss_fg_available == original.dlss_fg_available
                     && selected.installed == original.installed
                     && selected.native_streamline == original.native_streamline
@@ -4300,12 +4423,39 @@ impl Controller {
         }
         self.save();
     }
+    pub fn preset_read_pending(&self, exe: &str) -> bool {
+        self.preset_reads
+            .get(exe)
+            .is_some_and(|id| id.epoch == self.status_epoch)
+    }
+
+    fn begin_preset_read(&mut self, exe: &str) -> Option<PresetReadId> {
+        if self.closing || self.busy || self.preset_read_pending(exe) {
+            return None;
+        }
+        self.next_preset_read = self.next_preset_read.wrapping_add(1);
+        let id = PresetReadId {
+            epoch: self.status_epoch,
+            request: self.next_preset_read,
+        };
+        self.preset_reads.insert(exe.to_owned(), id);
+        Some(id)
+    }
+
+    fn finish_preset_read(&mut self, exe: &str, id: PresetReadId) -> bool {
+        if self.preset_reads.get(exe) != Some(&id) {
+            return false;
+        }
+        self.preset_reads.remove(exe);
+        !self.closing && id.epoch == self.status_epoch && self.games.iter().any(|g| g.exe == exe)
+    }
+
     pub fn inspect(&mut self, exe: String) {
         // A read started during a mutation has the mutation's epoch but can see
         // the old INI. Do not let that late result replace PresetApplied. Reads
         // already in flight are rejected by the epoch advanced at write start;
         // Done refreshes the focused game after all writes have completed.
-        if !self.closing && !self.busy && self.preset_reads.insert(exe.clone()) {
+        if let Some(ticket) = self.begin_preset_read(&exe) {
             let target = exe.clone();
             let location = self
                 .games
@@ -4315,7 +4465,6 @@ impl Controller {
                 .unwrap_or_else(|| core::DeploymentTarget::for_game(std::path::Path::new(&exe)));
             let catalog = self.catalog.clone();
             let game = self.games.iter().find(|g| g.exe == exe).cloned();
-            let epoch = self.status_epoch;
             self.channel.job(move |c| {
                 let running = core::assert_target_stopped(&location).is_err();
                 let values = match game {
@@ -4354,7 +4503,7 @@ impl Controller {
                         exe: target,
                         values: snapshot.values,
                         running,
-                        epoch,
+                        ticket,
                         consistent: snapshot.consistent,
                     }),
                     Err(error) => c.send(Event::PresetReadFailed(
@@ -4364,7 +4513,7 @@ impl Controller {
                             location.directory.display()
                         ),
                         running,
-                        epoch,
+                        ticket,
                     )),
                 }
                 Ok(())
@@ -4689,6 +4838,8 @@ impl Controller {
                 self.log(&format!("{scheme}：{reason}"));
             }
             self.catalog = catalog;
+            // The old worker parsed its snapshot using the prior catalog.
+            self.preset_reads.clear();
             self.migrate_presets();
             if let Some(exe) = self.focus.clone() {
                 self.inspect(exe);
@@ -4698,6 +4849,7 @@ impl Controller {
 
     pub fn events(&mut self) -> bool {
         let mut changed = false;
+        let mut save_presets = false;
         while let Some(result) = self.store.as_ref().and_then(preferences::Store::try_result) {
             if result.revision < self.save_revision {
                 continue;
@@ -4932,11 +5084,10 @@ impl Controller {
                     values,
                     profile,
                     running,
-                    epoch,
+                    ticket,
                     consistent,
                 } => {
-                    self.preset_reads.remove(&exe);
-                    if epoch != self.status_epoch || !self.games.iter().any(|g| g.exe == exe) {
+                    if !self.finish_preset_read(&exe, ticket) {
                         continue;
                     }
                     if running {
@@ -4960,7 +5111,7 @@ impl Controller {
                         }
                         if let Some(profile) = profile {
                             self.disk_profiles
-                                .insert((exe.clone(), scheme.clone()), (epoch, profile));
+                                .insert((exe.clone(), scheme.clone()), (ticket.epoch, profile));
                         }
                         if self.catalog.scheme_policies.contains_key(&scheme) {
                             let policy = self.parameter_policy(&exe, &scheme);
@@ -5005,9 +5156,8 @@ impl Controller {
                         }
                     }
                 }
-                Event::PresetReadFailed(exe, error, running, epoch) => {
-                    self.preset_reads.remove(&exe);
-                    if epoch == self.status_epoch && self.games.iter().any(|g| g.exe == exe) {
+                Event::PresetReadFailed(exe, error, running, ticket) => {
+                    if self.finish_preset_read(&exe, ticket) {
                         if running {
                             self.running_games.insert(exe);
                         } else {
@@ -5186,14 +5336,14 @@ impl Controller {
                     if epoch == self.status_epoch && self.games.iter().any(|g| g.exe == exe) {
                         let uninstalled = snapshot.status == "未部署" && snapshot.installed == 0;
                         self.deployments.insert(exe.clone(), *snapshot);
-                        if uninstalled {
-                            self.reset_uninstalled_presets(&exe);
+                        if uninstalled && self.reset_uninstalled_presets(&exe) {
+                            self.pending_preset_save = true;
                         }
                     }
                 }
                 Event::Uninstalled(epoch, exe) => {
                     if epoch == self.status_epoch && self.games.iter().any(|g| g.exe == exe) {
-                        self.forget_uninstalled_presets(&exe);
+                        save_presets |= self.forget_uninstalled_presets(&exe);
                     }
                 }
                 Event::CleanupPreview(epoch, fingerprint, plans) => {
@@ -5411,6 +5561,11 @@ impl Controller {
                 },
             }
         }
+        // A refresh can span many frames. Coalesce automatic cleanup across
+        // the entire scan, but never delay an explicit uninstall.
+        if save_presets || (self.pending_preset_save && (!self.refresh_busy || self.closing)) {
+            self.save();
+        }
         changed
     }
 
@@ -5458,6 +5613,9 @@ impl Controller {
         self.save();
     }
     pub fn close(&mut self) {
+        if self.pending_preset_save {
+            self.save();
+        }
         self.closing = true;
         self.pending_catalog = None;
         self.update_offer = false;
@@ -5730,12 +5888,12 @@ mod tests {
         let values = encore::defaults();
         c.disk_presets
             .insert((exe.clone(), encore::SCHEME.into()), values.clone());
-        c.preset_reads.insert(exe.clone());
+        let ticket = c.begin_preset_read(&exe).unwrap();
         c.channel.send(Event::PresetReadFailed(
             exe.clone(),
             "broken config".into(),
             false,
-            c.status_epoch,
+            ticket,
         ));
         c.events();
         assert_eq!(c.warning.as_deref(), Some("broken config"));
@@ -5743,13 +5901,13 @@ mod tests {
             c.disk_presets[&(exe.clone(), encore::SCHEME.into())],
             values
         );
-        assert!(!c.preset_reads.contains(&exe));
+        assert!(!c.preset_read_pending(&exe));
         c.warning = None;
         c.channel.send(Event::PresetReadFailed(
             exe,
             "stale failure".into(),
             false,
-            c.status_epoch + 1,
+            ticket,
         ));
         c.events();
         assert!(c.warning.is_none());
@@ -5776,12 +5934,13 @@ mod tests {
         let mut first_directory = disk;
         first_directory.insert("tf_mode".into(), "4".into());
         // The first directory succeeded, but the second could not be written.
+        let ticket = c.begin_preset_read(exe).unwrap();
         c.channel.send(Event::PresetRead {
             profile: None,
             exe: exe.into(),
             values: Some((scheme.into(), first_directory)),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: false,
         });
         c.events();
@@ -5879,12 +6038,13 @@ mod tests {
         );
         disk.insert("reflexFrameLimit".into(), "141".into());
         disk.insert("tf_mode".into(), "2".into());
+        let ticket = c.begin_preset_read("Encore-A.exe").unwrap();
         c.channel.send(Event::PresetRead {
             profile: None,
             exe: "Encore-A.exe".into(),
             values: Some((scheme.into(), disk)),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
@@ -6176,6 +6336,7 @@ mod tests {
         assert_eq!(c.cloud_scheme(), second_scheme);
         assert_eq!(c.proxies(), vec!["version.dll"]);
         assert_eq!(c.preset_values("B.exe")["logging_level"], "1");
+        let ticket = c.begin_preset_read("A.exe").unwrap();
         c.channel.send(Event::PresetRead {
             profile: None,
             exe: "A.exe".into(),
@@ -6184,7 +6345,7 @@ mod tests {
                 BTreeMap::from([("logging_level".into(), "0".into())]),
             )),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
@@ -7952,6 +8113,11 @@ mod tests {
             let mut expected =
                 rtx_fg_manager::presets::defaults(&policy.parameter_profile, &policy.defaults);
             if policy.parameter_profile == rtx_fg_manager::encore::PROFILE {
+                // The catalog's top-level defaults deliberately remain readable
+                // by older managers. A new install uses the selected release.
+                expected = rtx_fg_manager::encore::defaults_for_version(Some(
+                    c.catalog.selected(scheme).release(),
+                ));
                 expected.insert("menuLanguage".into(), "zh-CN".into());
             }
             rtx_fg_manager::presets::Context::new(scheme, policy, std::path::Path::new(exe))
@@ -8174,12 +8340,13 @@ mod tests {
         }];
         c.focus = Some(exe.clone());
         let values = rtx_fg_manager::presets::defaults("upstream040", &BTreeMap::new());
+        let ticket = c.begin_preset_read(&exe).unwrap();
         c.channel.send(Event::PresetRead {
             exe: exe.clone(),
             profile: Some("upstream040".into()),
             values: Some((scheme.clone(), values.clone())),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
@@ -8302,6 +8469,7 @@ mod tests {
         c.state["cloud_scheme"] = json!(extended);
         assert_eq!(c.preset_values(exe)["max_generated_frames"], "3");
         c.set_game_option(exe, "max_generated_frames", "2");
+        let ticket = c.begin_preset_read(exe).unwrap();
         c.channel.send(Event::PresetRead {
             profile: None,
             exe: exe.into(),
@@ -8310,7 +8478,7 @@ mod tests {
                 BTreeMap::from([("max_generated_frames".into(), "1".into())]),
             )),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
@@ -8324,6 +8492,7 @@ mod tests {
             c.preset_values(exe),
         ));
         c.events();
+        let ticket = c.begin_preset_read(exe).unwrap();
         c.channel.send(Event::PresetRead {
             profile: None,
             exe: exe.into(),
@@ -8332,7 +8501,7 @@ mod tests {
                 BTreeMap::from([("max_generated_frames".into(), "1".into())]),
             )),
             running: false,
-            epoch: c.status_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
@@ -8359,8 +8528,7 @@ mod tests {
         }];
         let mut applied = c.preset_values(&exe);
         applied.insert("max_generated_frames".into(), "2".into());
-        let old_epoch = c.status_epoch;
-        c.preset_reads.insert(exe.clone()); // A read issued before the write.
+        let ticket = c.begin_preset_read(&exe).unwrap();
         c.status_epoch += 1; // apply_focused_parameters/perform invalidate it.
         c.busy = true;
         c.channel.send(Event::PresetApplied(
@@ -8376,17 +8544,17 @@ mod tests {
                 BTreeMap::from([("max_generated_frames".into(), "1".into())]),
             )),
             running: false,
-            epoch: old_epoch,
+            ticket,
             consistent: true,
         });
         c.events();
         assert_eq!(c.disk_presets[&(exe.clone(), scheme)], applied);
-        assert!(!c.preset_reads.contains(&exe));
+        assert!(!c.preset_read_pending(&exe));
         c.inspect(exe.clone()); // Clicking a game while the write is still busy.
-        assert!(!c.preset_reads.contains(&exe));
+        assert!(!c.preset_read_pending(&exe));
         c.busy = false;
         c.inspect(exe.clone());
-        assert!(c.preset_reads.contains(&exe));
+        assert!(c.preset_read_pending(&exe));
         c.close();
         c.tick_close();
     }

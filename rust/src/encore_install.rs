@@ -15,6 +15,46 @@ pub enum Reconstruction {
     Nis,
     Fsr1,
     Mwsr,
+    MwsrQuality,
+    Sgsr,
+}
+impl Reconstruction {
+    pub const ALL: [Self; 8] = [
+        Self::None,
+        Self::Dlss,
+        Self::Xess,
+        Self::Mwsr,
+        Self::MwsrQuality,
+        Self::Sgsr,
+        Self::Nis,
+        Self::Fsr1,
+    ];
+    pub fn engine(self) -> &'static str {
+        match self {
+            Self::None => "off",
+            Self::Dlss => "dlss",
+            Self::Xess => "xess",
+            Self::Nis => "nis",
+            Self::Fsr1 => "fsr1",
+            Self::Mwsr => "mwsr",
+            Self::MwsrQuality => "mwsr-quality",
+            Self::Sgsr => "sgsr",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        if self == Self::None {
+            return "不启用";
+        }
+        crate::encore::field("dlssWithoutGameDlssEngine")
+            .and_then(|f| f.choices.iter().find(|c| c.value == self.engine()))
+            .expect("Encore reconstruction metadata")
+            .label
+            .as_str()
+    }
+    pub fn available(self, version: Option<&str>) -> bool {
+        matches!(self, Self::None | Self::Dlss | Self::Xess)
+            || crate::encore::value_available("dlssWithoutGameDlssEngine", self.engine(), version)
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Choice {
@@ -23,9 +63,7 @@ pub struct Choice {
     pub needs_frames: bool,
     pub needs_reconstruction: bool,
     pub dlss_fg_available: bool,
-    pub nis_available: bool,
-    pub fsr1_available: bool,
-    pub mwsr_available: bool,
+    pub version: Option<String>,
     pub frames: Option<Frames>,
     pub reconstruction: Option<Reconstruction>,
     pub screen: bool,
@@ -42,9 +80,7 @@ impl Choice {
             needs_frames: !e.native_frame_generation(),
             needs_reconstruction: !e.neural_input() && !e.super_resolution_plugin,
             dlss_fg_available,
-            nis_available: false,
-            fsr1_available: false,
-            mwsr_available: false,
+            version: None,
             frames: None,
             reconstruction: None,
             screen: false,
@@ -99,10 +135,7 @@ impl Choice {
         }
         if self.needs_reconstruction {
             let r = self.reconstruction?;
-            if r == Reconstruction::Nis && !self.nis_available
-                || r == Reconstruction::Fsr1 && !self.fsr1_available
-                || r == Reconstruction::Mwsr && !self.mwsr_available
-            {
+            if !r.available(self.version.as_deref()) {
                 return None;
             }
             if r == Reconstruction::Dlss && !self.components.sr
@@ -116,12 +149,10 @@ impl Choice {
             );
             v.insert(
                 "dlssWithoutGameDlssEngine".into(),
-                match r {
-                    Reconstruction::Mwsr => "mwsr",
-                    Reconstruction::Fsr1 => "fsr1",
-                    Reconstruction::Nis => "nis",
-                    Reconstruction::Xess => "xess",
-                    Reconstruction::Dlss | Reconstruction::None => "dlss",
+                if r == Reconstruction::None {
+                    "dlss"
+                } else {
+                    r.engine()
                 }
                 .into(),
             );

@@ -3,11 +3,12 @@
 use super::*;
 
 pub const KIND: &str = "optiscaler-srrr";
-pub const VERSION: &str = "0.10.17";
+pub const VERSION: &str = "0.10.19";
+const HOSTS: [&str; 4] = ["0.10.11", "0.10.16", "0.10.17", VERSION];
 
 // Each host keeps its reviewed, signed archive even if upstream code was unchanged.
 pub fn supported_version(version: &str) -> bool {
-    matches!(version, "0.10.11" | "0.10.16" | VERSION)
+    HOSTS.contains(&version)
 }
 const PRIVATE: &str = "OptiScaler/dlssg_sm86/dlssg_sm86";
 const MEMBERS: [(&str, &str); 4] = [
@@ -21,6 +22,7 @@ fn package(version: &str) -> Result<Package> {
     let raw = match version {
         "0.10.11" => include_str!("../../assets/optiscaler-sr-rr-0.10.11.json"),
         "0.10.16" => include_str!("../../assets/optiscaler-sr-rr-0.10.16.json"),
+        "0.10.17" => include_str!("../../assets/optiscaler-sr-rr-0.10.17.json"),
         VERSION => include_str!("../../assets/optiscaler-sr-rr.json"),
         _ => anyhow::bail!("OptiScaler 扩展版本不匹配"),
     };
@@ -38,13 +40,18 @@ pub fn download_file(version: &str) -> Result<transfer::DownloadFile> {
 
 pub fn supports_model(model: &str) -> bool {
     let upper = model.to_ascii_uppercase();
-    let Some((_, suffix)) = upper.split_once("RTX") else {
+    let Some((prefix, suffix)) = upper.split_once("RTX") else {
         return false;
     };
-    matches!(
-        suffix.trim_start().as_bytes(),
-        [b'2' | b'3', b'0', b'5'..=b'9', b'0', ..]
-    )
+    let digits = suffix
+        .trim_start()
+        .split(|c: char| !c.is_ascii_digit())
+        .next();
+    !prefix.ends_with(|c: char| c.is_ascii_alphanumeric())
+        && matches!(
+            digits,
+            Some("2050" | "2060" | "2070" | "2080" | "3050" | "3060" | "3070" | "3080" | "3090")
+        )
 }
 
 fn directory(target: &core::DeploymentTarget, part: &str) -> PathBuf {
@@ -78,12 +85,53 @@ pub(super) fn clean_dirs(t: &core::DeploymentTarget, folder: &Path) -> Result<()
 }
 
 pub fn installed(t: &core::DeploymentTarget) -> Result<bool> {
+    Ok(installed_version(t)?.is_some())
+}
+
+fn valid_members(t: &core::DeploymentTarget, entries: &[Entry], version: &str) -> Result<bool> {
+    let assets = package(version)?.files;
+    // The two NVIDIA libraries can be identical between releases. Validate
+    // the two kernels independently and bind each hash to its own path.
+    Ok(entries.len() == MEMBERS.len()
+        && MEMBERS.iter().all(|(part, name)| {
+            let path = core::key(&directory(t, part).join(name));
+            entries.iter().any(|e| {
+                core::key(Path::new(&e.path)) == path
+                    && assets
+                        .iter()
+                        .any(|a| a.name == *name && e.matches_private_asset(a))
+            })
+        }))
+}
+
+pub(super) fn validate_receipt(t: &core::DeploymentTarget, entries: &[Entry]) -> Result<()> {
+    for version in HOSTS.iter().rev() {
+        if valid_members(t, entries, version)? {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("OptiScaler 扩展版本不匹配")
+}
+
+pub(crate) fn installed_version(t: &core::DeploymentTarget) -> Result<Option<String>> {
     let Some(record) = read(t, KIND)? else {
-        return Ok(false);
+        return Ok(None);
     };
     ensure!(
         record.complete && record.entries.len() == MEMBERS.len(),
         "扩展安装未完成，请先卸载补丁"
+    );
+    let host = core::record(&t.directory)?.context("请先安装 OptiScaler")?;
+    t.validate_record(&host)?;
+    let version = host
+        .upstream_version
+        .or(host.payload_version)
+        .unwrap_or_default();
+    ensure!(
+        host.backend == crate::optiscaler_nr::BACKEND
+            && !host.cache_pending
+            && valid_members(t, &record.entries, &version)?,
+        "OptiScaler 扩展版本不匹配"
     );
     for entry in &record.entries {
         ensure!(
@@ -91,7 +139,7 @@ pub fn installed(t: &core::DeploymentTarget) -> Result<bool> {
             "扩展文件已变化，请先检查现有安装"
         );
     }
-    Ok(true)
+    Ok(Some(version))
 }
 
 pub fn preflight(t: &core::DeploymentTarget, version: &str) -> Result<()> {
@@ -99,7 +147,8 @@ pub fn preflight(t: &core::DeploymentTarget, version: &str) -> Result<()> {
         cfg!(windows) && supported_version(version),
         "OptiScaler 扩展版本不匹配"
     );
-    if installed(t)? {
+    if let Some(host) = installed_version(t)? {
+        ensure!(host == version, "OptiScaler 扩展版本不匹配");
         return Ok(());
     }
     for (part, name) in MEMBERS {
@@ -193,8 +242,58 @@ impl Component {
 mod tests {
     use super::*;
     #[test]
+    fn require_all_four_private_assets_for_the_actual_host() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let t = core::DeploymentTarget::for_game(&tmp.path().join("Game.exe"));
+        let make = |v| -> Result<Vec<Entry>> {
+            let files = package(v)?.files;
+            Ok(MEMBERS
+                .iter()
+                .map(|(part, name)| Entry {
+                    path: directory(&t, part)
+                        .join(name)
+                        .to_string_lossy()
+                        .into_owned(),
+                    installed: files
+                        .iter()
+                        .find(|f| f.name == *name)
+                        .unwrap()
+                        .sha256
+                        .clone(),
+                    original: None,
+                    previous: None,
+                })
+                .collect())
+        };
+        let current = make(VERSION)?;
+        assert!(valid_members(&t, &current, VERSION)?);
+        validate_receipt(&t, &current)?;
+        assert!(validate_receipt(&t, &current[..3]).is_err());
+        assert!(!valid_members(&t, &current[..3], VERSION)?);
+        // Both latest releases intentionally use the same signed kernels.
+        assert!(valid_members(&t, &make("0.10.17")?, VERSION)?);
+        for v in ["0.10.11", "0.10.16"] {
+            let older = make(v)?;
+            validate_receipt(&t, &older)?;
+            assert!(valid_members(&t, &older, v)?);
+            for index in [1, 3] {
+                let mut mixed = make(VERSION)?;
+                mixed[index] = older[index].clone();
+                assert!(!valid_members(&t, &mixed, VERSION)?);
+                assert!(validate_receipt(&t, &mixed).is_err());
+            }
+        }
+        let mut wrong = current;
+        wrong[1].installed = wrong[3].installed.clone();
+        assert!(!valid_members(&t, &wrong, VERSION)?);
+        let mut foreign = make(VERSION)?;
+        foreign[0].original = Some(foreign[0].installed.clone());
+        assert!(!valid_members(&t, &foreign, VERSION)?);
+        Ok(())
+    }
+    #[test]
     fn allow_only_the_paired_four_private_files() -> Result<()> {
-        for v in ["0.10.11", "0.10.16", VERSION] {
+        for v in ["0.10.11", "0.10.16", "0.10.17", VERSION] {
             let p = package(v)?;
             assert!(p.urls.iter().all(|url| url.contains(v)));
         }
@@ -219,9 +318,15 @@ mod tests {
         for model in [
             "GTX 1660",
             "Radeon RX 7800",
+            "NVIDIA GeForce RTX 4060 Ti",
+            "NVIDIA GeForce RTX 4090 Laptop GPU",
+            "RTX 5060",
             "RTX 5090",
             "RTX 4000",
             "RTX A3000",
+            "RTX 20500",
+            "NOTRTX 3060",
+            "RTX 2090",
         ] {
             assert!(!supports_model(model));
         }
